@@ -1,76 +1,178 @@
-type Outfit = {
+"use client";
+
+import { useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from "react";
+
+type Category = "Tops" | "Bottoms" | "Shoes" | "Accessories";
+type Panel = "Closet" | "Outfit ideas" | "Saved looks" | "My doll";
+type ClothingItem = {
+  id: string;
   name: string;
-  occasion: string;
-  description: string;
-  pieces: string[];
+  category: Category;
   color: string;
-  mark: string;
+  detail: string;
+  image?: string;
 };
 
-const outfits: Outfit[] = [
-  { name: "The campus classic", occasion: "College", description: "Easy layers for a full day out.", pieces: ["Knit vest", "White shirt", "Wide-leg denim"], color: "lavender", mark: "01" },
-  { name: "Sunday in the city", occasion: "Casual", description: "Soft textures, made for wandering.", pieces: ["Rose cardigan", "Slip skirt", "Ballet flats"], color: "peach", mark: "02" },
-  { name: "After-hours muse", occasion: "Party & occasions", description: "A little shimmer goes a long way.", pieces: ["Satin top", "Tailored trousers", "Gold hoops"], color: "wine", mark: "03" },
-  { name: "The polished edit", occasion: "Formal", description: "A considered look that means business.", pieces: ["Blazer", "Silk cami", "Straight-leg pants"], color: "sage", mark: "04" },
+const categories: Category[] = ["Tops", "Bottoms", "Shoes", "Accessories"];
+const starterClothes: ClothingItem[] = [
+  { id: "top-rose", name: "Rosy daydream", category: "Tops", color: "#fa72bd", detail: "♡" },
+  { id: "top-sparkle", name: "Starry sweetheart", category: "Tops", color: "#9b65d6", detail: "✦" },
+  { id: "top-buttercup", name: "Buttercup knit", category: "Tops", color: "#ffd45f", detail: "✿" },
+  { id: "top-sky", name: "Cloud nine", category: "Tops", color: "#73cfdd", detail: "✧" },
+  { id: "bottom-pink", name: "Pink parade", category: "Bottoms", color: "#f55ea9", detail: "✦" },
+  { id: "bottom-denim", name: "Dream denim", category: "Bottoms", color: "#6095d6", detail: "♢" },
+  { id: "bottom-lilac", name: "Lilac twirl", category: "Bottoms", color: "#a17bd4", detail: "✿" },
+  { id: "bottom-mint", name: "Minty fresh", category: "Bottoms", color: "#75c9aa", detail: "♡" },
+  { id: "shoes-heart", name: "Heart heels", category: "Shoes", color: "#ed539f", detail: "♡" },
+  { id: "shoes-star", name: "Star steps", category: "Shoes", color: "#805bcc", detail: "✦" },
+  { id: "shoes-cloud", name: "Cloud sneakers", category: "Shoes", color: "#fff1d6", detail: "✧" },
+  { id: "accessory-bow", name: "Pretty in a bow", category: "Accessories", color: "#eb5c9f", detail: "🎀" },
+  { id: "accessory-crown", name: "Main character", category: "Accessories", color: "#e9b73e", detail: "♛" },
+  { id: "accessory-star", name: "A little sparkle", category: "Accessories", color: "#ad72de", detail: "✧" },
 ];
 
-const recentlyAdded = [
-  { name: "Sunday knit", type: "Soft rose · Knitwear", symbol: "✳", color: "closet-rose" },
-  { name: "Everyday denim", type: "Washed blue · Bottoms", symbol: "♢", color: "closet-blue" },
-  { name: "Little satin top", type: "Champagne · Tops", symbol: "✧", color: "closet-cream" },
+const recommendations = [
+  { name: "Pink lemonade", occasion: "COLLEGE CRUSH", top: "top-rose", bottom: "bottom-denim", shoes: "shoes-heart", reason: "A happy pink pop meets your favorite denim." },
+  { name: "Starlight soirée", occasion: "PARTY TIME", top: "top-sparkle", bottom: "bottom-lilac", shoes: "shoes-star", reason: "A little lilac and a little sparkle make magic." },
+  { name: "Saturday sunshine", occasion: "CASUAL DAY", top: "top-buttercup", bottom: "bottom-mint", shoes: "shoes-cloud", reason: "Sunshine yellow and mint bring the weekend mood." },
 ];
 
-function Wordmark() {
-  return <a href="#home" className="wordmark" aria-label="Millicent’s Closet home">millicent’s <span>closet</span><i>✳</i></a>;
+function Doll({ outfit, hairColor }: { outfit: Record<Category, ClothingItem | null>; hairColor: string }) {
+  const darkHair = hairColor === "#d3a04e" ? "#876128" : hairColor === "#3f5675" ? "#273447" : hairColor === "#8e77af" ? "#57476f" : "#482923";
+  const top = outfit.Tops;
+  const bottom = outfit.Bottoms;
+  const accessory = outfit.Accessories;
+  const shoes = outfit.Shoes;
+  return <svg className="fashion-doll" viewBox="0 0 260 555" role="img" aria-label="Your paper-doll avatar wearing your selected outfit">
+    <defs>
+      <linearGradient id="hair" x2="1" y2="1"><stop stopColor={hairColor}/><stop offset=".52" stopColor={darkHair}/><stop offset="1" stopColor="#36212a"/></linearGradient>
+      <linearGradient id="skin" x2=".8" y2="1"><stop stopColor="#ffdcba"/><stop offset="1" stopColor="#dc9877"/></linearGradient>
+      <linearGradient id="skirt" x2=".8" y2="1"><stop stopColor={bottom?.color || "#ea64ba"}/><stop offset="1" stopColor={bottom?.color || "#c24194"}/></linearGradient>
+      <linearGradient id="shirt" x2=".8" y2="1"><stop stopColor={top?.color || "#f36db5"}/><stop offset="1" stopColor={top?.color || "#c84790"}/></linearGradient>
+      <filter id="softShadow"><feDropShadow dx="0" dy="6" stdDeviation="5" floodColor="#803f8b" floodOpacity=".22"/></filter>
+    </defs>
+    <ellipse cx="131" cy="535" rx="75" ry="11" fill="#824c9b" opacity=".24"/>
+    <path d="M86 158c-20 9-26 32-26 72l-9 135 19 4 24-126 16-56zM174 158c20 8 27 28 29 67l8 139-20 4-21-126-16-57z" fill="url(#hair)"/>
+    <path d="M106 287c-5 35-2 91 1 132l-3 93c0 13 9 19 18 11l14-98 7-105 5 104 15 95c2 11 17 9 18-1l-3-111c5-44 3-87-5-120z" fill="url(#skin)"/>
+    <path d="M103 168c-17 8-25 23-28 55l-12 122c-1 11 16 15 20 4l33-103 10-59zM158 168c17 7 26 23 29 54l14 123c2 11-15 16-20 5l-34-101-12-62z" fill="url(#skin)"/>
+    <path d="M105 153v29c12 17 38 18 51-1v-27z" fill="url(#skin)"/>
+    <path d="M88 94c0-45 19-69 46-69s47 25 47 70l-4 55c-2 32-19 48-44 48s-42-17-44-48z" fill="url(#skin)"/>
+    <path d="M82 118c-5-62 17-97 57-97 29 0 48 19 53 56l-8 42-11-21-6-38c-11 8-22 12-40 14-12 1-25 0-36-6l-1 48-7 20z" fill="url(#hair)"/>
+    <path d="M95 52c-20 22-22 52-18 94-17 35-10 67 0 88 12-6 15-23 16-42l6-67zM178 56c19 20 25 45 24 74 16 39 13 77 0 101-13-7-17-26-18-45l-7-65z" fill="url(#hair)"/>
+    <path d="M112 112q8-7 16 0M146 112q8-7 16 0" fill="none" stroke="#653c36" strokeWidth="2.5" strokeLinecap="round"/>
+    <ellipse cx="122" cy="122" rx="2.5" ry="4" fill="#463038"/><ellipse cx="153" cy="122" rx="2.5" ry="4" fill="#463038"/>
+    <path d="M132 124l-2 12 5 1" fill="none" stroke="#cc8a78" strokeWidth="1.5" strokeLinecap="round"/>
+    <path d="M124 146q10 8 20-1" fill="none" stroke="#b85f72" strokeWidth="2" strokeLinecap="round"/>
+    <ellipse cx="112" cy="137" rx="7" ry="4" fill="#ef8e97" opacity=".42"/><ellipse cx="162" cy="137" rx="7" ry="4" fill="#ef8e97" opacity=".42"/>
+    <path d="M102 173q30-19 58 0l17 22-13 80q-29 21-64 0l-13-80z" fill="url(#shirt)" stroke="#fff4fb" strokeWidth="3" filter="url(#softShadow)"/>
+    <path d="M118 171l13 21 14-21" fill="#fff4fb"/><path d="M131 194v67" stroke="#fff4fb" strokeWidth="3"/>
+    <g fill="#fff7fc" opacity=".9"><path d="M108 214l3 5 6 1-5 4 1 6-5-3-5 3 1-6-5-4 6-1z"/><path d="M153 218l2 4 5 1-4 3 1 5-4-2-4 2 1-5-4-3 5-1z"/><circle cx="132" cy="209" r="2"/><circle cx="132" cy="228" r="2"/><circle cx="132" cy="246" r="2"/></g>
+    <path d="M100 267h67l22 90-27 27h-63l-28-27z" fill="url(#skirt)" stroke="#fff4fb" strokeWidth="3" filter="url(#softShadow)"/>
+    <path d="M75 355q53 15 113 0" fill="none" stroke="#ffd7ec" strokeWidth="4"/>
+    <path d="M95 283l17 79M119 274l9 91M149 275l-3 90M165 283l-15 77" stroke="#fff" strokeWidth="2" opacity=".28"/>
+    <path d="M106 506q-14 1-20 10-5 6 3 10h35q6-8-3-16l-2-5zM163 506q-14 1-20 10-5 6 3 10h35q6-8-3-16l-2-5z" fill={shoes?.color || "#ee5eaa"} stroke="#fff5fb" strokeWidth="2"/>
+    <g transform="translate(130 274)" fill="#fff2f8" opacity=".9"><text textAnchor="middle" fontSize="15">{top?.detail || "♡"}</text></g>
+    {accessory && <g transform="translate(131 42)" filter="url(#softShadow)"><path d="M-2 0C-28-29-36 8-3 15M2 0C28-29 36 8 3 15" fill={accessory.color} stroke="#fff5fb" strokeWidth="3"/><circle cy="6" r="6" fill="#ffedaa"/></g>}
+    <g fill="#f9d374"><circle cx="101" cy="146" r="3"/><circle cx="162" cy="146" r="3"/></g>
+  </svg>;
 }
 
-function Sidebar() {
-  const links = [["⌂", "Home", "#home"], ["♧", "My Closet", "#closet"], ["✳", "Discover Outfits", "#discover"], ["♡", "Saved Outfits", "#saved"], ["◉", "My Doll / Profile", "#profile"]];
-  return <aside className="sidebar"><Wordmark /><p className="nav-label">YOUR LITTLE WORLD</p><nav aria-label="Main navigation">{links.map(([icon, label, href], index) => <a className={`nav-link${index === 0 ? " active" : ""}`} href={href} key={label}><span aria-hidden="true">{icon}</span>{label}{index === 0 && <i>•</i>}</a>)}</nav><div className="sidebar-note"><span>✿</span><p>Good style starts<br />with what you have.</p><small>A CLOSET, JUST FOR YOU</small></div><div className="sidebar-user"><div className="user-avatar">M</div><div><strong>Millicent</strong><small>Your style diary</small></div><span className="user-dots">···</span></div></aside>;
+function GarmentDrawing({ item }: { item: ClothingItem }) {
+  if (item.image) return <img className="uploaded-garment" src={item.image} alt={item.name} />;
+  return <svg viewBox="0 0 80 80" className={`garment-drawing garment-${item.category.toLowerCase()}`} aria-hidden="true">
+    {item.category === "Tops" && <><path d="M28 13 18 20 7 36l10 7 6-8v33h34V35l6 8 10-7-11-16-11-7-11 9z" fill={item.color} stroke="#fff7fd" strokeWidth="2.2" strokeLinejoin="round"/><path d="M28 13q12 15 24 0M39 24v40" fill="none" stroke="#fff7fd" strokeWidth="2"/><text x="40" y="48" textAnchor="middle" fill="white" fontSize="12">{item.detail}</text></>}
+    {item.category === "Bottoms" && <><path d="M20 14h40l-4 55H43l-3-28-4 28H21z" fill={item.color} stroke="#fff7fd" strokeWidth="2.2" strokeLinejoin="round"/><path d="M21 23h38M40 16v25" stroke="#fff" strokeWidth="2" opacity=".8"/><text x="40" y="22" textAnchor="middle" fill="white" fontSize="10">{item.detail}</text></>}
+    {item.category === "Shoes" && <><path d="M14 47q10 3 17-12h10q1 14 12 15l10 4q8 4 4 11H15q-7-7-1-18z" fill={item.color} stroke="#fff7fd" strokeWidth="2.5" strokeLinejoin="round"/><path d="M21 57h43" stroke="#fff" strokeWidth="2"/><text x="39" y="48" textAnchor="middle" fill="white" fontSize="11">{item.detail}</text></>}
+    {item.category === "Accessories" && <><path d="M20 22q20-24 40 0l-3 10q-17-10-34 0z" fill={item.color} stroke="#fff7fd" strokeWidth="2.5"/><path d="M40 9l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z" fill="#fff0a1" stroke="white" strokeWidth="1.5"/><text x="40" y="64" textAnchor="middle" fontSize="16">{item.detail}</text></>}
+  </svg>;
 }
 
-function Topbar() {
-  return <header className="topbar"><div className="breadcrumb">YOUR STYLE SPACE <span>/</span> <b>HOME</b></div><div className="topbar-right"><span className="sample-pill"><i /> SAMPLE WARDROBE</span><button className="icon-button" aria-label="Notifications">♡<sup>1</sup></button><div className="user-avatar top-avatar">M</div></div></header>;
+function Sparkle({ className = "" }: { className?: string }) { return <span className={`sparkle ${className}`} aria-hidden="true">✦</span>; }
+
+function Header({ panel, setPanel, resetLook }: { panel: Panel; setPanel: (panel: Panel) => void; resetLook: () => void }) {
+  const tabs: { label: Panel; icon: string }[] = [{ label: "Closet", icon: "♧" }, { label: "Outfit ideas", icon: "✧" }, { label: "Saved looks", icon: "♡" }, { label: "My doll", icon: "♙" }];
+  return <header className="game-header"><a className="game-logo" href="#home"><span className="logo-flower">✿</span><span>millicent’s<em>closet!</em></span></a><nav className="game-nav" aria-label="Game sections">{tabs.map((tab) => <button key={tab.label} className={`game-nav-button${panel === tab.label ? " selected" : ""}`} onClick={() => setPanel(tab.label)}><span>{tab.icon}</span>{tab.label}</button>)}</nav><div className="header-actions"><span className="demo-label"><i /> DEMO CLOSET</span><button className="round-action sound-button" aria-label="Sound off">♫</button><button className="round-action reset-button" onClick={resetLook} aria-label="Reset doll outfit">↺</button></div></header>;
 }
 
-function OutfitArt({ color, large = false }: { color: string; large?: boolean }) {
-  return <div className={`outfit-art ${color}${large ? " art-large" : ""}`} aria-hidden="true"><span className="art-sun" /><span className="art-spark spark-one">✳</span><span className="art-spark spark-two">✧</span><div className="garment garment-back" /><div className="garment garment-front" /><div className="art-caption">A LOOK TO LOVE <span>♡</span></div></div>;
+function WardrobePanel({ panel, category, setCategory, clothes, outfit, wearItem, uploadClothes, recommendations: recs, wearRecommendation, savedNames, saveLook, removeSaved, fileRef, query, setQuery, hairColor, setHairColor }: {
+  panel: Panel; category: Category; setCategory: (category: Category) => void; clothes: ClothingItem[]; outfit: Record<Category, ClothingItem | null>;
+  wearItem: (item: ClothingItem) => void; uploadClothes: (event: ChangeEvent<HTMLInputElement>) => void; recommendations: typeof recommendations;
+  wearRecommendation: (rec: (typeof recommendations)[number]) => void; savedNames: string[]; saveLook: () => void; removeSaved: (name: string) => void; fileRef: RefObject<HTMLInputElement | null>; query: string; setQuery: (query: string) => void; hairColor: string; setHairColor: (color: string) => void;
+}) {
+  return <section className="wardrobe-panel"><div className="panel-top"><div><div className="panel-kicker">YOUR VERY OWN</div><h2>{panel === "Closet" ? "Dream closet" : panel === "Outfit ideas" ? "Style studio" : panel === "Saved looks" ? "Lookbook" : "Doll details"}</h2></div><button className="panel-more" aria-label="More wardrobe options">•••</button></div>
+    {panel === "Closet" && <>
+      <label className="wardrobe-search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a favourite piece" aria-label="Search clothing in your closet" /></label>
+      <div className="category-tabs" role="tablist" aria-label="Clothing categories">{categories.map((name) => <button role="tab" aria-selected={category === name} className={category === name ? "category-active" : ""} key={name} onClick={() => setCategory(name)}>{name}<span>{clothes.filter((item) => item.category === name).length}</span></button>)}</div>
+      <div className="item-grid">{clothes.filter((item) => item.category === category && item.name.toLowerCase().includes(query.toLowerCase())).map((item, index) => <button className={`clothing-tile${outfit[category]?.id === item.id ? " tile-selected" : ""}`} key={item.id} onClick={() => wearItem(item)} title={`Try ${item.name}`}><span className="tile-number">0{index + 1}</span><GarmentDrawing item={item} /><span className="tile-name">{item.name}</span>{outfit[category]?.id === item.id && <span className="tile-check">✓</span>}</button>)}
+        <button className="add-piece-tile" onClick={() => fileRef.current?.click()}><span>＋</span><b>Add a piece</b><small>FROM YOUR PHOTOS</small></button>
+      </div>
+      <input ref={fileRef} className="hidden-upload" type="file" accept="image/*" multiple onChange={uploadClothes} aria-label="Add clothing photos to your closet" />
+      <div className="upload-tip"><span>✦</span> Your photos stay in this browser preview for now.</div>
+    </>}
+    {panel === "Outfit ideas" && <div className="ideas-panel"><div className="ideas-banner"><span>✦ YOUR MIX & MATCH MAGIC ✦</span><strong>Looks made from<br />your closet.</strong><small>SAMPLE STYLE SUGGESTIONS</small></div>{recs.map((rec, i) => <article className="idea-card" key={rec.name}><div className={`idea-swatch swatch-${i}`}><span>✧</span><b>LOOK 0{i + 1}</b></div><div className="idea-copy"><small>{rec.occasion}</small><h3>{rec.name}</h3><p>{rec.reason}</p><button onClick={() => wearRecommendation(rec)}>Try this look <span>→</span></button></div></article>)}</div>}
+    {panel === "Saved looks" && <div className="saved-panel"><div className="saved-banner"><span>♡</span><strong>Your favorite<br />fashion moments.</strong><small>SAVED ON THIS DEVICE</small></div>{savedNames.length === 0 ? <div className="empty-saved"><span>♡</span><strong>Your lookbook is waiting!</strong><p>Put together an outfit and tap “Save this look” to keep it close.</p><button onClick={() => setCategory("Tops")}>Back to the closet</button></div> : savedNames.map((name, i) => <article className="saved-mini" key={`${name}-${i}`}><span className={`saved-mini-art saved-art-${i % 3}`}>✧</span><div><small>LOOK 0{i + 1} · YOUR MIX</small><h3>{name}</h3><p>Saved in your lookbook</p></div><button aria-label={`Remove ${name}`} onClick={() => removeSaved(name)}>×</button></article>)}</div>}
+    {panel === "My doll" && <div className="doll-panel"><div className="doll-panel-card"><div className="doll-badge">✿</div><strong>Your style, your doll!</strong><span>A little fashion muse, made by you.</span><small>AVATAR STUDIO · PREVIEW</small></div><div className="customize-group"><label>HAIR COLOR <span>♡</span></label><div className="color-options">{["#563337", "#95522d", "#d3a04e", "#8e77af", "#3f5675"].map((color) => <button key={color} style={{ background: color }} aria-label={`Select hair color ${color}`} aria-pressed={hairColor === color} className={hairColor === color ? "color-selected" : ""} onClick={() => setHairColor(color)} />)}</div></div><div className="customize-group"><label>STYLE MOOD · COMING SOON</label><div className="mood-options"><span>✨ Sweet</span><span>🌈 Playful</span><span>⭐ Glam</span></div></div><p className="panel-future-note">Hair color previews now. Saving a personal avatar will come in a future milestone.</p></div>}
+    <div className="panel-footer"><span>✧</span><span>ALL THE PIECES YOU LOVE, IN ONE PLACE</span><span>♡</span></div>
+  </section>;
 }
 
-function Welcome() {
-  return <section className="welcome" id="home"><div className="welcome-copy"><p className="eyebrow"><span>✳</span> YOUR PERSONAL STYLE STUDIO</p><h1>A closet full of<br /><em>possibilities.</em></h1><p className="welcome-description">A little inspiration, a lot of you. Discover new ways to wear the pieces you already love.</p><a className="text-link" href="#discover">Find your next outfit <span>↗</span></a></div><div className="welcome-art"><div className="welcome-orbit orbit-one" /><div className="welcome-orbit orbit-two" /><div className="welcome-doll"><div className="doll-hair" /><div className="doll-head"><span>•</span><i>•</i><b>⌣</b></div><div className="doll-neck" /><div className="doll-body"><span>✿</span></div><div className="doll-arm arm-left" /><div className="doll-arm arm-right" /><div className="doll-leg leg-left" /><div className="doll-leg leg-right" /></div><span className="welcome-spark spark-a">✧</span><span className="welcome-spark spark-b">✳</span><div className="welcome-sticker">DRESSED<br />BY YOU <span>♡</span></div><div className="welcome-photo-label">YOUR STYLE, YOUR STORY <span>✦</span></div></div><span className="welcome-number">01 — YOUR DASHBOARD</span></section>;
+function LeftToolRail({ active, setActive, children }: { active: Panel; setActive: (panel: Panel) => void; children: ReactNode }) {
+  const tools: { panel: Panel; icon: string; title: string }[] = [{ panel: "Closet", icon: "♧", title: "Closet" }, { panel: "Outfit ideas", icon: "✦", title: "Outfit ideas" }, { panel: "Saved looks", icon: "♡", title: "Saved looks" }, { panel: "My doll", icon: "♙", title: "My doll" }];
+  return <aside className="tool-rail" aria-label="Quick sections">{tools.map((tool) => <button key={tool.panel} className={`rail-button${active === tool.panel ? " rail-active" : ""}`} onClick={() => setActive(tool.panel)} title={tool.title}><span>{tool.icon}</span></button>)}<div className="rail-spacer" />{children}</aside>;
 }
 
-function FeaturedOutfit() {
-  return <section className="featured-section" aria-labelledby="featured-title"><div className="section-topline"><p className="eyebrow">A LITTLE INSPIRATION</p><span className="demo-note">SAMPLE RECOMMENDATION</span></div><article className="featured-card"><div className="featured-copy"><div className="featured-index">THE EDIT · 001</div><h2 id="featured-title">Soft mornings,<br /><em>strong coffee.</em></h2><p>A relaxed knit, your favorite lived-in denim, and nowhere in particular to be. Consider this your invitation to slow down.</p><div className="featured-details"><span>✳ CASUAL DAYS</span><span>3 PIECES FROM YOUR CLOSET</span></div><a className="wine-button" href="#discover">Explore this outfit <span>↗</span></a><div className="featured-pagination"><span className="pagination-active" /><span /><span /><span /><i>01 <b>/ 04</b></i></div></div><div className="featured-visual"><OutfitArt color="featured-look" large /><div className="sample-stamp">A SAMPLE<br />LOOK <span>✿</span></div><span className="visual-index">MC — 01</span></div></article></section>;
+function DressingRoom({ outfit, hairColor }: { outfit: Record<Category, ClothingItem | null>; hairColor: string }) {
+  return <section className="dressing-room" aria-label="Virtual dress-up room"><div className="room-top"><span className="room-tag"><i /> YOUR DRESS-UP ROOM</span><span className="room-number">STUDIO 01 <b>✦</b></span></div><div className="dressing-backdrop"><div className="room-sunburst" /><div className="room-mirror"><div className="mirror-inner" /></div><div className="room-plant"><span>✿</span><span>❧</span><span>❧</span></div><div className="room-shelf"><span>✿</span><span>♡</span><span>✧</span></div><Sparkle className="room-spark room-spark-a" /><Sparkle className="room-spark room-spark-b" /><Sparkle className="room-spark room-spark-c" /><div className="doll-stage"><div className="stage-halo" /><Doll outfit={outfit} hairColor={hairColor} /><div className="stage-plinth"><span>✿</span><b>MILLICENT</b><span>✿</span></div></div><div className="hanger-rack"><span className="rack-caption">TODAY’S STYLE</span><div className="rack-line" />{(Object.values(outfit).filter(Boolean) as ClothingItem[]).slice(0, 3).map((item, i) => <div className="rack-charm" key={item.id} style={{ left: `${19 + i * 28}%`, color: item.color }}><span>⌒</span><i>{item.detail}</i></div>)}</div><div className="room-floor" /></div><div className="room-caption"><span><b>✦</b> Mix, match, make it yours!</span><span>{Object.values(outfit).filter(Boolean).length} PIECES IN THIS LOOK</span></div></section>;
 }
 
-function OccasionCard({ outfit }: { outfit: Outfit }) {
-  return <article className="occasion-card"><a href="#discover" className="occasion-image-link" aria-label={`Explore sample outfit: ${outfit.name}`}><OutfitArt color={outfit.color} /><span className="image-arrow">↗</span></a><div className="occasion-meta"><span>{outfit.occasion}</span><span>SAMPLE</span></div><h3>{outfit.name}</h3><p>{outfit.description}</p></article>;
+function BottomBar({ outfit, onSave, onReset, saved }: { outfit: Record<Category, ClothingItem | null>; onSave: () => void; onReset: () => void; saved: boolean }) {
+  return <footer className="game-bottom"><div className="bottom-collection"><div className="collection-icon">♡</div><div><span>YOUR COLLECTION</span><b>Little pieces, big personality</b></div><div className="collection-thumbnails">{categories.map((category) => <span className={`collection-thumb ${outfit[category] ? "has-item" : ""}`} key={category} style={{ backgroundColor: outfit[category]?.color }} title={outfit[category]?.name || `No ${category.toLowerCase()} selected`}>{outfit[category] ? outfit[category]?.detail : "＋"}</span>)}</div></div><div className="bottom-tip"><span>✧</span> Pick a piece to dress your doll <span>✧</span></div><div className="bottom-actions"><button className="reset-look" onClick={onReset}>↺ <span>Start again</span></button><button className="save-look" onClick={onSave}>{saved ? "✓ Saved!" : "♡ Save this look"}<span>✧</span></button></div></footer>;
 }
-
-function DiscoverSection() {
-  return <section className="discover-section" id="discover"><div className="section-heading"><div><p className="eyebrow">DRESSED FOR THE MOMENT</p><h2>A mood for <em>every day.</em></h2></div><a className="text-link" href="#discover">Browse all looks <span>↗</span></a></div><div className="occasion-grid">{outfits.map((outfit) => <OccasionCard key={outfit.mark} outfit={outfit} />)}</div></section>;
-}
-
-function ClosetPreview() {
-  return <section className="closet-section" id="closet"><div className="closet-pattern" aria-hidden="true"><span>✳</span><span>✧</span><span>♡</span></div><div className="closet-copy"><p className="eyebrow">A BOUTIQUE OF YOUR OWN</p><h2>Meet you in<br /><em>the closet.</em></h2><p>Your favorite pieces, all in one lovely place. The best outfit might be waiting right here.</p><a className="wine-button" href="#closet">Explore my closet <span>↗</span></a><span className="closet-footnote">SAMPLE CLOSET · 24 PIECES</span></div><div className="closet-rack-wrap"><div className="closet-rack-label">JUST HUNG <span>✧</span></div><div className="closet-rack"><div className="rack-bar" />{recentlyAdded.map((item, i) => <div className="hanger-item" key={item.name}><div className="hanger-hook" /><div className={`hanger-garment ${item.color}`}><span>{item.symbol}</span></div><small>0{i + 1}</small></div>)}</div><div className="rack-caption">A FEW NEW FAVORITES <span>♡</span></div></div></section>;
-}
-
-function RecentlyAdded() {
-  return <section className="recent-section"><div className="section-heading compact-heading"><div><p className="eyebrow">FRESH FROM YOUR RAIL</p><h2>Recently <em>added.</em></h2></div><a className="text-link" href="#closet">See all pieces <span>↗</span></a></div><div className="recent-grid">{recentlyAdded.map((item) => <article className="recent-item" key={item.name}><div className={`recent-swatch ${item.color}`}><span>{item.symbol}</span><b>SAMPLE PIECE</b></div><div className="recent-item-copy"><div><h3>{item.name}</h3><p>{item.type}</p></div><button aria-label={`Save ${item.name}`} className="heart-button">♡</button></div></article>)}</div></section>;
-}
-
-function SavedSection() {
-  return <section className="saved-section" id="saved"><div className="saved-heading"><p className="eyebrow">KEPT CLOSE, WORN OFTEN</p><h2>Your little <em>black book.</em></h2><p>Looks you loved enough to save for later.</p><a className="text-link" href="#saved">Visit saved outfits <span>↗</span></a></div><div className="saved-stack"><article className="saved-look"><OutfitArt color="lavender" /><div><span>COLLEGE · SAMPLE</span><h3>The campus classic</h3><small>Saved just for you <b>♡</b></small></div><span className="saved-mark">01</span></article><article className="saved-look offset-look"><OutfitArt color="peach" /><div><span>CASUAL · SAMPLE</span><h3>Sunday in the city</h3><small>Saved just for you <b>♡</b></small></div><span className="saved-mark">02</span></article></div></section>;
-}
-
-function ProfileShortcut() {
-  return <section className="profile-section" id="profile"><div className="profile-mini"><div className="mini-doll"><span>✿</span></div><div><span className="profile-overline">A LITTLE MORE YOU</span><h2>One day, this will be <em>your doll.</em></h2><p>Your personal 2D style companion is getting dressed. She’ll be ready in a future milestone.</p></div><a className="profile-button" href="#profile">Meet your doll <span>↗</span></a></div></section>;
-}
-
-function Footer() { return <footer className="footer"><Wordmark /><span>MADE OF YOUR VERY OWN MAGIC <b>✳</b></span><a href="#home">BACK TO THE TOP ↑</a></footer>; }
 
 export default function Home() {
-  return <div className="dashboard"><Sidebar /><main className="main-content"><Topbar /><div className="page-content"><Welcome /><FeaturedOutfit /><DiscoverSection /><ClosetPreview /><RecentlyAdded /><SavedSection /><ProfileShortcut /><Footer /></div></main></div>;
+  const [panel, setPanel] = useState<Panel>("Closet");
+  const [category, setCategory] = useState<Category>("Tops");
+  const [query, setQuery] = useState("");
+  const [hairColor, setHairColor] = useState("#9c583a");
+  const [clothes, setClothes] = useState<ClothingItem[]>(starterClothes);
+  const [outfit, setOutfit] = useState<Record<Category, ClothingItem | null>>({ Tops: starterClothes[0], Bottoms: starterClothes[5], Shoes: starterClothes[8], Accessories: starterClothes[11] });
+  const [savedNames, setSavedNames] = useState<string[]>([]);
+  const [currentLookName, setCurrentLookName] = useState("Pink lemonade");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const wearItem = (item: ClothingItem) => { setOutfit((current) => ({ ...current, [item.category]: item })); setCurrentLookName("My mix & match look"); };
+  const resetLook = () => {
+    setOutfit({ Tops: null, Bottoms: null, Shoes: null, Accessories: null });
+    setCurrentLookName("My new creation");
+  };
+  const uploadClothes = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    const newItems = files.filter((file) => file.type.startsWith("image/")).map((file, index) => ({
+      id: `my-photo-${Date.now()}-${index}`,
+      name: file.name.replace(/\.[^.]+$/, "").slice(0, 24) || "My new piece",
+      category,
+      color: "#f08ab7",
+      detail: "♡",
+      image: URL.createObjectURL(file),
+    }));
+    setClothes((existing) => [...existing, ...newItems]);
+    if (newItems[0]) wearItem(newItems[0]);
+    event.target.value = "";
+  };
+  const wearRecommendation = (recommendation: (typeof recommendations)[number]) => {
+    const next: Record<Category, ClothingItem | null> = {
+      Tops: clothes.find((item) => item.id === recommendation.top) ?? null,
+      Bottoms: clothes.find((item) => item.id === recommendation.bottom) ?? null,
+      Shoes: clothes.find((item) => item.id === recommendation.shoes) ?? null,
+      Accessories: outfit.Accessories,
+    };
+    setOutfit(next);
+    setCurrentLookName(recommendation.name);
+    setPanel("Closet");
+  };
+  const saveLook = () => {
+    setSavedNames((saved) => saved.includes(currentLookName) ? saved : [currentLookName, ...saved]);
+    setPanel("Saved looks");
+  };
+  const removeSaved = (name: string) => setSavedNames((saved) => saved.filter((savedName) => savedName !== name));
+  return <main className="game-shell" id="home"><div className="game-frame"><Header panel={panel} setPanel={setPanel} resetLook={resetLook} /><div className="game-workspace"><LeftToolRail active={panel} setActive={setPanel}><div className="rail-help" title="Every closet starts with a little magic">?</div></LeftToolRail><DressingRoom outfit={outfit} hairColor={hairColor} /><WardrobePanel panel={panel} category={category} setCategory={setCategory} clothes={clothes} outfit={outfit} wearItem={wearItem} uploadClothes={uploadClothes} recommendations={recommendations} wearRecommendation={wearRecommendation} savedNames={savedNames} saveLook={saveLook} removeSaved={removeSaved} fileRef={fileRef} query={query} setQuery={setQuery} hairColor={hairColor} setHairColor={setHairColor} /></div><BottomBar outfit={outfit} onSave={saveLook} onReset={resetLook} saved={savedNames.includes(currentLookName)} /><div className="game-copyright"><span>MILLICENT’S CLOSET</span><span>✧ A LITTLE PLAY, A LOT OF YOU ✧</span><span>DEMO VERSION</span></div></div></main>;
 }

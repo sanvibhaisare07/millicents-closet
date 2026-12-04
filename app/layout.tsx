@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Millicent’s Closet — Your Personal Style Studio",
-  description:
-    "Discover fresh outfit ideas from your own wardrobe in Millicent’s Closet.",
+  title: "Millicent’s Closet — Dress-Up Studio",
+  description: "Mix, match, and make a look of your own in Millicent’s Closet.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
