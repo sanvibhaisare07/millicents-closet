@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { applyManualWardrobeItem, applyRecommendedOutfit, type AvatarConfiguration } from "@/lib/avatar-outfit";
 import { recommendOutfits, replaceOutfitItem, type UserStylePreferences } from "@/lib/recommendations";
 import { starterWardrobe, type ClothingCategory, type Occasion, type WardrobeItem } from "@/lib/wardrobe";
+import { loadUploadedGarments, saveUploadedGarment, updateUploadedGarment } from "@/lib/wardrobe-storage";
 import DollPodium from "./DollPodium";
+import GarmentFittingStudio, { type FittedGarmentDraft } from "./GarmentFittingStudio";
 import MillicentChat from "./MillicentChat";
 import RetroPaintWindow, { type ClosetFilter } from "./RetroPaintWindow";
 
@@ -27,6 +29,8 @@ export default function RetroStudio() {
   const [lookIndex, setLookIndex] = useState(0);
   const [notice, setNotice] = useState("");
   const [hydrated, setHydrated] = useState(false);
+  const [fittingFile, setFittingFile] = useState<File | null>(null);
+  const [fittingCategory, setFittingCategory] = useState<ClothingCategory>("Tops");
   const uploadRef = useRef<HTMLInputElement>(null);
   const request = useMemo(() => ({ occasion, preferredColours: preferences.favoriteColours, preferredStyle: preferences.favoriteStyles?.[0], limit: 6 }), [occasion, preferences]);
   const results = useMemo(() => recommendOutfits(wardrobe, request, { ...preferences, rejectedOutfitIds: [...(preferences.rejectedOutfitIds ?? []), ...rejected] }), [wardrobe, request, preferences, rejected]);
@@ -46,6 +50,9 @@ export default function RetroStudio() {
       }
     } catch { setNotice("Millicent could not read saved browser data, so she opened a fresh closet."); }
     setHydrated(true);
+    void loadUploadedGarments().then((items) => {
+      if (items.length) setWardrobe((current) => [...current.filter((item) => !item.id.startsWith("user-piece-")), ...items]);
+    }).catch(() => setNotice("Your built-in closet is ready, but the browser could not open its saved photo wardrobe."));
   }, []);
 
   useEffect(() => {
@@ -79,20 +86,42 @@ export default function RetroStudio() {
     setNotice(result.warnings.join(" ") || `${item.name} is on the doll.`);
   };
 
-  const uploadItems = (event: ChangeEvent<HTMLInputElement>) => {
-    const defaultCategory: ClothingCategory = filter === "All" || filter === "Accessories" ? "Tops" : filter;
-    const files = Array.from(event.target.files ?? []).filter((file) => file.type.startsWith("image/"));
-    const additions: WardrobeItem[] = files.map((file, index) => ({
-      id: `user-piece-${Date.now()}-${index}`, name: file.name.replace(/\.[^.]+$/, "").slice(0, 28) || "New clothing photo", category: defaultCategory,
-      subcategory: null, mainColour: null, colours: [], pattern: null, style: null, material: null, fit: null, silhouette: null,
-      seasons: null, occasions: null, formalityLevel: null, listingAsset: URL.createObjectURL(file), avatarAsset: null,
-      available: true, metadataSource: "user-upload-unreviewed",
-    }));
-    if (additions.length) {
-      setWardrobe((current) => [...current, ...additions]);
-      setNotice("Added to this session’s wardrobe. Open the clothing details to describe it; a fitted doll layer is needed before try-on.");
+  const startUpload = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = Array.from(event.target.files ?? []).find((entry) => entry.type.startsWith("image/"));
+    if (file) {
+      setFittingCategory(filter === "All" ? "Tops" : filter);
+      setFittingFile(file);
     }
     event.target.value = "";
+  };
+
+  const saveFittedGarment = async (draft: FittedGarmentDraft) => {
+    const imageUrl = URL.createObjectURL(draft.image);
+    const item: WardrobeItem = {
+      id: `user-piece-${crypto.randomUUID()}`, name: draft.name, category: draft.category, subcategory: null,
+      mainColour: draft.colour || null,
+      colours: draft.colour ? [{ name: draft.colour, hex: "#777777", proportion: 1, family: "unknown" }] : [],
+      pattern: null, style: null, material: null, fit: null, silhouette: null, seasons: null, occasions: null,
+      formalityLevel: null, listingAsset: imageUrl, avatarAsset: imageUrl, avatarPlacement: draft.placement,
+      available: true, metadataSource: draft.colour ? "user-entered" : "user-upload-unreviewed",
+    };
+    await saveUploadedGarment(item, draft.image);
+    setWardrobe((current) => [...current, item]);
+    setAvatar((current) => {
+      const layers = { ...current.layers };
+      if (item.category === "Dresses") { delete layers.Tops; delete layers.Bottoms; }
+      else delete layers.Dresses;
+      layers[item.category] = item.id;
+      return { ...current, layers };
+    });
+    setFittingFile(null);
+    setNotice(`${item.name} was background-cleaned, fitted, and saved to this browser’s wardrobe.`);
+  };
+
+  const editWardrobeItem = (itemId: string, changes: Partial<WardrobeItem>) => {
+    const existing = wardrobe.find((item) => item.id === itemId);
+    if (existing) void updateUploadedGarment({ ...existing, ...changes }).catch(() => setNotice("Updated this piece for now, but its details could not be saved by this browser."));
+    setWardrobe((current) => current.map((item) => item.id === itemId ? { ...item, ...changes } : item));
   };
 
   const stepLook = (direction: -1 | 1) => {
@@ -132,11 +161,12 @@ export default function RetroStudio() {
   return <main className="retro-desktop">
     <div className="desktop-sparkles" aria-hidden="true"><span>♡</span><span>☆</span><span>✦</span><span>☁</span><span>✧</span></div>
     <div className="studio-layout">
-      <RetroPaintWindow items={wardrobe} selectedIds={currentIds} filter={filter} onFilter={setFilter} onSelect={selectItem} onUpload={() => uploadRef.current?.click()} onUpdate={(itemId, changes) => setWardrobe((current) => current.map((item) => item.id === itemId ? { ...item, ...changes } : item))} onBack={navBack} onNext={navNext} onEnd={navEnd}/>
+      <RetroPaintWindow items={wardrobe} selectedIds={currentIds} filter={filter} onFilter={setFilter} onSelect={selectItem} onUpload={() => uploadRef.current?.click()} onUpdate={editWardrobeItem} onBack={navBack} onNext={navNext} onEnd={navEnd}/>
       <DollPodium wardrobe={wardrobe} avatar={avatar} saved={isSaved} onSave={saveLook}/>
       <MillicentChat recommendation={recommended} onAsk={answerStylist}/>
     </div>
     {notice && <div className="retro-toast" role="status"><span>♡</span>{notice}<button onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
-    <input ref={uploadRef} className="retro-hidden-upload" type="file" accept="image/*" multiple onChange={uploadItems} aria-label="Upload clothing to your wardrobe"/>
+    <input ref={uploadRef} className="retro-hidden-upload" type="file" accept="image/*" onChange={startUpload} aria-label="Upload clothing to your wardrobe"/>
+    {fittingFile && <GarmentFittingStudio key={fittingFile.name + fittingFile.lastModified} file={fittingFile} initialCategory={fittingCategory} onCancel={() => setFittingFile(null)} onSave={saveFittedGarment}/>}
   </main>;
 }

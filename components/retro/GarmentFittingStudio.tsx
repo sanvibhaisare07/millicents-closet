@@ -1,0 +1,148 @@
+"use client";
+/* eslint-disable @next/next/no-img-element -- The user-owned blob needs direct local canvas editing. */
+
+import Image from "next/image";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type SyntheticEvent } from "react";
+import { removeBorderBackground } from "@/lib/background-removal";
+import { defaultAvatarPlacement, type AvatarPlacement, type ClothingCategory } from "@/lib/wardrobe";
+
+export interface FittedGarmentDraft {
+  name: string;
+  category: ClothingCategory;
+  colour: string;
+  image: Blob;
+  placement: AvatarPlacement;
+}
+
+const garmentCategories: ClothingCategory[] = ["Tops", "Bottoms", "Dresses", "Outerwear", "Shoes", "Bags", "Accessories"];
+
+export default function GarmentFittingStudio({ file, initialCategory, onCancel, onSave }: {
+  file: File;
+  initialCategory: ClothingCategory;
+  onCancel: () => void;
+  onSave: (draft: FittedGarmentDraft) => Promise<void>;
+}) {
+  const sourceUrl = useMemo(() => URL.createObjectURL(file), [file]);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const sourcePixels = useRef<ImageData | null>(null);
+  const dragState = useRef<{ x: number; y: number; pointerX: number; pointerY: number } | null>(null);
+  const [ready, setReady] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [tolerance, setTolerance] = useState(42);
+  const [brushSize, setBrushSize] = useState(38);
+  const [eraserOn, setEraserOn] = useState(false);
+  const [backgroundMessage, setBackgroundMessage] = useState("Preparing transparent cutout…");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [name, setName] = useState(file.name.replace(/\.[^.]+$/, "").slice(0, 30) || "My new piece");
+  const [category, setCategory] = useState<ClothingCategory>(initialCategory);
+  const [colour, setColour] = useState("");
+  const [placement, setPlacement] = useState<AvatarPlacement>(() => defaultAvatarPlacement(initialCategory));
+  useEffect(() => () => URL.revokeObjectURL(sourceUrl), [sourceUrl]);
+
+  const removeBackground = (amount: number) => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d", { willReadFrequently: true });
+    if (!canvas || !context || !sourcePixels.current) return;
+    context.putImageData(sourcePixels.current, 0, 0);
+    const removed = removeBorderBackground(canvas, amount);
+    setBackgroundMessage(removed > 0 ? `Removed ${removed.toLocaleString()} border-connected background pixels. Brush away leftovers.` : "No matching solid border background found. Use the eraser brush to remove the backdrop.");
+    setPreviewUrl(canvas.toDataURL("image/png"));
+  };
+
+  const loadSource = (event: SyntheticEvent<HTMLImageElement>) => {
+    const image = event.currentTarget;
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d", { willReadFrequently: true });
+    if (!canvas || !context) { setError("This browser cannot open the clothing editor canvas."); return; }
+    const scale = Math.min(1, 1400 / Math.max(image.naturalWidth, image.naturalHeight));
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    sourcePixels.current = context.getImageData(0, 0, canvas.width, canvas.height);
+    setReady(true);
+    removeBackground(42);
+  };
+
+  const eraseAt = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (!eraserOn || !dragState.current) return;
+    const canvas = event.currentTarget;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.save();
+    context.globalCompositeOperation = "destination-out";
+    context.beginPath();
+    context.arc((event.clientX - rect.left) * scaleX, (event.clientY - rect.top) * scaleY, (brushSize / 2) * scaleX, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  };
+
+  const startErase = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (!eraserOn) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragState.current = { x: 0, y: 0, pointerX: event.clientX, pointerY: event.clientY };
+    eraseAt(event);
+  };
+  const finishErase = (event: PointerEvent<HTMLCanvasElement>) => {
+    dragState.current = null;
+    setPreviewUrl(event.currentTarget.toDataURL("image/png"));
+  };
+
+  const changeCategory = (nextCategory: ClothingCategory) => {
+    setCategory(nextCategory);
+    setPlacement(defaultAvatarPlacement(nextCategory));
+  };
+  const dragGarment = (event: PointerEvent<HTMLImageElement>) => {
+    const rect = event.currentTarget.parentElement?.getBoundingClientRect();
+    if (!rect || !dragState.current) return;
+    setPlacement((current) => ({
+      ...current,
+      x: Math.max(0, Math.min(100 - current.width, dragState.current!.x + ((event.clientX - dragState.current!.pointerX) / rect.width) * 100)),
+      y: Math.max(0, Math.min(100 - current.height, dragState.current!.y + ((event.clientY - dragState.current!.pointerY) / rect.height) * 100)),
+    }));
+  };
+  const startDragGarment = (event: PointerEvent<HTMLImageElement>) => {
+    const rect = event.currentTarget.parentElement?.getBoundingClientRect();
+    if (!rect) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragState.current = { x: placement.x, y: placement.y, pointerX: event.clientX, pointerY: event.clientY };
+  };
+  const stopDragGarment = () => { dragState.current = null; };
+
+  const updatePlacement = (field: keyof AvatarPlacement, value: number) => {
+    setPlacement((current) => ({ ...current, [field]: value }));
+  };
+
+  const saveDraft = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const canvas = canvasRef.current;
+    if (!canvas || !ready) return;
+    setSaving(true);
+    setError("");
+    try {
+      const image = await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("The transparent image could not be prepared.")), "image/png"));
+      await onSave({ name: name.trim() || "My new piece", category, colour: colour.trim(), image, placement });
+    } catch (saveError) { setError(saveError instanceof Error ? saveError.message : "Could not save this fitted piece."); }
+    finally { setSaving(false); }
+  };
+
+  return <div className="fitting-backdrop" role="presentation"><section className="fitting-window" role="dialog" aria-modal="true" aria-labelledby="fit-editor-title">
+    <header className="fitting-titlebar"><span>✂</span><strong id="fit-editor-title">Garment cutout & fitting studio</strong><button type="button" onClick={onCancel} aria-label="Close fitting studio">×</button></header>
+    <p className="fitting-subtitle">Remove the photo background, then position the cutout on Millicent’s doll. Drag it on the preview or fine-tune its size and placement.</p>
+    <form className="fitting-form" onSubmit={saveDraft}>
+      <div className="fitting-workbench">
+        <div className="cutout-column"><div className="cutout-heading"><strong>1 · CLEAN THE PHOTO</strong><span>transparent checkerboard</span></div><div className={`cutout-canvas-wrap${eraserOn ? " eraser-active" : ""}`}><canvas ref={canvasRef} onPointerDown={startErase} onPointerMove={eraseAt} onPointerUp={finishErase} onPointerCancel={finishErase} aria-label="Clothing photo background editor"/><img src={sourceUrl} alt="" className="fit-source-image" onLoad={loadSource}/><span className="brush-cursor" aria-hidden="true"/></div><div className="cutout-buttons"><button type="button" onClick={() => removeBackground(tolerance)}>Remove background</button><button type="button" className={eraserOn ? "selected-erase" : ""} onClick={() => setEraserOn((active) => !active)}>{eraserOn ? "Eraser on · click to finish" : "Erase by hand"}</button><button type="button" onClick={() => { const canvas = canvasRef.current; const source = document.querySelector<HTMLImageElement>(".fit-source-image"); const context = canvas?.getContext("2d"); if (canvas && context && source?.complete) { context.clearRect(0, 0, canvas.width, canvas.height); context.drawImage(source, 0, 0, canvas.width, canvas.height); sourcePixels.current = context.getImageData(0, 0, canvas.width, canvas.height); setPreviewUrl(canvas.toDataURL("image/png")); setBackgroundMessage("Original photo restored. Remove the background again when ready."); } }}>Restore photo</button></div><label className="fitting-range">Background tolerance <input type="range" min="8" max="100" value={tolerance} onChange={(event) => setTolerance(Number(event.target.value))}/><span>{tolerance}</span></label><label className="fitting-range">Eraser size <input type="range" min="10" max="110" value={brushSize} onChange={(event) => setBrushSize(Number(event.target.value))}/><span>{brushSize}px</span></label><p className="cutout-status" role="status">{ready ? backgroundMessage : "Loading your photo…"}</p><p className="fitting-hint">Automatic removal works best with a plain, even background. Use “Erase by hand” for leftover background pixels.</p></div>
+        <div className="doll-fit-column"><div className="cutout-heading"><strong>2 · FIT IT ON MILLICENT</strong><span>drag the clothing to adjust</span></div><div className="fit-doll-preview"><Image src="/game-assets/millicent-doll.png" alt="Millicent fitting preview" fill sizes="220px"/><div className="fit-doll-garment-box">{previewUrl && <img className="fit-preview-garment" src={previewUrl} alt="Transparent clothing cutout preview" draggable={false} onPointerDown={startDragGarment} onPointerMove={dragGarment} onPointerUp={stopDragGarment} onPointerCancel={stopDragGarment} style={{ left: `${placement.x}%`, top: `${placement.y}%`, width: `${placement.width}%`, height: `${placement.height}%` }}/>}</div></div><div className="fit-doll-caption">DOLL PROPORTIONS · 896 × 1200</div></div>
+        <div className="fit-controls"><strong>3 · PIECE DETAILS</strong><label>Clothing type<select value={category} onChange={(event) => changeCategory(event.target.value as ClothingCategory)}>{garmentCategories.map((entry) => <option key={entry}>{entry}</option>)}</select></label><label>Piece name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={30}/></label><label>Main colour (optional)<input value={colour} onChange={(event) => setColour(event.target.value)} placeholder="Add the colour for styling"/></label><div className="fit-range-heading">FITTING CONTROLS</div>{([ ["x", "Horizontal", 0, 85], ["y", "Vertical", 0, 85], ["width", "Width", 8, 90], ["height", "Height", 8, 90] ] as const).map(([key, label, min, max]) => <label className="fitting-range" key={key}>{label}<input type="range" min={min} max={max} step="0.5" value={placement[key]} onChange={(event) => updatePlacement(key, Number(event.target.value))}/><span>{Math.round(placement[key])}%</span></label>)}<button type="button" className="reset-fit" onClick={() => setPlacement(defaultAvatarPlacement(category))}>Reset to {category.toLowerCase()} position</button><p className="fit-coordinate-note">Position is stored relative to the doll image and reused every time this garment is worn.</p></div>
+      </div>
+      {error && <p className="fitting-error" role="alert">{error}</p>}
+      <div className="fitting-actions"><button type="button" className="cancel-fit" onClick={onCancel}>Cancel</button><button type="submit" className="save-fitted-garment" disabled={!ready || saving}>{saving ? "Saving…" : "Add fitted piece to wardrobe"}</button></div>
+    </form>
+  </section></div>;
+}
+
+

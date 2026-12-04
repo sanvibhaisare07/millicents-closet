@@ -26,6 +26,27 @@ export interface ClothingColour {
   family: ColourFamily;
 }
 
+/** Garment position and size as percentages of the doll image area. */
+export interface AvatarPlacement {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation?: number;
+}
+
+export function defaultAvatarPlacement(category: ClothingCategory): AvatarPlacement {
+  switch (category) {
+    case "Tops": return { x: 28.5, y: 22, width: 43, height: 28 };
+    case "Bottoms": return { x: 28, y: 38, width: 45, height: 46 };
+    case "Dresses": return { x: 24, y: 22, width: 52, height: 58 };
+    case "Outerwear": return { x: 26, y: 20, width: 48, height: 34 };
+    case "Shoes": return { x: 28, y: 87, width: 44, height: 10 };
+    case "Bags": return { x: 63, y: 42, width: 24, height: 25 };
+    case "Accessories": return { x: 34, y: 4, width: 32, height: 18 };
+  }
+}
+
 export interface WardrobeItem {
   id: string;
   name: string;
@@ -43,6 +64,7 @@ export interface WardrobeItem {
   formalityLevel: number | null;
   listingAsset: string;
   avatarAsset: string | null;
+  avatarPlacement?: AvatarPlacement;
   available: boolean;
   metadataSource: "visually-inferred" | "user-entered" | "user-upload-unreviewed";
 }
@@ -71,6 +93,7 @@ export const starterWardrobe: WardrobeItem[] = [
     formalityLevel: 2,
     listingAsset: "/game-assets/black-lace-top.png",
     avatarAsset: "/game-assets/black-lace-top.png",
+    avatarPlacement: defaultAvatarPlacement("Tops"),
     available: true,
     metadataSource: "visually-inferred",
   },
@@ -94,6 +117,7 @@ export const starterWardrobe: WardrobeItem[] = [
     formalityLevel: 1,
     listingAsset: "/game-assets/black-wide-leg-jeans.png",
     avatarAsset: "/game-assets/black-wide-leg-jeans.png",
+    avatarPlacement: defaultAvatarPlacement("Bottoms"),
     available: true,
     metadataSource: "visually-inferred",
   },
