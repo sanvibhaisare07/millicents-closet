@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from "react";
+import Image from "next/image";
 
 type Category = "Tops" | "Bottoms" | "Shoes" | "Accessories";
 type Panel = "Closet" | "Outfit ideas" | "Saved looks" | "My doll";
@@ -78,7 +79,7 @@ function Doll({ outfit, hairColor }: { outfit: Record<Category, ClothingItem | n
 }
 
 function GarmentDrawing({ item }: { item: ClothingItem }) {
-  if (item.image) return <img className="uploaded-garment" src={item.image} alt={item.name} />;
+  if (item.image) return <Image className="uploaded-garment" src={item.image} alt={item.name} width={74} height={74} unoptimized />;
   return <svg viewBox="0 0 80 80" className={`garment-drawing garment-${item.category.toLowerCase()}`} aria-hidden="true">
     {item.category === "Tops" && <><path d="M28 13 18 20 7 36l10 7 6-8v33h34V35l6 8 10-7-11-16-11-7-11 9z" fill={item.color} stroke="#fff7fd" strokeWidth="2.2" strokeLinejoin="round"/><path d="M28 13q12 15 24 0M39 24v40" fill="none" stroke="#fff7fd" strokeWidth="2"/><text x="40" y="48" textAnchor="middle" fill="white" fontSize="12">{item.detail}</text></>}
     {item.category === "Bottoms" && <><path d="M20 14h40l-4 55H43l-3-28-4 28H21z" fill={item.color} stroke="#fff7fd" strokeWidth="2.2" strokeLinejoin="round"/><path d="M21 23h38M40 16v25" stroke="#fff" strokeWidth="2" opacity=".8"/><text x="40" y="22" textAnchor="middle" fill="white" fontSize="10">{item.detail}</text></>}
@@ -94,10 +95,10 @@ function Header({ panel, setPanel, resetLook }: { panel: Panel; setPanel: (panel
   return <header className="game-header"><a className="game-logo" href="#home"><span className="logo-flower">✿</span><span>millicent’s<em>closet!</em></span></a><nav className="game-nav" aria-label="Game sections">{tabs.map((tab) => <button key={tab.label} className={`game-nav-button${panel === tab.label ? " selected" : ""}`} onClick={() => setPanel(tab.label)}><span>{tab.icon}</span>{tab.label}</button>)}</nav><div className="header-actions"><span className="demo-label"><i /> DEMO CLOSET</span><button className="round-action sound-button" aria-label="Sound off">♫</button><button className="round-action reset-button" onClick={resetLook} aria-label="Reset doll outfit">↺</button></div></header>;
 }
 
-function WardrobePanel({ panel, category, setCategory, clothes, outfit, wearItem, uploadClothes, recommendations: recs, wearRecommendation, savedNames, saveLook, removeSaved, fileRef, query, setQuery, hairColor, setHairColor }: {
+function WardrobePanel({ panel, category, setCategory, clothes, outfit, wearItem, uploadClothes, recommendations: recs, wearRecommendation, savedNames, removeSaved, fileRef, query, setQuery, hairColor, setHairColor }: {
   panel: Panel; category: Category; setCategory: (category: Category) => void; clothes: ClothingItem[]; outfit: Record<Category, ClothingItem | null>;
   wearItem: (item: ClothingItem) => void; uploadClothes: (event: ChangeEvent<HTMLInputElement>) => void; recommendations: typeof recommendations;
-  wearRecommendation: (rec: (typeof recommendations)[number]) => void; savedNames: string[]; saveLook: () => void; removeSaved: (name: string) => void; fileRef: RefObject<HTMLInputElement | null>; query: string; setQuery: (query: string) => void; hairColor: string; setHairColor: (color: string) => void;
+  wearRecommendation: (rec: (typeof recommendations)[number]) => void; savedNames: string[]; removeSaved: (name: string) => void; fileRef: RefObject<HTMLInputElement | null>; query: string; setQuery: (query: string) => void; hairColor: string; setHairColor: (color: string) => void;
 }) {
   return <section className="wardrobe-panel"><div className="panel-top"><div><div className="panel-kicker">YOUR VERY OWN</div><h2>{panel === "Closet" ? "Dream closet" : panel === "Outfit ideas" ? "Style studio" : panel === "Saved looks" ? "Lookbook" : "Doll details"}</h2></div><button className="panel-more" aria-label="More wardrobe options">•••</button></div>
     {panel === "Closet" && <>
@@ -174,5 +175,5 @@ export default function Home() {
     setPanel("Saved looks");
   };
   const removeSaved = (name: string) => setSavedNames((saved) => saved.filter((savedName) => savedName !== name));
-  return <main className="game-shell" id="home"><div className="game-frame"><Header panel={panel} setPanel={setPanel} resetLook={resetLook} /><div className="game-workspace"><LeftToolRail active={panel} setActive={setPanel}><div className="rail-help" title="Every closet starts with a little magic">?</div></LeftToolRail><DressingRoom outfit={outfit} hairColor={hairColor} /><WardrobePanel panel={panel} category={category} setCategory={setCategory} clothes={clothes} outfit={outfit} wearItem={wearItem} uploadClothes={uploadClothes} recommendations={recommendations} wearRecommendation={wearRecommendation} savedNames={savedNames} saveLook={saveLook} removeSaved={removeSaved} fileRef={fileRef} query={query} setQuery={setQuery} hairColor={hairColor} setHairColor={setHairColor} /></div><BottomBar outfit={outfit} onSave={saveLook} onReset={resetLook} saved={savedNames.includes(currentLookName)} /><div className="game-copyright"><span>MILLICENT’S CLOSET</span><span>✧ A LITTLE PLAY, A LOT OF YOU ✧</span><span>DEMO VERSION</span></div></div></main>;
+  return <main className="game-shell" id="home"><div className="game-frame"><Header panel={panel} setPanel={setPanel} resetLook={resetLook} /><div className="game-workspace"><LeftToolRail active={panel} setActive={setPanel}><div className="rail-help" title="Every closet starts with a little magic">?</div></LeftToolRail><DressingRoom outfit={outfit} hairColor={hairColor} /><WardrobePanel panel={panel} category={category} setCategory={setCategory} clothes={clothes} outfit={outfit} wearItem={wearItem} uploadClothes={uploadClothes} recommendations={recommendations} wearRecommendation={wearRecommendation} savedNames={savedNames} removeSaved={removeSaved} fileRef={fileRef} query={query} setQuery={setQuery} hairColor={hairColor} setHairColor={setHairColor} /></div><BottomBar outfit={outfit} onSave={saveLook} onReset={resetLook} saved={savedNames.includes(currentLookName)} /><div className="game-copyright"><span>MILLICENT’S CLOSET</span><span>✧ A LITTLE PLAY, A LOT OF YOU ✧</span><span>DEMO VERSION</span></div></div></main>;
 }
