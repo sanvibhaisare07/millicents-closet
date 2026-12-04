@@ -37,10 +37,10 @@ export interface AvatarPlacement {
 
 export function defaultAvatarPlacement(category: ClothingCategory): AvatarPlacement {
   switch (category) {
-    case "Tops": return { x: 28.5, y: 22, width: 43, height: 28 };
-    case "Bottoms": return { x: 28, y: 38, width: 45, height: 46 };
-    case "Dresses": return { x: 24, y: 22, width: 52, height: 58 };
-    case "Outerwear": return { x: 26, y: 20, width: 48, height: 34 };
+    case "Tops": return { x: 36.5, y: 24, width: 27, height: 19 };
+    case "Bottoms": return { x: 35, y: 41, width: 30, height: 49 };
+    case "Dresses": return { x: 27, y: 23, width: 46, height: 57 };
+    case "Outerwear": return { x: 28, y: 22, width: 44, height: 37 };
     case "Shoes": return { x: 28, y: 87, width: 44, height: 10 };
     case "Bags": return { x: 63, y: 42, width: 24, height: 25 };
     case "Accessories": return { x: 34, y: 4, width: 32, height: 18 };
@@ -92,7 +92,7 @@ export const starterWardrobe: WardrobeItem[] = [
     occasions: ["casual", "college", "date"],
     formalityLevel: 2,
     listingAsset: "/game-assets/black-lace-top.png",
-    avatarAsset: "/game-assets/black-lace-top.png",
+    avatarAsset: "/game-assets/black-lace-top-fitted.png",
     avatarPlacement: defaultAvatarPlacement("Tops"),
     available: true,
     metadataSource: "visually-inferred",
@@ -116,7 +116,7 @@ export const starterWardrobe: WardrobeItem[] = [
     occasions: ["casual", "college", "vacation"],
     formalityLevel: 1,
     listingAsset: "/game-assets/black-wide-leg-jeans.png",
-    avatarAsset: "/game-assets/black-wide-leg-jeans.png",
+    avatarAsset: "/game-assets/black-wide-leg-jeans-fitted.png",
     avatarPlacement: defaultAvatarPlacement("Bottoms"),
     available: true,
     metadataSource: "visually-inferred",
