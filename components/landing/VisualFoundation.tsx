@@ -1,4 +1,6 @@
 import Image from "next/image";
+import WardrobeWindow from "./WardrobeWindow";
+
 export default function VisualFoundation() {
   return (
     <main className="visual-foundation" aria-label="Millicent's Closet">
@@ -12,6 +14,7 @@ export default function VisualFoundation() {
         priority
         draggable={false}
       />
+      <WardrobeWindow />
     </main>
   );
 }
