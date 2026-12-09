@@ -1,4 +1,4 @@
-.window {
+.wardrobe-window {
   position: absolute;
   z-index: 2;
   inset-block-start: 50%;
@@ -20,7 +20,7 @@
   transform: translateY(-50%);
 }
 
-.titleBar {
+.wardrobe-window__title-bar {
   display: flex;
   flex: 0 0 42px;
   align-items: center;
@@ -33,7 +33,7 @@
   box-shadow: inset 0 2px 0 #ffb7e1;
 }
 
-.title {
+.wardrobe-window__title {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -48,7 +48,7 @@
   text-shadow: 1px 1px 0 #ad2474;
 }
 
-.wardrobeIcon {
+.wardrobe-window__icon {
   display: block;
   width: 23px;
   height: 23px;
@@ -60,14 +60,14 @@
   image-rendering: pixelated;
 }
 
-.windowControls {
+.wardrobe-window__controls {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 3px;
 }
 
-.windowControls span {
+.wardrobe-window__controls span {
   display: grid;
   width: 22px;
   height: 21px;
@@ -82,7 +82,7 @@
   line-height: 1;
 }
 
-.categories {
+.wardrobe-window__categories {
   display: grid;
   flex: 0 0 auto;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -93,7 +93,7 @@
   box-shadow: inset 0 2px 0 white;
 }
 
-.category {
+.wardrobe-window__category {
   min-width: 0;
   min-height: 35px;
   padding: 5px 3px;
@@ -111,12 +111,12 @@
   text-shadow: 0 1px 0 white;
 }
 
-.category:hover {
+.wardrobe-window__category:hover {
   color: #6f174d;
   background: #ffe9f5;
 }
 
-.category[aria-pressed="true"] {
+.wardrobe-window__category[aria-pressed="true"] {
   color: #7f1755;
   background: #fff9fd;
   border-color: #fff;
@@ -124,13 +124,13 @@
   transform: translateY(1px);
 }
 
-.category:focus-visible,
-.uploadButton:focus-visible {
+.wardrobe-window__category:focus-visible,
+.wardrobe-window__upload-button:focus-visible {
   outline: 3px solid #57d4ee;
   outline-offset: 2px;
 }
 
-.scrollArea {
+.wardrobe-window__scroll-area {
   min-height: 0;
   flex: 1 1 auto;
   overflow-y: auto;
@@ -142,13 +142,13 @@
   scrollbar-width: thin;
 }
 
-.placeholderGrid {
+.wardrobe-window__placeholder-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 9px;
 }
 
-.placeholder {
+.wardrobe-window__placeholder {
   display: grid;
   aspect-ratio: 1.25;
   place-items: center;
@@ -160,7 +160,7 @@
   box-shadow: inset 2px 2px 0 white, 3px 3px 0 #f0a4cc;
 }
 
-.placeholder span {
+.wardrobe-window__placeholder span {
   display: grid;
   width: 24px;
   height: 24px;
@@ -173,13 +173,13 @@
   line-height: 1;
 }
 
-.emptyMessage {
+.wardrobe-window__empty-message {
   padding: 12px 8px 4px;
   color: #7f4768;
   text-align: center;
 }
 
-.sparkle {
+.wardrobe-window__sparkle {
   display: block;
   color: #d13b98;
   font-size: 22px;
@@ -187,7 +187,7 @@
   text-shadow: 2px 1px 0 #9beaf5;
 }
 
-.emptyMessage h2 {
+.wardrobe-window__empty-message h2 {
   margin: 6px 0 4px;
   color: #a51c6d;
   font-family: Georgia, "Times New Roman", serif;
@@ -195,7 +195,7 @@
   font-style: italic;
 }
 
-.emptyMessage p {
+.wardrobe-window__empty-message p {
   max-width: 270px;
   margin: 0 auto;
   font-family: Arial, Helvetica, sans-serif;
@@ -203,7 +203,7 @@
   line-height: 1.45;
 }
 
-.footer {
+.wardrobe-window__footer {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
@@ -214,7 +214,7 @@
   box-shadow: inset 0 1px 0 white;
 }
 
-.uploadButton {
+.wardrobe-window__upload-button {
   display: flex;
   min-height: 46px;
   align-items: center;
@@ -231,7 +231,7 @@
   text-shadow: 1px 1px 0 #1785a8;
 }
 
-.uploadButton span {
+.wardrobe-window__upload-button span {
   display: grid;
   width: 23px;
   height: 23px;
@@ -242,7 +242,7 @@
   line-height: 1;
 }
 
-.footer small {
+.wardrobe-window__footer small {
   margin-top: 8px;
   color: #9c5d80;
   font-size: 9px;
@@ -251,7 +251,7 @@
 }
 
 @media (max-width: 760px) {
-  .window {
+  .wardrobe-window {
     inset-block-start: 12px;
     inset-inline-start: 10px;
     width: min(290px, 46vw);
@@ -260,18 +260,18 @@
     transform: none;
   }
 
-  .titleBar {
+  .wardrobe-window__title-bar {
     flex-basis: 36px;
     padding-inline: 6px 4px;
   }
 
-  .title {
+  .wardrobe-window__title {
     gap: 4px;
     font-size: clamp(8px, 2.6vw, 11px);
     letter-spacing: 0.06em;
   }
 
-  .wardrobeIcon {
+  .wardrobe-window__icon {
     width: 19px;
     height: 19px;
     flex-basis: 19px;
@@ -279,71 +279,71 @@
     background-position: -31px -73px;
   }
 
-  .windowControls {
+  .wardrobe-window__controls {
     gap: 2px;
   }
 
-  .windowControls span {
+  .wardrobe-window__controls span {
     width: 18px;
     height: 18px;
     font-size: 12px;
   }
 
-  .categories {
+  .wardrobe-window__categories {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px;
     padding: 6px;
   }
 
-  .category {
+  .wardrobe-window__category {
     min-height: 29px;
     font-size: clamp(8px, 2.4vw, 9px);
   }
 
-  .scrollArea {
+  .wardrobe-window__scroll-area {
     padding: 8px 9px 5px;
   }
 
-  .placeholderGrid {
+  .wardrobe-window__placeholder-grid {
     gap: 6px;
   }
 
-  .placeholder span {
+  .wardrobe-window__placeholder span {
     width: 20px;
     height: 20px;
     font-size: 16px;
   }
 
-  .emptyMessage {
+  .wardrobe-window__empty-message {
     padding: 9px 2px 3px;
   }
 
-  .emptyMessage h2 {
+  .wardrobe-window__empty-message h2 {
     font-size: 14px;
   }
 
-  .emptyMessage p {
+  .wardrobe-window__empty-message p {
     font-size: 10px;
   }
 
-  .footer {
+  .wardrobe-window__footer {
     padding: 6px 9px 8px;
   }
 
-  .uploadButton {
+  .wardrobe-window__upload-button {
     min-height: 40px;
     gap: 5px;
     font-size: clamp(8px, 2.6vw, 10px);
     letter-spacing: 0.06em;
   }
 
-  .uploadButton span {
+  .wardrobe-window__upload-button span {
     width: 19px;
     height: 19px;
     font-size: 14px;
   }
 
-  .footer small {
+  .wardrobe-window__footer small {
     margin-top: 6px;
     font-size: 8px;
   }
