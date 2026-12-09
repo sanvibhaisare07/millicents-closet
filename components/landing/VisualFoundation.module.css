@@ -1,0 +1,38 @@
+.scene {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-height: 100svh;
+  overflow: hidden;
+  background: #f79acb;
+}
+
+.background {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image: url("/images/closet-background.png");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.doll {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 50%;
+  display: block;
+  width: auto;
+  height: min(90svh, 920px);
+  max-width: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  transform: translateX(-50%);
+  user-select: none;
+}
+
+@media (max-width: 600px) {
+  .doll {
+    height: min(86svh, 760px);
+  }
+}

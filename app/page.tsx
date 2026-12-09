@@ -1,6 +1,5 @@
-import RetroStudio from "@/components/retro/RetroStudio";
-import "./retro-studio.css";
+import VisualFoundation from "@/components/landing/VisualFoundation";
 
 export default function Home() {
-  return <RetroStudio />;
+  return <VisualFoundation />;
 }
