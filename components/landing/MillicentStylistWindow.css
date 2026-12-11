@@ -4,8 +4,8 @@
   inset-block-start: 50%;
   inset-inline-end: clamp(16px, 2.4vw, 36px);
   display: flex;
-  width: min(292px, 23vw, calc(100vw - 32px));
-  height: min(410px, 58svh);
+  width: min(322px, 26vw, calc(100vw - 32px));
+  height: min(440px, 64svh);
   min-height: 310px;
   flex-direction: column;
   overflow: hidden;
