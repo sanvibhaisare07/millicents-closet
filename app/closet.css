@@ -71,6 +71,7 @@
 .fashion-filters { margin-bottom: .15rem; }
 .fashion-filters button, .fashion-none { min-height: 36px; padding-block: .4rem; }
 .fashion-search { display: block; }
+.fashion-search .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .fashion-search input, .fashion-advice textarea { width: 100%; min-width: 0; padding: .6rem .8rem; border: 1px solid var(--line-warm); border-radius: .45rem; background: var(--ivory); color: var(--espresso); }
 .fashion-panel .fashion-search { margin-top: .7rem; }
 .fashion-scroll { max-height: clamp(215px, 42svh, 430px); overflow: auto; padding: .4rem; border: 1px solid var(--line-warm); border-radius: var(--radius); scrollbar-color: var(--mauve) var(--beige); }

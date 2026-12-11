@@ -3,13 +3,15 @@
 import { useState } from "react";
 import GarmentCard from "./GarmentCard";
 import GarmentFilters, { type GarmentFilter } from "./GarmentFilters";
+import { studioFixtures } from "@/lib/studio/fixtures";
 import { filterGarments, type Garment } from "@/lib/studio/outfits";
 
 export default function Wardrobe({ garments }: { garments: Garment[] }) {
   const [filter, setFilter] = useState<GarmentFilter>("All");
   const [query, setQuery] = useState("");
   const [showUpload, setShowUpload] = useState(false);
-  const matches = filterGarments(garments, filter, query);
+  const showingSamples = garments.length === 0;
+  const matches = filterGarments(showingSamples ? studioFixtures : garments, filter, query);
 
   return (
     <div className="fashion-page">
@@ -19,13 +21,15 @@ export default function Wardrobe({ garments }: { garments: Garment[] }) {
           onClick={() => setShowUpload(!showUpload)}>Upload Clothes</button>
       </div>
       {showUpload && <p role="status">Clothing uploads are coming in the next update.</p>}
+      {showingSamples && <p>Your wardrobe is empty.</p>}
       <section className="fashion-panel">
+        <h2>{showingSamples ? "Sample garments" : "Your garments"}</h2>
         <GarmentFilters wardrobe filter={filter} onFilter={setFilter} query={query} onQuery={setQuery} />
         {matches.length > 0 ? (
           <ul className="fashion-grid">
             {matches.map((garment) => <li key={garment.id}><GarmentCard garment={garment} /></li>)}
           </ul>
-        ) : <p>{garments.length ? "No garments match your search." : "Your wardrobe is empty. Try the sample garments in Studio."}</p>}
+        ) : <p>{query.trim() ? "No garments match your search." : "No garments in this category."}</p>}
       </section>
     </div>
   );

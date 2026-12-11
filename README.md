@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Millicent’s Closet
 
-## Getting Started
+The vintage frontend uses Next.js App Router, React, TypeScript, and Tailwind CSS. Studio opens at the root URL. Home, Wardrobe, Lookbook, and Profile are available in the shared header.
 
-First, run the development server:
+## Run the current frontend
+
+Use the installed dependencies, or run `npm install` in a fresh checkout. Start with `npm run dev` and open [localhost:3000](http://localhost:3000).
+
+Verify with `npm test`, `npm run lint`, `npx tsc --noEmit`, and `npm run build`. After a production build, `npm start` serves the app locally.
+
+## Studio and Lookbook
+
+Studio uses supplied garment cutouts and a legacy jeans thumbnail as development fixtures. The wardrobe identifies this sample collection separately from personal garments. Avatar layers share the base doll’s 210 × 748 coordinate space. The stage uses a CSS podium and contact shadow and displays hair baked into the supplied doll. Fixture images have no fitting data for this doll, so selections remain visible in the garment grid and outfit summary.
+
+Lookbook stores outfit IDs, timestamps, and garment IDs in browser localStorage. Garment upload processing and AI styling are planned for later work.
+
+## Previous prototype notes
+
+These notes describe the preserved Y2K prototype source.
+
+A Y2K-inspired personal wardrobe and outfit styling prototype built with Next.js, React, TypeScript, and Tailwind CSS.
+
+### Run locally
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Product foundation
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Upload JPG, PNG, and WEBP wardrobe photos. Review the original photos and assign categories before saving.
+- Wardrobe images and item metadata persist in browser IndexedDB. Saved looks and preferences use browser localStorage.
+- Outfit suggestions come from a deterministic rules-and-scoring engine in `lib/recommendations.ts` and use only the current wardrobe.
+- Studio collages arrange the original wardrobe images; no generated garment images or person fitting are used.
+- Millicent.exe supports local intent parsing for outfit requests and single-piece replacement.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Prototype limits
 
-## Learn More
+- Data belongs to this browser profile and device; there is no account sync, server database, or cloud image storage.
+- Background removal is not configured. Original photos stay intact and are used in the closet and collages.
+- No clothing-recognition model or LLM provider is configured. Categories and uncertain metadata require user review; the stylist uses a deterministic parser.
 
-To learn more about Next.js, take a look at the following resources:
+### Checks
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm test
+npm run lint
+npm run build
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
