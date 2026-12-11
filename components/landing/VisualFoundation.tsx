@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef } from "react";
+import MillicentStylistWindow from "./MillicentStylistWindow";
 import WardrobeWindow from "./WardrobeWindow";
 
 const background = { width: 1860, height: 846 };
@@ -75,6 +76,7 @@ export default function VisualFoundation() {
         draggable={false}
       />
       <WardrobeWindow />
+      <MillicentStylistWindow />
     </main>
   );
 }
