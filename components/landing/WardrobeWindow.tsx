@@ -88,19 +88,15 @@ export default function WardrobeWindow() {
             <div className="wardrobe-window__placeholder" key={index} />
           ))}
         </div>
-        <div className="wardrobe-window__empty-message" aria-live="polite">
-          <span aria-hidden="true">✧</span>
-          <h2>Your wardrobe is empty!</h2>
-          <p>{emptyStateCopy[activeCategory]} Add your favorite pieces to start styling.</p>
-        </div>
       </div>
 
       <footer className="wardrobe-window__footer">
-        {["Restyle", "Generate", "Save"].map((action) => (
-          <button className="wardrobe-window__action-button" type="button" key={action}>
-            {action}
-          </button>
-        ))}
+        <p className="wardrobe-window__status" aria-live="polite">
+          {emptyStateCopy[activeCategory]}
+        </p>
+        <button className="wardrobe-window__upload-button" type="button">
+          UPLOAD CLOTHES
+        </button>
       </footer>
     </section>
   );

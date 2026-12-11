@@ -79,7 +79,7 @@
 }
 
 .wardrobe-window__category:focus-visible,
-.wardrobe-window__action-button:focus-visible {
+.wardrobe-window__upload-button:focus-visible {
   outline: 3px solid #59d6ed;
   outline-offset: 2px;
 }
@@ -115,80 +115,67 @@
   box-shadow: inset 2px 2px 0 #c8faff, inset -2px -2px 0 #087bb7, 2px 2px 0 #9c1b68;
 }
 
-.wardrobe-window__empty-message {
-  position: absolute;
-  z-index: 1;
-  inset-block-start: 50%;
-  inset-inline-start: 50%;
-  width: min(82%, 310px);
-  padding: 5px 8px 7px;
-  color: #784262;
-  background: #fff5f9ee;
-  border: 2px solid #e266ac;
-  box-shadow: 3px 3px 0 #91255f;
-  text-align: center;
-  transform: translate(-50%, -50%);
-}
-
-.wardrobe-window__empty-message > span {
-  display: block;
-  color: #d73c9c;
-  font-size: clamp(13px, 1.6vw, 20px);
-  line-height: 1;
-  text-shadow: 2px 1px 0 #8ce8f3;
-}
-
-.wardrobe-window__empty-message h2 {
-  margin: 3px 0 2px;
-  color: #9c2169;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(10px, 1.15vw, 15px);
-  font-style: italic;
-  line-height: 1.15;
-}
-
-.wardrobe-window__empty-message p {
-  margin: 0 auto;
-  font-family: Arial, Helvetica, sans-serif;
-  font-size: clamp(8px, 0.85vw, 10px);
-  line-height: 1.25;
-}
-
 .wardrobe-window__footer {
   position: absolute;
   z-index: 3;
   inset-block-end: 0.6%;
   inset-inline: 1%;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.5%;
-  padding: 0 1.5%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 1px 2.5%;
   height: 7.6%;
   background: linear-gradient(180deg, #fff7fc, #ffe3f2);
   border-top: 2px solid #eda4cd;
 }
 
-.wardrobe-window__action-button {
-  display: flex;
-  min-width: 0;
-  height: 68%;
-  align-items: center;
-  justify-content: center;
-  padding: 0 2px;
-  color: #fff;
-  background: linear-gradient(180deg, #50d3ed, #12acd1);
-  border: 2px solid #fff;
-  box-shadow: inset -3px -3px 0 #1789b2, inset 2px 2px 0 #b8f7ff, 3px 3px 0 #bf3e8b;
+.wardrobe-window__status {
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: #784262;
   font-family: Arial, Helvetica, sans-serif;
-  font-size: clamp(7px, 0.85vw, 10px);
-  font-weight: 900;
-  letter-spacing: 0.035em;
-  text-shadow: 1px 1px 0 #1684a9;
+  font-size: clamp(6px, 0.8vw, 9px);
+  line-height: 1;
+  text-align: center;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.wardrobe-window__action-button:hover {
-  background: linear-gradient(180deg, #69e1f5, #1db8d9);
+.wardrobe-window__upload-button {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  min-height: 0;
+  height: auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  color: #fff;
+  background: linear-gradient(180deg, #50d3ed, #12acd1);
+  border: 2px solid #075886;
+  box-shadow: inset 2px 2px 0 #c4faff, inset -3px -3px 0 #0876a8, 2px 2px 0 #bf3e8b;
+  clip-path: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px));
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: clamp(8px, 1vw, 12px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-shadow: 1px 1px 0 #075886;
+  white-space: nowrap;
+}
+
+.wardrobe-window__upload-button:hover {
+  background: linear-gradient(180deg, #62def4, #16b1da);
+}
+
+.wardrobe-window__upload-button:active {
+  background: linear-gradient(180deg, #098bc0, #31b9db);
+  box-shadow: inset 3px 3px 0 #0876a8, inset -2px -2px 0 #c4faff;
+  transform: translate(1px, 1px);
 }
 
 @media (max-width: 760px) {
@@ -211,21 +198,12 @@
     height: 9px;
   }
 
-  .wardrobe-window__empty-message {
-    padding: 3px 4px 5px;
+  .wardrobe-window__status {
+    font-size: clamp(5px, 1.45vw, 7px);
   }
 
-  .wardrobe-window__empty-message h2 {
-    font-size: clamp(8px, 2.15vw, 11px);
-  }
-
-  .wardrobe-window__empty-message p {
-    font-size: clamp(6px, 1.55vw, 8px);
-  }
-
-  .wardrobe-window__action-button {
-    font-size: clamp(6px, 1.75vw, 8px);
-    letter-spacing: 0.04em;
+  .wardrobe-window__upload-button {
+    font-size: clamp(7px, 1.9vw, 9px);
   }
 }
 
