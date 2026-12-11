@@ -4,7 +4,7 @@
   z-index: 2;
   inset-block-start: 50%;
   inset-inline-start: clamp(16px, 3vw, 46px);
-  width: min(440px, 35vw, calc(80svh - 20px), calc(100vw - 32px));
+  width: min(500px, 40vw, calc(82svh - 20px), calc(100vw - 32px));
   aspect-ratio: 796 / 993;
   overflow: hidden;
   filter: drop-shadow(7px 8px 0 #7415495e);
@@ -179,7 +179,7 @@
   .wardrobe-window {
     inset-block-start: 12px;
     inset-inline-start: 10px;
-    width: min(210px, 36vw, calc(80svh - 20px), calc(100vw - 20px));
+    width: min(250px, 44vw, calc(86svh - 20px), calc(100vw - 20px));
     transform: none;
   }
 
