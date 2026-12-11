@@ -1,5 +1,5 @@
-import VisualFoundation from "@/components/landing/VisualFoundation";
+import { redirect } from "next/navigation";
 
-export default function Home() {
-  return <VisualFoundation />;
+export default function IndexPage() {
+  redirect("/studio");
 }

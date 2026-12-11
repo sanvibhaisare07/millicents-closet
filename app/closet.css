@@ -1,0 +1,50 @@
+.fashion-closet {
+  --mocha: #60483e;
+  --mauve: #80658f;
+  --lavender: #b5a0cc;
+  --ivory: #faf5ee;
+  --beige: #e8d9c9;
+  --espresso: #392b26;
+  --muted-text: #6c574e;
+  --serif: Georgia, "Times New Roman", serif;
+  --line-warm: #d9c7b6;
+  --radius: .65rem;
+  --shadow: 0 8px 25px #392b2610;
+  margin: 0;
+  color: var(--espresso);
+  background: var(--ivory);
+  font: 1rem/1.5 "Trebuchet MS", Arial, sans-serif;
+}
+
+.fashion-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 2rem;
+  padding: .7rem clamp(1rem, 4vw, 4rem);
+  background: var(--mocha);
+  color: var(--ivory);
+}
+.fashion-logo img { display: block; width: min(240px, 65vw); height: auto; border-radius: .25rem; }
+.fashion-header nav, .fashion-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.fashion-header nav a { display: inline-flex; align-items: center; gap: .35rem; padding: .45rem .65rem; border-radius: 2rem; font: 1rem var(--serif); }
+.fashion-header nav img { object-fit: cover; border-radius: 50%; }
+.fashion-header nav a:hover { background: #fff2; }
+.fashion-header nav a[aria-current] { background: var(--lavender); color: var(--espresso); }
+.fashion-closet :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.fashion-page { width: min(1320px, 100%); margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
+.fashion-closet h1, .fashion-closet h2, .fashion-closet h3 { margin: 0; font-family: var(--serif); font-weight: 400; }
+.fashion-closet h1 { font-size: clamp(2rem, 4vw, 3.1rem); line-height: 1.1; }
+.fashion-closet h2 { font-size: 1.45rem; }
+.fashion-closet p { margin: .65rem 0; color: var(--muted-text); }
+.fashion-button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .55rem .9rem; min-height: 42px; border: 1px solid var(--line-warm); border-radius: 2rem; background: var(--ivory); color: var(--espresso); font: .92rem var(--serif); }
+.fashion-button:hover:not(:disabled) { border-color: var(--mauve); }
+.fashion-button.primary { background: var(--mocha); color: var(--ivory); border-color: var(--mocha); }
+.fashion-button[aria-pressed="true"] { background: var(--lavender); border-color: var(--mauve); }
+.fashion-panel { margin-top: 1.25rem; padding: 1.25rem; border: 1px solid var(--line-warm); border-radius: var(--radius); background: #fffaf4; box-shadow: var(--shadow); }
+
+@media (max-width: 800px) {
+  .fashion-header { flex-direction: column; }
+  .fashion-header nav { justify-content: center; gap: .15rem; }
+  .fashion-header nav a { padding-inline: .45rem; }
+}
