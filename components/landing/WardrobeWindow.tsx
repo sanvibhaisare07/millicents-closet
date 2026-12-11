@@ -38,6 +38,11 @@ export default function WardrobeWindow() {
       </div>
 
       <div className="wardrobe-window__scroll-area" aria-label="Wardrobe items">
+        <div className="wardrobe-window__placeholder-grid" aria-hidden="true">
+          {Array.from({ length: 20 }, (_, index) => (
+            <div className="wardrobe-window__placeholder" key={index} />
+          ))}
+        </div>
         <div className="wardrobe-window__empty-message" aria-live="polite">
           <span aria-hidden="true">✧</span>
           <h2>Your wardrobe is empty!</h2>
@@ -46,10 +51,11 @@ export default function WardrobeWindow() {
       </div>
 
       <footer className="wardrobe-window__footer">
-        <button className="wardrobe-window__upload-button" type="button">
-          <span aria-hidden="true">↑</span>
-          UPLOAD CLOTHES
-        </button>
+        {["Restyle", "Generate", "Save"].map((action) => (
+          <button className="wardrobe-window__action-button" type="button" key={action}>
+            {action}
+          </button>
+        ))}
       </footer>
     </section>
   );

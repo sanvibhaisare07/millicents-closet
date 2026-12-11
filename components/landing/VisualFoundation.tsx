@@ -9,8 +9,8 @@ export default function VisualFoundation() {
         className="visual-foundation__doll"
         src="/images/base-doll.png"
         alt="Millicent, the base fashion doll"
-        width={864}
-        height={1152}
+        width={1086}
+        height={1448}
         priority
         draggable={false}
       />
