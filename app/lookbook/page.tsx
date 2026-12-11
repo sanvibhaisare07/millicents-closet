@@ -1,1 +1,5 @@
-export default function LookbookPage() { return <div className="fashion-page"><h1>Lookbook</h1></div>; }
+import Lookbook from "@/components/studio/Lookbook";
+
+export default function LookbookPage() {
+  return <Lookbook />;
+}
