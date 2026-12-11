@@ -122,6 +122,17 @@
   box-shadow: 2px 3px 0 #d29aba;
   color: #382a49;
   font: 12px/1.4 Arial, Helvetica, sans-serif;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.stylist-window__message--user {
+  align-self: flex-end;
+  border-color: #c74b91;
+  border-radius: 12px 12px 3px 12px;
+  background: linear-gradient(145deg, #ffeaf5, #ffc8e2);
+  box-shadow: 2px 3px 0 #d27eaa;
+  color: #5d2949;
 }
 
 .stylist-window__message::after {
@@ -135,6 +146,15 @@
   background: #e0eaff;
   content: "";
   transform: skewY(-35deg) rotate(-18deg);
+}
+
+.stylist-window__message--user::after {
+  inset-inline: auto 13px;
+  border: 0;
+  border-inline-end: 2px solid #c74b91;
+  border-block-end: 2px solid #c74b91;
+  background: #ffc8e2;
+  transform: skewY(35deg) rotate(18deg);
 }
 
 .stylist-window__composer {
@@ -185,6 +205,12 @@
 .stylist-window__composer button:active {
   box-shadow: inset 2px 2px 0 #0879aa, inset -1px -1px 0 #c9fbff;
   transform: translate(1px, 1px);
+}
+
+.stylist-window__composer button:disabled {
+  cursor: not-allowed;
+  filter: saturate(0.72);
+  opacity: 0.62;
 }
 
 .stylist-window__composer button:focus-visible,
