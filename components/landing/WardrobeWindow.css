@@ -28,8 +28,8 @@
   inset-block-start: 7.75%;
   inset-inline: 3.2%;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.8%;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.55%;
   height: 6.5%;
   padding: 0.45%;
   background: linear-gradient(180deg, #ffc7e5, #f8a8d5);
@@ -38,28 +38,44 @@
 }
 
 .wardrobe-window__category {
+  display: flex;
   min-width: 0;
-  padding: 1px 2px;
-  color: #8b205d;
-  background: linear-gradient(180deg, #fff8fc, #ffd6eb);
-  border: 1px solid #fff;
-  box-shadow: inset -2px -2px 0 #df8bb9, inset 1px 1px 0 #fff;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(2px, 0.35vw, 5px);
+  padding: 0 2px;
+  color: #76234f;
+  background: linear-gradient(180deg, #fff8fc, #ffdced);
+  border: 1px solid #e47fb4;
+  border-bottom: 2px solid #cf5998;
+  border-radius: 4px 4px 0 0;
+  box-shadow: inset 1px 1px 0 #fff;
   font-family: Arial, Helvetica, sans-serif;
-  font-size: clamp(7px, 0.85vw, 10px);
-  font-weight: 900;
+  font-size: clamp(7px, 0.85vw, 11px);
+  font-weight: 600;
   line-height: 1.05;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   text-align: center;
 }
 
+.wardrobe-window__category-icon {
+  width: clamp(9px, 1.05vw, 14px);
+  height: clamp(9px, 1.05vw, 14px);
+  flex: 0 0 auto;
+  color: #ce4d93;
+}
+
 .wardrobe-window__category:hover {
-  background: #fff0f8;
+  background: linear-gradient(180deg, #fffafd, #ffe8f4);
 }
 
 .wardrobe-window__category[aria-pressed="true"] {
-  color: #6f174d;
+  z-index: 1;
+  color: #65133f;
   background: #fffafd;
-  box-shadow: inset 2px 2px 0 #e58ab9, inset -1px -1px 0 #fff;
+  border: 2px solid #d94c99;
+  border-bottom-color: #fffafd;
+  box-shadow: inset 1px 1px 0 #fff;
 }
 
 .wardrobe-window__category:focus-visible,
@@ -184,7 +200,15 @@
   }
 
   .wardrobe-window__category {
-    font-size: clamp(6px, 1.65vw, 8px);
+    flex-direction: column;
+    gap: 0;
+    padding: 0 1px;
+    font-size: clamp(5px, 1.15vw, 7px);
+  }
+
+  .wardrobe-window__category-icon {
+    width: 9px;
+    height: 9px;
   }
 
   .wardrobe-window__empty-message {
