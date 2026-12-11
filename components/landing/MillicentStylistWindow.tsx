@@ -15,6 +15,13 @@ const welcomeMessage: Message = {
   content: "Hey! ♡ I'm Millicent, your personal stylist. What are we dressing up for today?",
 };
 
+const suggestedPrompts = [
+  "Style me for college",
+  "Find me a casual outfit",
+  "Dress me for a party",
+  "Surprise me!",
+];
+
 export default function MillicentStylistWindow() {
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([welcomeMessage]);
@@ -44,6 +51,13 @@ export default function MillicentStylistWindow() {
     inputRef.current?.focus();
   };
 
+  const selectSuggestedPrompt = (prompt: string) => {
+    setInput(prompt);
+    inputRef.current?.focus();
+  };
+
+  const hasUserMessage = messages.some((message) => message.role === "user");
+
   return (
     <aside className="stylist-window" aria-label="Millicent.exe personal stylist">
       <header className="stylist-window__titlebar">
@@ -70,6 +84,23 @@ export default function MillicentStylistWindow() {
             {message.content}
           </div>
         ))}
+        {!hasUserMessage && (
+          <div className="stylist-window__suggestions" aria-label="Suggested prompts">
+            <p className="stylist-window__suggestions-heading">A little inspiration... ✧</p>
+            <div className="stylist-window__suggestions-grid">
+              {suggestedPrompts.map((prompt) => (
+                <button
+                  className="stylist-window__suggestion"
+                  key={prompt}
+                  type="button"
+                  onClick={() => selectSuggestedPrompt(prompt)}
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <form className="stylist-window__composer" onSubmit={submitMessage}>
