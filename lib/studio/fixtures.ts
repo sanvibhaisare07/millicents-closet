@@ -1,24 +1,24 @@
 import type { Garment, GarmentCategory } from "./outfits";
-import argyle_sweater from "@/assets/millicents-closet-assets/clothing/cutouts/argyle-sweater.png";
-import beige_waistcoat from "@/assets/millicents-closet-assets/clothing/cutouts/beige-waistcoat.png";
-import black_camisole from "@/assets/millicents-closet-assets/clothing/cutouts/black-camisole.png";
-import black_jacket from "@/assets/millicents-closet-assets/clothing/cutouts/black-jacket.png";
-import black_strapless_top from "@/assets/millicents-closet-assets/clothing/cutouts/black-strapless-top.png";
-import black_sweater from "@/assets/millicents-closet-assets/clothing/cutouts/black-sweater.png";
-import black_tee from "@/assets/millicents-closet-assets/clothing/cutouts/black-tee.png";
-import brown_corset from "@/assets/millicents-closet-assets/clothing/cutouts/brown-corset.png";
-import brown_long_sleeve from "@/assets/millicents-closet-assets/clothing/cutouts/brown-long-sleeve.png";
-import burgundy_tee from "@/assets/millicents-closet-assets/clothing/cutouts/burgundy-tee.png";
-import burgundy_wrap_top from "@/assets/millicents-closet-assets/clothing/cutouts/burgundy-wrap-top.png";
-import cream_camisole from "@/assets/millicents-closet-assets/clothing/cutouts/cream-camisole.png";
-import cream_cardigan from "@/assets/millicents-closet-assets/clothing/cutouts/cream-cardigan.png";
-import cream_lace_top from "@/assets/millicents-closet-assets/clothing/cutouts/cream-lace-top.png";
-import cream_puff_sleeve from "@/assets/millicents-closet-assets/clothing/cutouts/cream-puff-sleeve.png";
-import navy_sweater from "@/assets/millicents-closet-assets/clothing/cutouts/navy-sweater.png";
-import striped_tee from "@/assets/millicents-closet-assets/clothing/cutouts/striped-tee.png";
-import white_lace_top from "@/assets/millicents-closet-assets/clothing/cutouts/white-lace-top.png";
-import white_off_shoulder from "@/assets/millicents-closet-assets/clothing/cutouts/white-off-shoulder.png";
-import white_shirt from "@/assets/millicents-closet-assets/clothing/cutouts/white-shirt.png";
+import argyle_sweater from "@/assets/millicents-closet-assets/clothing/thumbnails/argyle-sweater.png";
+import beige_waistcoat from "@/assets/millicents-closet-assets/clothing/thumbnails/beige-waistcoat.png";
+import black_camisole from "@/assets/millicents-closet-assets/clothing/thumbnails/black-camisole.png";
+import black_jacket from "@/assets/millicents-closet-assets/clothing/thumbnails/black-jacket.png";
+import black_strapless_top from "@/assets/millicents-closet-assets/clothing/thumbnails/black-strapless-top.png";
+import black_sweater from "@/assets/millicents-closet-assets/clothing/thumbnails/black-sweater.png";
+import black_tee from "@/assets/millicents-closet-assets/clothing/thumbnails/black-tee.png";
+import brown_corset from "@/assets/millicents-closet-assets/clothing/thumbnails/brown-corset.png";
+import brown_long_sleeve from "@/assets/millicents-closet-assets/clothing/thumbnails/brown-long-sleeve.png";
+import burgundy_tee from "@/assets/millicents-closet-assets/clothing/thumbnails/burgundy-tee.png";
+import burgundy_wrap_top from "@/assets/millicents-closet-assets/clothing/thumbnails/burgundy-wrap-top.png";
+import cream_camisole from "@/assets/millicents-closet-assets/clothing/thumbnails/cream-camisole.png";
+import cream_cardigan from "@/assets/millicents-closet-assets/clothing/thumbnails/cream-cardigan.png";
+import cream_lace_top from "@/assets/millicents-closet-assets/clothing/thumbnails/cream-lace-top.png";
+import cream_puff_sleeve from "@/assets/millicents-closet-assets/clothing/thumbnails/cream-puff-sleeve.png";
+import navy_sweater from "@/assets/millicents-closet-assets/clothing/thumbnails/navy-sweater.png";
+import striped_tee from "@/assets/millicents-closet-assets/clothing/thumbnails/striped-tee.png";
+import white_lace_top from "@/assets/millicents-closet-assets/clothing/thumbnails/white-lace-top.png";
+import white_off_shoulder from "@/assets/millicents-closet-assets/clothing/thumbnails/white-off-shoulder.png";
+import white_shirt from "@/assets/millicents-closet-assets/clothing/thumbnails/white-shirt.png";
 
 const samples: [string, string, GarmentCategory, string][] = [
   ["argyle-sweater", "Argyle Sweater", "Tops", argyle_sweater.src],

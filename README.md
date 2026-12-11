@@ -10,7 +10,7 @@ Verify with `npm test`, `npm run lint`, `npx tsc --noEmit`, and `npm run build`.
 
 ## Studio and Lookbook
 
-Studio uses supplied garment cutouts and a legacy jeans thumbnail as development fixtures. The wardrobe identifies this sample collection separately from personal garments. Avatar layers share the base doll’s 210 × 748 coordinate space. The stage uses a CSS podium and contact shadow and displays hair baked into the supplied doll. Fixture images have no fitting data for this doll, so selections remain visible in the garment grid and outfit summary.
+Studio uses supplied garment thumbnails and a legacy jeans image as development fixtures. The wardrobe identifies this sample collection separately from personal garments. Avatar layers share the base doll’s 210 × 748 coordinate space. The stage uses a CSS podium and contact shadow and displays hair baked into the supplied doll. Fixture images have no fitting data for this doll, so selections remain visible in the garment grid and outfit summary.
 
 Lookbook stores outfit IDs, timestamps, and garment IDs in browser localStorage. Garment upload processing and AI styling are planned for later work.
 

@@ -59,8 +59,8 @@
 .fashion-podium::before { content: ""; position: absolute; inset: -24% 0 26%; border-radius: inherit; background: #e8c9a5; border: 1px solid #e4bf98; }
 .fashion-podium span { position: absolute; width: 23%; height: 16%; left: 39%; top: 30%; border-radius: 50%; background: #62433045; filter: blur(3px); }
 .fashion-plant { position: absolute; left: 1%; bottom: 10%; width: 21%; }
-.fashion-plant img { display: block; width: 100%; height: auto; margin-bottom: -8%; }
-.fashion-plant span { display: block; width: 44%; aspect-ratio: .82; margin-left: 13%; border-radius: 26% 26% 45% 45%; background: #b48962; box-shadow: inset -8px -5px 12px #6d4a3433; }
+.fashion-plant img { display: block; width: 100%; height: auto; margin-bottom: -54%; }
+.fashion-plant span { display: block; width: 44%; aspect-ratio: .82; margin-left: 5%; border-radius: 26% 26% 45% 45%; background: #b48962; box-shadow: inset -8px -5px 12px #6d4a3433; }
 .fashion-reset { position: absolute; bottom: .8rem; left: .8rem; }
 
 .fashion-page > .fashion-actions { margin-top: 1rem; }
