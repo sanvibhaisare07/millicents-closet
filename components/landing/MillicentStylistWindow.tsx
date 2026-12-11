@@ -12,7 +12,7 @@ type Message = {
 const welcomeMessage: Message = {
   id: "millicent-welcome",
   role: "assistant",
-  content: "Hey doll! ♡ I'm Millicent, your personal stylist. What are we dressing up for today?",
+  content: "Hey! ♡ I'm Millicent, your personal stylist. What are we dressing up for today?",
 };
 
 export default function MillicentStylistWindow() {
