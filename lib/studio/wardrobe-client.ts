@@ -9,8 +9,8 @@ export interface UploadEntry {
 
 async function data<T>(response: Response, allowItemErrors = false): Promise<T> {
   const body = await response.json().catch(() => ({}));
-  if ((!response.ok && !allowItemErrors) || !Object.hasOwn(body, "data")) {
-    throw new Error(body.error || "The wardrobe request failed. Try again.");
+  if ((!response.ok && !allowItemErrors) || !body || !Object.hasOwn(body, "data")) {
+    throw new Error(body?.error || "The wardrobe request failed. Try again.");
   }
   return body.data as T;
 }

@@ -79,6 +79,7 @@
 .fashion-panel .fashion-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 115px), 1fr)); margin-block: .8rem; }
 .fashion-garment { display: grid; grid-template-rows: 75px auto; align-content: start; width: 100%; height: 100%; padding: .35rem; border: 1px solid transparent; border-radius: .4rem; background: #eeddca; text-align: center; font: .78rem/1.2 var(--serif); }
 .fashion-garment img { width: 100%; height: 100%; object-fit: contain; }
+.fashion-garment span { overflow-wrap: anywhere; }
 button.fashion-garment:hover { border-color: var(--mauve); }
 .fashion-garment[aria-pressed="true"] { border-color: var(--mauve); box-shadow: inset 0 0 0 1px var(--mauve); background: var(--ivory); }
 .fashion-closet .fashion-fixture-note { margin: 0; font-size: .8rem; }

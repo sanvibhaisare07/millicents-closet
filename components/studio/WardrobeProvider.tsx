@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { fetchWardrobe } from "@/lib/studio/wardrobe-client";
 import type { WardrobeGarment } from "@/lib/studio/wardrobe-contract";
 
@@ -15,6 +16,7 @@ type WardrobeState = Snapshot & {
 const WardrobeContext = createContext<WardrobeState | null>(null);
 
 export function WardrobeProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const [snapshot, setSnapshot] = useState<Snapshot>({ garments: null, error: "" });
   const request = useRef<AbortController | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
@@ -36,8 +38,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  useEffect(() => { void refresh(); }, [pathname, refresh]);
+
   useEffect(() => {
-    void refresh();
     const onFocus = () => { void refresh(); };
     const updates = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("millicent-wardrobe");
     channel.current = updates;

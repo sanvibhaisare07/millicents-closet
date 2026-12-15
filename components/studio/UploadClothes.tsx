@@ -40,6 +40,7 @@ export default function UploadClothes({ onClose, onSaved }: {
 }) {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
+  const [notice, setNotice] = useState("");
   const [reading, setReading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const previews = useRef(new Set<string>());
@@ -100,6 +101,7 @@ export default function UploadClothes({ onClose, onSaved }: {
     if (pending || !drafts.length) return;
     setUploading(true);
     setErrors([]);
+    setNotice("");
     try {
       const results = await uploadGarments(drafts.map(({ file, name, category, subcategory, colour }) => ({
         file, details: { name, category, subcategory, colour },
@@ -115,7 +117,12 @@ export default function UploadClothes({ onClose, onSaved }: {
           remaining.push({ ...draft, error: result.error });
         }
       }
-      if (mounted.current) setDrafts(remaining);
+      if (mounted.current) {
+        setDrafts(remaining);
+        if (remaining.length && saved.length) {
+          setNotice(saved.length + " saved. Review the remaining " + remaining.length + " before retrying.");
+        }
+      }
       if (saved.length) onSaved(saved, remaining.length);
       if (!remaining.length && mounted.current) onClose();
     } catch (error) {
@@ -170,6 +177,7 @@ export default function UploadClothes({ onClose, onSaved }: {
         </fieldset>
         {reading && <p role="status">Checking images…</p>}
         {uploading && <p role="status">Uploading and saving your photos…</p>}
+        {notice && <p role="status">{notice}</p>}
         {errors.length > 0 && <ul role="alert">{errors.map((error, index) => <li key={index}>{error}</li>)}</ul>}
       </form>
     </WardrobeDialog>
