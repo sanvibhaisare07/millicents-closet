@@ -1,0 +1,7 @@
+fastapi==0.168.1
+uvicorn==0.41.0
+httpx==0.28.1
+numpy==2.5.5
+onnxruntime==1.32.0
+Pillow==13.0.0
+tokenizers==0.23.3

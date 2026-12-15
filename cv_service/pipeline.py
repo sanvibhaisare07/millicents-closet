@@ -1,0 +1,60 @@
+"""Coordinate original-pixel extraction, recognition, and generated names."""
+from dataclasses import dataclass
+
+from PIL import Image
+
+from .classification import GarmentClassifier
+from .colour import dominant_palette
+from .config import CLIP_REVISION, THUMBNAIL_EDGE
+from .download_models import checked_models
+from .images import decode_photo, png_bytes
+from .segmentation import Segmenter
+
+
+def garment_name(prediction: dict, palette: list[dict], attributes: dict) -> str:
+    category_names = {"Tops": "Top", "Bottoms": "Bottoms", "Dresses": "Dress or One-piece", "Outerwear": "Outerwear"}
+    if prediction["reviewReason"]:
+        return "Garment to review"
+    base = prediction["subcategory"] or category_names[prediction["category"]]
+    colour = palette[0]["name"] if palette and palette[0]["proportion"] >= 0.35 else None
+    pattern = attributes.get("pattern", {}).get("value")
+    return " ".join(value for value in (colour, pattern if pattern != "Solid" else None, base) if value)
+
+
+@dataclass
+class ProcessedGarment:
+    result: dict
+    processed: bytes
+    thumbnail: bytes
+    mask: bytes
+
+
+class GarmentPipeline:
+    def __init__(self):
+        models = checked_models()
+        self.segmenter = Segmenter(models / "u2netp.onnx")
+        self.classifier = GarmentClassifier(models)
+
+    def process(self, data: bytes) -> ProcessedGarment:
+        photo = decode_photo(data)
+        cutout, mask, source = self.segmenter.extract(photo)
+        subject = cutout.crop(mask.getbbox())
+        prediction, attributes = self.classifier.classify(photo, subject)
+        palette = dominant_palette(subject) if not prediction["reviewReason"] else []
+        thumbnail = subject.copy()
+        thumbnail.thumbnail((THUMBNAIL_EDGE, THUMBNAIL_EDGE), Image.Resampling.LANCZOS)
+        return ProcessedGarment(
+            result={
+                "name": garment_name(prediction, palette, attributes),
+                "prediction": prediction,
+                "palette": palette,
+                "attributes": attributes,
+                "models": {
+                    "segmentation": source,
+                    "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
+                    "attributePolicy": "clip-prompts-v1",
+                    "colour": "median-cut-lab-v1",
+                },
+            },
+            processed=png_bytes(cutout), thumbnail=png_bytes(thumbnail), mask=png_bytes(mask),
+        )

@@ -43,3 +43,6 @@ next-env.d.ts
 # Local wardrobe database and photos
 /.millicent-data/
 /generated/prisma/
+/.venv/
+__pycache__/
+.pytest_cache/
