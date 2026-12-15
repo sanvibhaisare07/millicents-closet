@@ -2,12 +2,11 @@ import type { WardrobeItem } from "./wardrobe";
 
 const DATABASE = "millicent-closet-wardrobe";
 const STORE = "uploaded-garments";
-type StoredGarment = { item: Omit<WardrobeItem, "listingAsset" | "avatarAsset">; image: Blob };
+type StoredGarment = { item: Omit<WardrobeItem, "listingAsset">; image: Blob };
 
 function metadataOnly(item: WardrobeItem): StoredGarment["item"] {
   const metadata = { ...item } as Partial<WardrobeItem>;
   delete metadata.listingAsset;
-  delete metadata.avatarAsset;
   return metadata as StoredGarment["item"];
 }
 
@@ -45,7 +44,7 @@ export async function loadUploadedGarments(): Promise<WardrobeItem[]> {
   database.close();
   return entries.map(({ item, image }) => {
     const imageUrl = URL.createObjectURL(image);
-    return { ...item, listingAsset: imageUrl, avatarAsset: imageUrl };
+    return { ...item, listingAsset: imageUrl };
   });
 }
 
@@ -63,6 +62,17 @@ export async function updateUploadedGarment(item: WardrobeItem): Promise<void> {
     };
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error ?? new Error("Could not update wardrobe details."));
+  });
+  database.close();
+}
+
+export async function deleteUploadedGarment(id: string): Promise<void> {
+  const database = await openWardrobeDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(STORE, "readwrite");
+    transaction.objectStore(STORE).delete(id);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("Could not remove this clothing photo."));
   });
   database.close();
 }

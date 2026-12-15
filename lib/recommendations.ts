@@ -27,6 +27,7 @@ export interface RecommendationRequest {
   occasion: Occasion;
   preferredStyle?: string;
   preferredColours?: string[];
+  excludedColours?: string[];
   includeItemIds?: string[];
   excludeItemIds?: string[];
   excludedCategories?: ClothingCategory[];
@@ -39,6 +40,7 @@ export interface RecommendationRequest {
 
 export interface UserStylePreferences {
   favoriteColours?: string[];
+  avoidColours?: string[];
   favoriteStyles?: string[];
   rejectedOutfitIds?: string[];
 }
@@ -67,7 +69,6 @@ export interface RecommendationResult {
   status: "ready" | "insufficient-wardrobe" | "no-matches";
   message: string;
   recommendations: OutfitRecommendation[];
-  excludedForMissingAvatarAsset: string[];
 }
 
 export interface ReplacementResult {
@@ -89,18 +90,16 @@ function isExcluded(item: WardrobeItem, request: RecommendationRequest): boolean
   if (!item.available) return true;
   if (request.excludeItemIds?.includes(item.id)) return true;
   if (request.excludedCategories?.includes(item.category)) return true;
+  const avoided = (request.excludedColours ?? []).map(normalizeColorName);
+  if (avoided.some((colour) => [item.mainColour ?? "", ...item.colours.map((entry) => entry.name)].some((name) => normalizeColorName(name) === colour))) return true;
   const subcategory = normalized(item.subcategory ?? "");
   if (request.restrictions?.noSkirts && (subcategory.includes("skirt") || subcategory.includes("skort"))) return true;
   return (request.excludedSubcategories ?? []).some((excluded) => normalized(excluded) === subcategory);
 }
 
-function eligibleWardrobe(wardrobe: WardrobeItem[], request: RecommendationRequest): { items: WardrobeItem[]; excludedForMissingAvatarAsset: string[] } {
+function eligibleWardrobe(wardrobe: WardrobeItem[], request: RecommendationRequest): { items: WardrobeItem[] } {
   const candidates = wardrobe.filter((item) => !isExcluded(item, request));
-  const excludedForMissingAvatarAsset = candidates.filter((item) => !item.avatarAsset).map((item) => item.id);
-  return {
-    items: candidates.filter((item) => item.avatarAsset),
-    excludedForMissingAvatarAsset,
-  };
+  return { items: candidates };
 }
 
 function outfitBases(items: WardrobeItem[]): WardrobeItem[][] {
@@ -313,10 +312,9 @@ function scoreOutfit(
 
 function noMatchResult(
   message: string,
-  excludedForMissingAvatarAsset: string[],
   status: RecommendationResult["status"] = "no-matches",
 ): RecommendationResult {
-  return { status, message, recommendations: [], excludedForMissingAvatarAsset };
+  return { status, message, recommendations: [] };
 }
 
 export function recommendOutfits(
@@ -324,22 +322,22 @@ export function recommendOutfits(
   request: RecommendationRequest,
   preferences: UserStylePreferences = {},
 ): RecommendationResult {
-  const { items: eligible, excludedForMissingAvatarAsset } = eligibleWardrobe(wardrobe, request);
+  const { items: eligible } = eligibleWardrobe(wardrobe, request);
   const includeIds = [...new Set(request.includeItemIds ?? [])];
   const unknownIncludeIds = includeIds.filter((id) => !wardrobe.some((item) => item.id === id));
-  if (unknownIncludeIds.length) return noMatchResult(`These required wardrobe items were not found: ${unknownIncludeIds.join(", ")}.`, excludedForMissingAvatarAsset);
+  if (unknownIncludeIds.length) return noMatchResult(`These required wardrobe items were not found: ${unknownIncludeIds.join(", ")}.`);
   if (includeIds.some((id) => !eligible.some((item) => item.id === id))) {
-    return noMatchResult("A required piece is unavailable, excluded, or has no compatible avatar layer yet.", excludedForMissingAvatarAsset);
+    return noMatchResult("A required piece is unavailable or excluded by your restrictions.");
   }
   const bases = outfitBases(eligible);
   if (!bases.length) {
-    return noMatchResult("Add an avatar-ready dress, or an avatar-ready top and bottom, to build a complete look.", excludedForMissingAvatarAsset, "insufficient-wardrobe");
+    return noMatchResult("Add a dress, or both a top and bottom, to build a complete look.", "insufficient-wardrobe");
   }
   const combinations = addOptionalItems(bases, eligible)
     .filter((combination) => new Set(combination.map((item) => item.id)).size === combination.length)
     .filter((combination) => hasIncludedItems(combination, includeIds));
   if (!combinations.length) {
-    return noMatchResult("No complete outfit meets those restrictions and required pieces.", excludedForMissingAvatarAsset);
+    return noMatchResult("No complete outfit meets those restrictions and required pieces.");
   }
   const ranked = combinations
     .map((combination) => scoreOutfit(combination, eligible, request, preferences))
@@ -353,11 +351,11 @@ export function recommendOutfits(
     uniqueCore.push(recommendation);
     if (uniqueCore.length >= Math.max(1, request.limit ?? 3)) break;
   }
-  if (!uniqueCore.length) return noMatchResult("No unrejected outfit combinations remain. Update your preferences or try another occasion.", excludedForMissingAvatarAsset);
+  if (!uniqueCore.length) return noMatchResult("No unrejected outfit combinations remain. Update your preferences or try another occasion.");
   const message = uniqueCore.length === 1
-    ? "One complete, distinct look can be made from your currently available avatar-ready wardrobe items."
-    : `${uniqueCore.length} distinct looks are ranked from your currently available avatar-ready wardrobe items.`;
-  return { status: "ready", message, recommendations: uniqueCore, excludedForMissingAvatarAsset };
+    ? "One complete, distinct look can be made from your available wardrobe items."
+    : `${uniqueCore.length} distinct looks are ranked from your available wardrobe items.`;
+  return { status: "ready", message, recommendations: uniqueCore };
 }
 
 export function replaceOutfitItem(
@@ -389,7 +387,7 @@ export function replaceOutfitItem(
   if (!unique.length) {
     return {
       status: "no-alternative",
-      message: `There is no eligible, avatar-ready ${category.toLowerCase()} alternative that completes this outfit under the current restrictions.`,
+      message: `There is no eligible ${category.toLowerCase()} alternative that completes this outfit under the current restrictions.`,
       alternatives: [],
     };
   }

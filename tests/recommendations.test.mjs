@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyRecommendedOutfit } from "../lib/avatar-outfit.ts";
 import { recommendOutfits, replaceOutfitItem } from "../lib/recommendations.ts";
 
 function garment(id, category, overrides = {}) {
@@ -21,7 +20,6 @@ function garment(id, category, overrides = {}) {
     occasions: ["casual", "college"],
     formalityLevel: 2,
     listingAsset: `/wardrobe/${id}.png`,
-    avatarAsset: `/avatar/${id}.png`,
     available: true,
     metadataSource: "user-entered",
     ...overrides,
@@ -97,20 +95,6 @@ test("reports insufficient wardrobe instead of making up a look", () => {
   assert.match(result.message, /top and bottom|dress/i);
 });
 
-test("applying a recommendation preserves avatar customization", () => {
-  const avatar = {
-    id: "millicent",
-    customizations: { skinTone: "warm", bodyShape: "petite", hairstyle: "long", hairColour: "espresso", face: "smile-2" },
-    layers: { Shoes: "old-shoes" },
-  };
-  const wardrobe = [garment("top", "Tops"), garment("pants", "Bottoms")];
-  const recommendation = recommendOutfits(wardrobe, request()).recommendations[0];
-  const applied = applyRecommendedOutfit(avatar, recommendation.itemIds, wardrobe);
-  assert.deepEqual(applied.avatar.customizations, avatar.customizations);
-  assert.equal(applied.avatar.id, avatar.id);
-  assert.deepEqual(applied.avatar.layers, { Tops: "top", Bottoms: "pants" });
-});
-
 test("returns only distinct core outfits", () => {
   const wardrobe = [
     garment("top-a", "Tops"), garment("top-b", "Tops"), garment("pants-a", "Bottoms"), garment("pants-b", "Bottoms"),
@@ -123,9 +107,20 @@ test("returns only distinct core outfits", () => {
   assert.equal(result.recommendations.length, 4);
 });
 
-test("does not recommend an uploaded item without a compatible avatar layer", () => {
-  const unaligned = garment("upload", "Tops", { avatarAsset: null });
-  const result = recommendOutfits([unaligned, garment("pants", "Bottoms")], request());
-  assert.equal(result.status, "insufficient-wardrobe");
-  assert.deepEqual(result.excludedForMissingAvatarAsset, ["upload"]);
+test("recommendations use uploaded items that have no character-specific asset", () => {
+  const uploaded = garment("upload", "Tops", { listingAsset: "blob:upload" });
+  const result = recommendOutfits([uploaded, garment("pants", "Bottoms")], request());
+  assert.equal(result.status, "ready");
+  assert.ok(result.recommendations.some((look) => look.itemIds.includes("upload")));
+});
+
+test("hard-excludes garments in colours the user avoids", () => {
+  const wardrobe = [
+    garment("pink-top", "Tops", { mainColour: "Pink", colours: [{ name: "Pink", hex: "#ed4f9c", family: "warm", proportion: 1 }] }),
+    garment("blue-top", "Tops", { mainColour: "Blue", colours: [{ name: "Blue", hex: "#315fc5", family: "cool", proportion: 1 }] }),
+    garment("pants", "Bottoms"),
+  ];
+  const result = recommendOutfits(wardrobe, request({ excludedColours: ["Pink"] }));
+  assert.ok(result.recommendations.length > 0);
+  assert.ok(result.recommendations.every((look) => look.items.every((item) => item.mainColour !== "Pink")));
 });

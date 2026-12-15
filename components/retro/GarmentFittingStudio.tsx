@@ -4,6 +4,7 @@
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type SyntheticEvent } from "react";
 import { removeBorderBackground } from "@/lib/background-removal";
+import { warpGarmentToAvatar } from "@/lib/garment-warp";
 import { defaultAvatarPlacement, type AvatarPlacement, type ClothingCategory } from "@/lib/wardrobe";
 
 export interface FittedGarmentDraft {
@@ -55,10 +56,12 @@ export default function GarmentFittingStudio({ file, initialCategory, onCancel, 
 }) {
   const sourceUrl = useMemo(() => URL.createObjectURL(file), [file]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fittedCanvasRef = useRef<HTMLCanvasElement>(null);
   const sourcePixels = useRef<ImageData | null>(null);
   const dragState = useRef<{ x: number; y: number; pointerX: number; pointerY: number } | null>(null);
   const [ready, setReady] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
+  const [fittedPreviewUrl, setFittedPreviewUrl] = useState("");
   const [tolerance, setTolerance] = useState(42);
   const [brushSize, setBrushSize] = useState(38);
   const [eraserOn, setEraserOn] = useState(false);
@@ -70,6 +73,22 @@ export default function GarmentFittingStudio({ file, initialCategory, onCancel, 
   const [colour, setColour] = useState("");
   const [placement, setPlacement] = useState<AvatarPlacement>(() => defaultAvatarPlacement(initialCategory));
   useEffect(() => () => URL.revokeObjectURL(sourceUrl), [sourceUrl]);
+  useEffect(() => {
+    const canvas = fittedCanvasRef.current;
+    if (!canvas || !previewUrl) { setFittedPreviewUrl(""); return; }
+    let cancelled = false;
+    const image = new window.Image();
+    image.onload = () => {
+      if (cancelled) return;
+      canvas.width = 864;
+      canvas.height = 1152;
+      warpGarmentToAvatar(image, category, placement, canvas);
+      setFittedPreviewUrl(canvas.toDataURL("image/png"));
+    };
+    image.onerror = () => setError("The clothing cutout could not be mapped onto the doll.");
+    image.src = previewUrl;
+    return () => { cancelled = true; };
+  }, [category, placement, previewUrl]);
 
   const removeBackground = (amount: number) => {
     const canvas = canvasRef.current;
@@ -155,24 +174,26 @@ export default function GarmentFittingStudio({ file, initialCategory, onCancel, 
     setSaving(true);
     setError("");
     try {
-      const fittedImage = cropTransparentPixels(canvas);
-      const image = await new Promise<Blob>((resolve, reject) => fittedImage.toBlob((blob) => blob ? resolve(blob) : reject(new Error("The transparent image could not be prepared.")), "image/png"));
-      await onSave({ name: name.trim() || "My new piece", category, colour: colour.trim(), image, placement });
+      const fittedImage = fittedCanvasRef.current;
+      if (!fittedPreviewUrl || !fittedImage) throw new Error("Wait for the pixel fit preview to finish before saving.");
+      const image = await new Promise<Blob>((resolve, reject) => fittedImage.toBlob((blob) => blob ? resolve(blob) : reject(new Error("The fitted clothing image could not be prepared.")), "image/png"));
+      await onSave({ name: name.trim() || "My new piece", category, colour: colour.trim(), image, placement: { x: 0, y: 0, width: 100, height: 100 } });
     } catch (saveError) { setError(saveError instanceof Error ? saveError.message : "Could not save this fitted piece."); }
     finally { setSaving(false); }
   };
 
   return <div className="fitting-backdrop" role="presentation"><section className="fitting-window" role="dialog" aria-modal="true" aria-labelledby="fit-editor-title">
     <header className="fitting-titlebar"><span>✂</span><strong id="fit-editor-title">Garment cutout & fitting studio</strong><button type="button" onClick={onCancel} aria-label="Close fitting studio">×</button></header>
-    <p className="fitting-subtitle">Remove the photo background, then position the cutout on Millicent’s doll. Drag it on the preview or fine-tune its size and placement.</p>
+    <p className="fitting-subtitle">Clear the photo background, choose the clothing type, then adjust its body fit. The pixel mesh shapes tops at the waist and follows the doll’s hips and legs.</p>
     <form className="fitting-form" onSubmit={saveDraft}>
+      <canvas ref={fittedCanvasRef} className="fitted-garment-buffer" aria-hidden="true"/>
       <div className="fitting-workbench">
         <div className="cutout-column"><div className="cutout-heading"><strong>1 · CLEAN THE PHOTO</strong><span>transparent checkerboard</span></div><div className={`cutout-canvas-wrap${eraserOn ? " eraser-active" : ""}`}><canvas ref={canvasRef} onPointerDown={startErase} onPointerMove={eraseAt} onPointerUp={finishErase} onPointerCancel={finishErase} aria-label="Clothing photo background editor"/><img src={sourceUrl} alt="" className="fit-source-image" onLoad={loadSource}/><span className="brush-cursor" aria-hidden="true"/></div><div className="cutout-buttons"><button type="button" onClick={() => removeBackground(tolerance)}>Remove background</button><button type="button" className={eraserOn ? "selected-erase" : ""} onClick={() => setEraserOn((active) => !active)}>{eraserOn ? "Eraser on · click to finish" : "Erase by hand"}</button><button type="button" onClick={() => { const canvas = canvasRef.current; const source = document.querySelector<HTMLImageElement>(".fit-source-image"); const context = canvas?.getContext("2d"); if (canvas && context && source?.complete) { context.clearRect(0, 0, canvas.width, canvas.height); context.drawImage(source, 0, 0, canvas.width, canvas.height); sourcePixels.current = context.getImageData(0, 0, canvas.width, canvas.height); setPreviewUrl(cropTransparentPixels(canvas).toDataURL("image/png")); setBackgroundMessage("Original photo restored. Remove the background again when ready."); } }}>Restore photo</button></div><label className="fitting-range">Background tolerance <input type="range" min="8" max="100" value={tolerance} onChange={(event) => setTolerance(Number(event.target.value))}/><span>{tolerance}</span></label><label className="fitting-range">Eraser size <input type="range" min="10" max="110" value={brushSize} onChange={(event) => setBrushSize(Number(event.target.value))}/><span>{brushSize}px</span></label><p className="cutout-status" role="status">{ready ? backgroundMessage : "Loading your photo…"}</p><p className="fitting-hint">Automatic removal works best with a plain, even background. Use “Erase by hand” for leftover background pixels.</p></div>
-        <div className="doll-fit-column"><div className="cutout-heading"><strong>2 · FIT IT ON MILLICENT</strong><span>drag the clothing to adjust</span></div><div className="fit-doll-preview"><Image src="/game-assets/millicent-doll-updated.png" alt="Millicent fitting preview" fill sizes="220px"/><div className="fit-doll-garment-box">{previewUrl && <img className="fit-preview-garment" src={previewUrl} alt="Transparent clothing cutout preview" draggable={false} onPointerDown={startDragGarment} onPointerMove={dragGarment} onPointerUp={stopDragGarment} onPointerCancel={stopDragGarment} style={{ left: `${placement.x}%`, top: `${placement.y}%`, width: `${placement.width}%`, height: `${placement.height}%` }}/>}</div><Image className="fit-doll-arms" src="/game-assets/millicent-front-arms.png" alt="" width={263} height={388} aria-hidden="true" unoptimized/></div><div className="fit-doll-caption">DOLL PROPORTIONS · 864 × 1152</div></div>
+        <div className="doll-fit-column"><div className="cutout-heading"><strong>2 · FIT IT ON MILLICENT</strong><span>mesh warped to body contours</span></div><div className="fit-doll-preview"><Image src="/game-assets/millicent-doll-updated.png" alt="Millicent fitting preview" fill sizes="220px"/><div className="fit-doll-garment-box">{fittedPreviewUrl && <img className="fit-preview-garment" src={fittedPreviewUrl} alt="Body-shaped clothing fit preview" draggable={false} onPointerDown={startDragGarment} onPointerMove={dragGarment} onPointerUp={stopDragGarment} onPointerCancel={stopDragGarment} style={{ left: 0, top: 0, width: "100%", height: "100%" }}/>}</div><Image className="fit-doll-arms" src="/game-assets/millicent-front-arms.png" alt="" width={263} height={388} aria-hidden="true" unoptimized/></div><div className="fit-doll-caption">PIXEL MESH · 864 × 1152</div></div>
         <div className="fit-controls"><strong>3 · PIECE DETAILS</strong><label>Clothing type<select value={category} onChange={(event) => changeCategory(event.target.value as ClothingCategory)}>{garmentCategories.map((entry) => <option key={entry}>{entry}</option>)}</select></label><label>Piece name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={30}/></label><label>Main colour (optional)<input value={colour} onChange={(event) => setColour(event.target.value)} placeholder="Add the colour for styling"/></label><div className="fit-range-heading">FITTING CONTROLS</div>{([ ["x", "Horizontal", 0, 85], ["y", "Vertical", 0, 85], ["width", "Width", 8, 90], ["height", "Height", 8, 90] ] as const).map(([key, label, min, max]) => <label className="fitting-range" key={key}>{label}<input type="range" min={min} max={max} step="0.5" value={placement[key]} onChange={(event) => updatePlacement(key, Number(event.target.value))}/><span>{Math.round(placement[key])}%</span></label>)}<button type="button" className="reset-fit" onClick={() => setPlacement(defaultAvatarPlacement(category))}>Reset to {category.toLowerCase()} position</button><p className="fit-coordinate-note">Position is stored relative to the doll image and reused every time this garment is worn.</p></div>
       </div>
       {error && <p className="fitting-error" role="alert">{error}</p>}
-      <div className="fitting-actions"><button type="button" className="cancel-fit" onClick={onCancel}>Cancel</button><button type="submit" className="save-fitted-garment" disabled={!ready || saving}>{saving ? "Saving…" : "Add fitted piece to wardrobe"}</button></div>
+      <div className="fitting-actions"><button type="button" className="cancel-fit" onClick={onCancel}>Cancel</button><button type="submit" className="save-fitted-garment" disabled={!ready || !fittedPreviewUrl || saving}>{saving ? "Saving…" : "Add fitted piece to wardrobe"}</button></div>
     </form>
   </section></div>;
 }
