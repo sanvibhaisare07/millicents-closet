@@ -1,0 +1,41 @@
+import type { UploadResult, WardrobeGarment } from "./wardrobe-contract";
+
+const endpoint = "/api/garments";
+
+export interface UploadEntry {
+  file: File;
+  details: unknown;
+}
+
+async function data<T>(response: Response, allowItemErrors = false): Promise<T> {
+  const body = await response.json().catch(() => ({}));
+  if ((!response.ok && !allowItemErrors) || !Object.hasOwn(body, "data")) {
+    throw new Error(body.error || "The wardrobe request failed. Try again.");
+  }
+  return body.data as T;
+}
+
+export async function fetchWardrobe(signal?: AbortSignal) {
+  return data<WardrobeGarment[]>(await fetch(endpoint, { cache: "no-store", signal }));
+}
+
+export async function uploadGarments(entries: UploadEntry[]) {
+  const form = new FormData();
+  for (const { file, details } of entries) {
+    form.append("file", file);
+    form.append("metadata", JSON.stringify(details));
+  }
+  return data<UploadResult[]>(await fetch(endpoint, { method: "POST", body: form }), true);
+}
+
+export async function updateGarment(id: string, details: unknown) {
+  return data<WardrobeGarment>(await fetch(endpoint + "/" + encodeURIComponent(id), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(details),
+  }));
+}
+
+export async function deleteGarment(id: string) {
+  await data(await fetch(endpoint + "/" + encodeURIComponent(id), { method: "DELETE" }));
+}

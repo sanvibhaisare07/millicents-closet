@@ -2,35 +2,67 @@
 
 import { useState } from "react";
 import GarmentCard from "./GarmentCard";
+import GarmentDetails from "./GarmentDetails";
 import GarmentFilters, { type GarmentFilter } from "./GarmentFilters";
-import { studioFixtures } from "@/lib/studio/fixtures";
-import { filterGarments, type Garment } from "@/lib/studio/outfits";
+import UploadClothes from "./UploadClothes";
+import { useWardrobe } from "./WardrobeProvider";
+import { filterGarments } from "@/lib/studio/outfits";
 
-export default function Wardrobe({ garments }: { garments: Garment[] }) {
+export default function Wardrobe() {
   const [filter, setFilter] = useState<GarmentFilter>("All");
   const [query, setQuery] = useState("");
   const [showUpload, setShowUpload] = useState(false);
-  const showingSamples = garments.length === 0;
-  const matches = filterGarments(showingSamples ? studioFixtures : garments, filter, query);
+  const [detailsId, setDetailsId] = useState<string>();
+  const [status, setStatus] = useState("");
+  const { garments, error, refresh, applyChange } = useWardrobe();
+  const matches = filterGarments(garments ?? [], filter, query);
+  const selected = garments?.find(({ id }) => id === detailsId);
 
   return (
     <div className="fashion-page">
       <h1>Wardrobe</h1>
       <div className="fashion-actions">
-        <button className="fashion-button primary" type="button" aria-expanded={showUpload}
-          onClick={() => setShowUpload(!showUpload)}>Upload Clothes</button>
+        <button className="fashion-button primary" type="button" aria-haspopup="dialog"
+          onClick={() => { setStatus(""); setShowUpload(true); }}>Upload Clothes</button>
       </div>
-      {showUpload && <p role="status">Clothing uploads are coming in the next update.</p>}
-      {showingSamples && <p>Your wardrobe is empty.</p>}
+      <p role="status">{status}</p>
       <section className="fashion-panel">
-        <h2>{showingSamples ? "Sample garments" : "Your garments"}</h2>
+        <h2>Your garments</h2>
         <GarmentFilters wardrobe filter={filter} onFilter={setFilter} query={query} onQuery={setQuery} />
-        {matches.length > 0 ? (
+        {error && (
+          <div>
+            <p role="alert">{error}</p>
+            <button className="fashion-button" type="button" onClick={() => void refresh()}>Retry</button>
+          </div>
+        )}
+        {!garments && !error && <p role="status">Loading wardrobe…</p>}
+        {garments && (matches.length ? (
           <ul className="fashion-grid">
-            {matches.map((garment) => <li key={garment.id}><GarmentCard garment={garment} /></li>)}
+            {matches.map((garment) => (
+              <li key={garment.id}><GarmentCard garment={garment} onOpen={() => setDetailsId(garment.id)} /></li>
+            ))}
           </ul>
-        ) : <p>{query.trim() ? "No garments match your search." : "No garments in this category."}</p>}
+        ) : <p>{!garments.length ? "Your wardrobe is empty. Upload photos of your clothes to get started."
+          : query.trim() ? "No garments match your search." : "No garments in this category."}</p>)}
       </section>
+      {showUpload && <UploadClothes onClose={() => setShowUpload(false)} onSaved={(added, failed) => {
+        applyChange({ upsert: added });
+        setFilter("All");
+        setQuery("");
+        setStatus(added.length + (added.length === 1 ? " garment added." : " garments added.") +
+          (failed ? " " + failed + " couldn’t be saved." : ""));
+      }} />}
+      {selected && <GarmentDetails key={selected.id} garment={selected} onClose={() => setDetailsId(undefined)}
+        onSaved={(garment) => {
+          applyChange({ upsert: [garment] });
+          setDetailsId(undefined);
+          setStatus("Changes saved.");
+        }}
+        onDeleted={(id) => {
+          applyChange({ remove: id });
+          setDetailsId(undefined);
+          setStatus("Garment deleted.");
+        }} />}
     </div>
   );
 }

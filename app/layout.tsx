@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Header from "@/components/studio/Header";
+import { WardrobeProvider } from "@/components/studio/WardrobeProvider";
 import "./globals.css";
 import "./closet.css";
 
@@ -14,7 +15,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en">
       <body className="fashion-closet antialiased">
         <Header />
-        <main id="main-content">{children}</main>
+        <WardrobeProvider>
+          <main id="main-content">{children}</main>
+        </WardrobeProvider>
       </body>
     </html>
   );

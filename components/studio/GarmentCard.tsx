@@ -1,20 +1,25 @@
 import Image from "next/image";
 import type { Garment } from "@/lib/studio/outfits";
 
-export default function GarmentCard({ garment, selected, onSelect }: {
+export default function GarmentCard({ garment, selected, onSelect, onOpen }: {
   garment: Garment;
   selected?: boolean;
   onSelect?: () => void;
+  onOpen?: () => void;
 }) {
+  const image = garment.metadata.thumbnail ?? garment.metadata.originalImage;
   const content = (
     <>
-      {garment.metadata.thumbnail && (
-        <Image src={garment.metadata.thumbnail} alt="" width={134} height={100} unoptimized />
+      {image && (
+        <Image src={image} alt="" width={134} height={100} unoptimized />
       )}
       <span>{garment.name}</span>
     </>
   );
   return onSelect ? (
     <button type="button" className="fashion-garment" aria-pressed={selected} onClick={onSelect}>{content}</button>
+  ) : onOpen ? (
+    <button type="button" className="fashion-garment" aria-haspopup="dialog" aria-label={"View " + garment.name}
+      onClick={onOpen}>{content}</button>
   ) : <div className="fashion-garment">{content}</div>;
 }

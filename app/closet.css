@@ -94,3 +94,35 @@ button.fashion-garment:hover { border-color: var(--mauve); }
   .fashion-studio .fashion-stage { height: clamp(375px, 65svh, 600px); min-height: 0; }
   .fashion-podium { max-width: 320px; }
 }
+
+.wardrobe-dialog { width: min(92vw, 600px); max-height: 86dvh; overflow: auto; }
+.wardrobe-form { margin-block: .75rem; }
+.wardrobe-form fieldset { min-width: 0; }
+.wardrobe-form label { display: grid; gap: .2rem; margin-block: .5rem; }
+.wardrobe-form input, .wardrobe-form select {
+  width: 100%;
+  min-width: 0;
+  padding: .45rem .6rem;
+  border: 1px solid var(--line-warm);
+  border-radius: .35rem;
+  background: var(--ivory);
+}
+.wardrobe-form button { margin-block: .35rem; }
+.wardrobe-form [role="alert"] { color: #812f27; }
+.wardrobe-upload-row {
+  display: grid;
+  grid-template-columns: minmax(50px, 96px) minmax(0, 1fr);
+  align-items: start;
+  gap: .8rem;
+  margin-block: .85rem;
+  padding: .55rem;
+  border: 1px solid var(--line-warm);
+  border-radius: var(--radius);
+}
+.wardrobe-upload-row legend { padding-inline: .35rem; }
+.wardrobe-upload-row img, .wardrobe-detail-photo { object-fit: contain; background: var(--beige); }
+.wardrobe-upload-row img { width: 100%; height: auto; aspect-ratio: 1; }
+.wardrobe-detail-photo { display: block; max-width: 100%; max-height: 220px; margin: .65rem auto 0; }
+.wardrobe-form details { margin-block: .75rem; }
+.wardrobe-form summary { cursor: pointer; }
+.wardrobe-confirm { margin-top: .6rem; padding: .65rem; border: 1px solid var(--line-warm); }
