@@ -8,7 +8,7 @@ from .colour import dominant_palette
 from .config import CLIP_REVISION, THUMBNAIL_EDGE
 from .download_models import checked_models
 from .images import decode_photo, png_bytes
-from .segmentation import Segmenter
+from .segmentation import Segmenter, has_separate_foregrounds
 
 
 def garment_name(prediction: dict, palette: list[dict], attributes: dict) -> str:
@@ -39,7 +39,7 @@ class GarmentPipeline:
         photo = decode_photo(data)
         cutout, mask, source = self.segmenter.extract(photo)
         subject = cutout.crop(mask.getbbox())
-        prediction, attributes = self.classifier.classify(photo, subject)
+        prediction, attributes = self.classifier.classify(photo, subject, has_separate_foregrounds(mask))
         palette = dominant_palette(subject) if not prediction["reviewReason"] else []
         thumbnail = subject.copy()
         thumbnail.thumbnail((THUMBNAIL_EDGE, THUMBNAIL_EDGE), Image.Resampling.LANCZOS)

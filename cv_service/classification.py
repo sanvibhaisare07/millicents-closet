@@ -5,7 +5,10 @@ import numpy as np
 from PIL import Image, ImageOps
 from tokenizers import Tokenizer
 
-from .labels import ATTRIBUTE_CONTEXT, CATEGORIES, CATEGORY_PROMPTS, INFERRED, OBSERVED, REJECTION_PROMPTS, UNKNOWN
+from .labels import (
+    ATTRIBUTE_CONTEXT, CATEGORIES, CATEGORY_PROMPTS, INFERRED, OBSERVED, REJECTION_PROMPTS,
+    SUBCATEGORY_PROMPTS, UNKNOWN,
+)
 from .runtime import cpu_session
 
 CATEGORY_MIN = 0.20
@@ -41,8 +44,8 @@ class GarmentClassifier:
         self.tokenizer.enable_padding(pad_id=49407, pad_token="<|endoftext|>")
         groups = {
             **{name: [f"a photo of {prompt}"] for name, prompt in CATEGORY_PROMPTS.items()},
-            **{label: [f"a photo of a garment: {label.lower()}"] for labels in CATEGORIES.values()
-               for label in labels},
+            **{label: [f"a catalogue photograph of {description}", f"a product photo of {label.lower()}"]
+               for label, description in SUBCATEGORY_PROMPTS.items()},
             **{name: list(prompts) for name, prompts in REJECTION_PROMPTS.items()},
         }
         for key, labels in (OBSERVED | INFERRED).items():
@@ -56,7 +59,8 @@ class GarmentClassifier:
         self.vectors = {}
         offset = 0
         for key, prompts in groups.items():
-            self.vectors[key] = flat_vectors[offset:offset + len(prompts)]
+            vectors = flat_vectors[offset:offset + len(prompts)]
+            self.vectors[key] = vectors if key in REJECTION_PROMPTS else unit(vectors.mean(axis=0, keepdims=True))
             offset += len(prompts)
 
     def encode_text(self, prompts: list[str]) -> np.ndarray:
@@ -96,7 +100,7 @@ class GarmentClassifier:
             key=lambda pair: pair[1], reverse=True,
         )
 
-    def classify(self, photo: Image.Image, cutout: Image.Image) -> tuple[dict, dict]:
+    def classify(self, photo: Image.Image, cutout: Image.Image, separate_foregrounds: bool = False) -> tuple[dict, dict]:
         subject = self.embed(cutout)
         scene = self.embed(photo)
         ranked = self.category_rank(subject)
@@ -107,6 +111,8 @@ class GarmentClassifier:
         if scene_gap >= 0.006:
             rejection = ("Multiple garments", scene_rejections["Multiple garments"])
         category, reason = decide_category(ranked, rejection, scene_gap)
+        if separate_foregrounds and reason is None:
+            reason = "More than one distinct foreground was detected. Check that the photo contains one garment."
         subtypes = self.rank(subject, CATEGORIES[category])
         subcategory, similarity = subtypes[0]
         if similarity < CATEGORY_MIN or similarity - subtypes[1][1] < SUBCATEGORY_MARGIN:

@@ -11,6 +11,33 @@ CATEGORY_PROMPTS = {
     "Dresses": "a one-piece garment such as a dress or jumpsuit",
     "Outerwear": "outerwear such as a jacket, coat, blazer or cardigan",
 }
+SUBCATEGORY_PROMPTS = {
+    "T-shirt": "a t-shirt with short sleeves and a jersey body",
+    "Shirt": "a button-down shirt with a collar",
+    "Blouse": "a women's blouse or dressy top",
+    "Camisole": "a camisole with narrow spaghetti straps",
+    "Tank Top": "a sleeveless tank top with wide shoulder straps",
+    "Crop Top": "a cropped shirt ending at the waist",
+    "Corset": "a fitted structured corset top",
+    "Sweater": "a knitted pullover sweater",
+    "Sweatshirt": "a fleece pullover sweatshirt",
+    "Jeans": "a pair of blue or dark denim jeans",
+    "Trousers": "a pair of tailored woven trousers or chino pants",
+    "Shorts": "a pair of shorts ending above the knee",
+    "Skirt": "a separate skirt with a waistband",
+    "Leggings": "a pair of stretchy fitted leggings or tights",
+    "Mini Dress": "a short dress with a skirt ending above the knee",
+    "Midi Dress": "a midi dress with a calf-length skirt",
+    "Maxi Dress": "a long dress with an ankle-length skirt",
+    "Jumpsuit": "a one-piece jumpsuit with long trouser legs",
+    "Romper": "a one-piece romper with short trouser legs",
+    "Jacket": "a waist-length casual outer jacket with a zip or buttons",
+    "Blazer": "a tailored blazer jacket with lapels",
+    "Coat": "a long warm outer coat",
+    "Cardigan": "a knitted cardigan sweater with an opening in front",
+    "Shrug": "a short cropped bolero or shrug",
+    "Vest": "a sleeveless waistcoat or outdoor vest",
+}
 REJECTION_PROMPTS = {
     "Multiple garments": (
         "a flat lay of several different garments beside each other",

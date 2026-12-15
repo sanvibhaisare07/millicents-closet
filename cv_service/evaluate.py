@@ -10,10 +10,9 @@ from time import perf_counter
 import numpy as np
 from PIL import Image
 
-from .images import decode_photo
+from .images import PhotoError, decode_photo
 from .pipeline import GarmentPipeline
 from .segmentation import ExtractionError
-from .images import PhotoError
 
 
 def windows_peak_mib() -> float | None:
@@ -76,7 +75,7 @@ def main():
     print(json.dumps(summary, indent=2))
     for row in rows:
         prediction = row.get("prediction", {})
-        print(row["file"], row["category"], "→", prediction.get("category"), prediction.get("subcategory"),
+        print(row["file"], row["category"], "->", prediction.get("category"), prediction.get("subcategory"),
               row.get("error") or prediction.get("reviewReason") or "accepted", row["seconds"])
 
 

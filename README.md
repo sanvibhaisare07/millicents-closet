@@ -10,27 +10,64 @@ Use Node.js 24.11 or later in the Node 24 release line. Run these commands from 
 npm ci
 npm run db:generate
 npm run db:migrate
+```
+
+Prisma Client is generated locally. Apply committed migrations with `npm run db:migrate`. After editing `prisma/schema.prisma` during development, run `npx prisma migrate dev --name describe_change` and `npm run db:generate`.
+
+### Set up local vision on Windows
+
+Use 64-bit Python 3.14 and run the following in PowerShell. If the Python launcher is unavailable, replace `py -3.14` with the full path to your Python executable.
+
+```powershell
+py -3.14 -m venv .venv
+& .\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r cv_service\requirements.txt
+& .\.venv\Scripts\python.exe -m cv_service.download_models
+```
+
+The downloader uses GitHub and Hugging Face to retrieve approximately 160 MB of pinned weights and checks each file’s checksum. It can be run again to repair a missing or damaged file. Install the Microsoft Visual C++ x64 runtime if ONNX Runtime reports a missing DLL.
+
+Start both services from the same PowerShell so they inherit the same token.
+
+```powershell
+$env:MILLICENT_VISION_TOKEN = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:MILLICENT_WARDROBE_ORIGIN = 'http://127.0.0.1:3000'
+Start-Process -WindowStyle Hidden -FilePath '.\.venv\Scripts\python.exe' -ArgumentList @('-m','uvicorn','cv_service.api:app','--host','127.0.0.1','--port','8010')
 npm run dev -- --hostname 127.0.0.1
 ```
 
-Open [localhost:3000](http://localhost:3000). Prisma Client is generated locally. Apply committed migrations with `npm run db:migrate`. After editing `prisma/schema.prisma` during development, run `npx prisma migrate dev --name describe_change` and `npm run db:generate`.
+Open [Wardrobe](http://localhost:3000/wardrobe) and check [vision health](http://127.0.0.1:8010/health). A healthy service reports `ready: true` and `workerEnabled: true`. If uploads stay queued, check that the Python process is running, both services use the same token, and the origin matches the Next.js port. Launch Uvicorn in the foreground with the same arguments to see startup errors. Restart both processes together when rotating the token.
+
+| Environment variable | Purpose |
+| --- | --- |
+| `MILLICENT_DATA_DIR` | Shared local data root. Defaults to `.millicent-data`. |
+| `MILLICENT_MODEL_DIR` | Override the model cache location. Defaults to `vision-models/` inside the data root. |
+| `MILLICENT_VISION_TOKEN` | Shared local worker token of at least 32 characters. |
+| `MILLICENT_WARDROBE_ORIGIN` | Loopback HTTP origin used by the worker. Defaults to `http://127.0.0.1:3000`. |
+| `MILLICENT_CV_THREADS` | CPU inference threads, 1–8. Defaults to 4. |
 
 ## Local database and photos
 
 Prisma 7 manages the SQLite schema and queries. The libSQL adapter opens the SQLite file locally. Sharp verifies image content, dimensions, and pixel decoding before the app saves a photo.
 
-- `MILLICENT_DATA_DIR` selects the data directory. Set it in the process environment or project-root `.env` before running migrations and starting Next.js. Relative paths resolve from the repository root.
-- The default directory is `.millicent-data/`, excluded from Git. It contains `wardrobe.sqlite` and `originals/`. Keep a custom directory outside the checkout or under the ignored default directory.
+- Set the data directory in the process environment before running migrations and starting both services. Relative paths resolve from the repository root.
+- The default directory is excluded from Git and contains `wardrobe.sqlite`, `originals/`, and `derived/`. Keep a custom directory outside the checkout or under the ignored default directory.
 - Photos are stored byte-for-byte under generated filenames. The database stores references and metadata. Image URLs use garment IDs and serve only the matching saved original.
-- Deleting a garment queues removal of its original in SQLite. The app attempts cleanup immediately and retries pending cleanup when it lists the wardrobe.
+- Deleting a garment queues cleanup of its original and all derived images in SQLite. Reprocessing replaces derived files after committing the new result. The app retries pending cleanup when it lists the wardrobe.
 
 ## Current functionality
 
-Wardrobe accepts up to 20 JPEG, PNG, or WebP images per batch, with a 10 MB, 8,192-pixel-per-side, and 24-megapixel limit per image. Each photo has a user-chosen name and category. Optional metadata can be edited and is searchable. Bulk uploads report results for each image.
+Wardrobe accepts up to 20 JPEG, PNG, or WebP images per batch, with a 10 MB, 8,192-pixel-per-side, and 24-megapixel limit per image. New uploads queue automatically. Accepted predictions supply a name and place the garment in Tops, Bottoms, Dresses / One-piece, or Outerwear. Unsupported, ambiguous, or suspected multi-garment images need review. Open a garment to correct the category, edit metadata, view the original, or retry. Use **Process photo** to opt in older uploads. Reprocessing keeps manual names and classifications unless you select replacement and the new classification is accepted.
 
-Wardrobe and Studio use the same SQLite collection. Studio’s **Use Sample Garments** control opens a separate sample collection. Lookbook keeps outfit IDs, timestamps, and garment IDs in browser localStorage, and resolves the pieces against their current categories when displaying or restoring a look. Missing or reclassified pieces are skipped.
+The Python service processes one queued item at a time. SQLite leases prevent concurrent workers from publishing overlapping results. A lease expires after two minutes so interrupted jobs can be reclaimed. The worker stores a transparent PNG, soft mask, transparent thumbnail, prediction, cosine scores, palette, model information, and optional attributes. Wardrobe and Studio share the SQLite collection. Studio’s **Use Sample Garments** control opens separate fixtures. Lookbook keeps outfit references in browser localStorage and skips pieces missing from their saved categories.
 
-This is a single-user local app. Uploaded garments start in the `pending` processing state and show their original photos in the wardrobe. Processed images, thumbnails, masks, landmarks, fitting, and AI styling are reserved for future work. Earlier prototype IndexedDB records belong to that prototype and do not migrate into SQLite.
+The application is single-user and local. Garment pixels remain on the machine. Fabric composition, fitting data, and landmarks remain unknown until there is evidence or later processing. The earlier prototype’s IndexedDB records belong to that prototype.
+
+### Models and limits
+
+- **U²-Net-p** performs general-purpose salient foreground extraction. The 4.6 MB ONNX export comes from rembg and the upstream model uses Apache 2.0. Existing transparent input can retain its matte. General saliency may keep a person, remove fine detail, or miss a garment against a similar background. [U²-Net license](https://github.com/xuebinqin/U-2-Net/blob/master/LICENSE) · [rembg model sources](https://github.com/danielgatis/rembg#models)
+- **OpenAI CLIP ViT-B/32**, using Xenova’s pinned quantized ONNX export, compares images to garment prompts on the CPU. Category acceptance uses cosine similarity and separation from the runner-up. These are uncalibrated scores. The model card lists MIT and research-use limitations. FashionCLIP was considered for its fashion training, but the available split ONNX export was roughly 600 MB before quantization. Full U²-Net was also considered and U²-Net-p was chosen for its smaller CPU footprint. [Selected CLIP weights](https://huggingface.co/Xenova/clip-vit-base-patch32/tree/d15189d7028b43f1d3e65039190477f6af591c2a) · [CLIP model card](https://github.com/openai/CLIP/blob/main/model-card.md) · [FashionCLIP ONNX export](https://huggingface.co/Frapic/fashion-clip-onnx)
+- NumPy and Pillow perform preprocessing and foreground-only median cut with Lab colour naming. Palette proportions are approximate. The app leaves weak attribute predictions empty and labels style, occasion, and season as styling inferences. The derived output scales down photos larger than 1,600 px on the longest side and retains the original separately.
+- The CPU build requires no GPU. The Windows evaluation ran on a Ryzen 7 7730U with 16 GB RAM. Supply labeled, single-garment photos from your own collection to evaluate real wardrobe backgrounds, sleeve details, closures, and texture before relying on those predictions.
 
 ## Verify
 
@@ -42,7 +79,14 @@ npm run build
 npm start -- --hostname 127.0.0.1
 ```
 
-The automated wardrobe tests create their own temporary SQLite database and image files.
+The automated wardrobe tests create their own SQLite database and image files. Run Python tests and an optional labeled evaluation with these PowerShell commands.
+
+```powershell
+& .\.venv\Scripts\python.exe -m unittest discover -s cv_service/tests
+& .\.venv\Scripts\python.exe -m cv_service.evaluate path\to\manifest.json --output .millicent-data\evaluation
+```
+
+An evaluation manifest is a JSON array with entries such as `{"file":"blue-jeans.jpg","category":"Bottoms","subcategory":"Jeans"}`. Paths are relative to the manifest. Use a null category for unsupported or multi-garment examples.
 
 ## Previous prototype notes
 

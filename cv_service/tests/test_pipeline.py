@@ -6,7 +6,7 @@ from cv_service.classification import decide_category
 from cv_service.colour import dominant_palette
 from cv_service.images import PhotoError, decode_photo, png_bytes
 from cv_service.pipeline import garment_name
-from cv_service.segmentation import Segmenter
+from cv_service.segmentation import Segmenter, has_separate_foregrounds
 
 
 class VisionTests(unittest.TestCase):
@@ -28,6 +28,15 @@ class VisionTests(unittest.TestCase):
         self.assertEqual(source, "existing alpha")
         self.assertEqual(cutout.tobytes(), photo.tobytes())
         self.assertEqual(mask.tobytes(), photo.getchannel("A").tobytes())
+
+    def test_separate_foregrounds_are_detected_without_counting_small_fragments(self):
+        mask = Image.new("L", (80, 80))
+        drawing = ImageDraw.Draw(mask)
+        drawing.rectangle((4, 7, 23, 60), fill=255)
+        drawing.rectangle((60, 7, 62, 10), fill=255)
+        self.assertFalse(has_separate_foregrounds(mask))
+        drawing.rectangle((44, 13, 68, 55), fill=255)
+        self.assertTrue(has_separate_foregrounds(mask))
 
     def test_decisions_distinguish_confident_uncertain_unsupported_and_multiple(self):
         ranks = [("Tops", 0.30), ("Outerwear", 0.25), ("Dresses", 0.23), ("Bottoms", 0.20)]

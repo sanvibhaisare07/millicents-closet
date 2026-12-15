@@ -11,6 +11,29 @@ class ExtractionError(ValueError):
     pass
 
 
+def has_separate_foregrounds(mask: Image.Image) -> bool:
+    """Flag two sizeable disconnected foregrounds, using only the smaller support map."""
+    small = mask.copy()
+    small.thumbnail((80, 80), Image.Resampling.BILINEAR)
+    visible = set(zip(*np.nonzero(np.asarray(small) >= 180)))
+    minimum = max(35, len(visible) * 0.18)
+    sizable = 0
+    while visible:
+        stack = [visible.pop()]
+        count = 0
+        while stack:
+            y, x = stack.pop()
+            count += 1
+            for point in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                if point in visible:
+                    visible.remove(point)
+                    stack.append(point)
+        sizable += count >= minimum
+        if sizable >= 2:
+            return True
+    return False
+
+
 class Segmenter:
     def __init__(self, model: Path):
         self.session = cpu_session(model)
