@@ -2,17 +2,47 @@
 
 The vintage frontend uses Next.js App Router, React, TypeScript, and Tailwind CSS. Studio opens at the root URL. Home, Wardrobe, Lookbook, and Profile are available in the shared header.
 
-## Run the current frontend
+## Run locally
 
-Use the installed dependencies, or run `npm install` in a fresh checkout. Start with `npm run dev` and open [localhost:3000](http://localhost:3000).
+Use Node.js 24.11 or later in the Node 24 release line. Run these commands from the repository root.
 
-Verify with `npm test`, `npm run lint`, `npx tsc --noEmit`, and `npm run build`. After a production build, `npm start` serves the app locally.
+```sh
+npm ci
+npm run db:generate
+npm run db:migrate
+npm run dev -- --hostname 127.0.0.1
+```
 
-## Studio and Lookbook
+Open [localhost:3000](http://localhost:3000). Prisma Client is generated locally. Apply committed migrations with `npm run db:migrate`. After editing `prisma/schema.prisma` during development, run `npx prisma migrate dev --name describe_change` and `npm run db:generate`.
 
-Studio uses supplied garment thumbnails and a legacy jeans image as development fixtures. The wardrobe identifies this sample collection separately from personal garments. Avatar layers share the base doll’s 210 × 748 coordinate space. The stage uses a CSS podium and contact shadow and displays hair baked into the supplied doll. Fixture images have no fitting data for this doll, so selections remain visible in the garment grid and outfit summary.
+## Local database and photos
 
-Lookbook stores outfit IDs, timestamps, and garment IDs in browser localStorage. Garment upload processing and AI styling are planned for later work.
+Prisma 7 manages the SQLite schema and queries. The libSQL adapter opens the SQLite file locally. Sharp verifies image content, dimensions, and pixel decoding before the app saves a photo.
+
+- `MILLICENT_DATA_DIR` selects the data directory. Set it in the process environment or project-root `.env` before running migrations and starting Next.js. Relative paths resolve from the repository root.
+- The default directory is `.millicent-data/`, excluded from Git. It contains `wardrobe.sqlite` and `originals/`. Keep a custom directory outside the checkout or under the ignored default directory.
+- Photos are stored byte-for-byte under generated filenames. The database stores references and metadata. Image URLs use garment IDs and serve only the matching saved original.
+- Deleting a garment queues removal of its original in SQLite. The app attempts cleanup immediately and retries pending cleanup when it lists the wardrobe.
+
+## Current functionality
+
+Wardrobe accepts up to 20 JPEG, PNG, or WebP images per batch, with a 10 MB, 8,192-pixel-per-side, and 24-megapixel limit per image. Each photo has a user-chosen name and category. Optional metadata can be edited and is searchable. Bulk uploads report results for each image.
+
+Wardrobe and Studio use the same SQLite collection. Studio’s **Use Sample Garments** control opens a separate sample collection. Lookbook keeps outfit IDs, timestamps, and garment IDs in browser localStorage, and resolves the pieces against their current categories when displaying or restoring a look. Missing or reclassified pieces are skipped.
+
+This is a single-user local app. Uploaded garments start in the `pending` processing state and show their original photos in the wardrobe. Processed images, thumbnails, masks, landmarks, fitting, and AI styling are reserved for future work. Earlier prototype IndexedDB records belong to that prototype and do not migrate into SQLite.
+
+## Verify
+
+```sh
+npm test
+npm run lint
+npx tsc --noEmit
+npm run build
+npm start -- --hostname 127.0.0.1
+```
+
+The automated wardrobe tests create their own temporary SQLite database and image files.
 
 ## Previous prototype notes
 
