@@ -13,9 +13,20 @@ export interface GarmentMetadata {
   originalImage?: string;
   processedImage?: string;
   thumbnail?: string;
+  segmentationMask?: string;
+  subcategory?: string;
   colour?: string;
+  secondaryColours?: string[];
   style?: string;
   pattern?: string;
+  fabric?: string;
+  neckline?: string;
+  sleeveLength?: string;
+  garmentLength?: string;
+  silhouette?: string;
+  fit?: string;
+  styleTags?: string[];
+  occasionTags?: string[];
   landmarks?: Record<string, { x: number; y: number }>;
   fitting?: AvatarLayer;
 }
@@ -66,9 +77,23 @@ export function removeGarment(layers: SelectedGarmentLayers, category: GarmentCa
 
 export function filterGarments(garments: Garment[], category: GarmentCategory | "All", query: string) {
   const term = query.trim().toLowerCase();
-  return garments.filter((garment) =>
-    (category === "All" || garment.category === category) &&
-    [garment.name, garment.metadata.colour, garment.metadata.style, garment.metadata.pattern]
-      .some((value) => value?.toLowerCase().includes(term)),
-  );
+  return garments.filter(({ name, category: slot, metadata }) => {
+    if (category !== "All" && slot !== category) return false;
+    return [
+      name, slot, metadata.subcategory, metadata.colour, metadata.pattern, metadata.fabric,
+      metadata.neckline, metadata.sleeveLength, metadata.garmentLength, metadata.silhouette,
+      metadata.fit, metadata.style, ...(metadata.secondaryColours ?? []),
+      ...(metadata.styleTags ?? []), ...(metadata.occasionTags ?? []),
+    ].some((value) => value?.toLowerCase().includes(term));
+  });
+}
+
+export function availableLayers(layers: SelectedGarmentLayers, garments: ReadonlyMap<string, Garment>) {
+  let result: SelectedGarmentLayers = {};
+  for (const category of garmentCategories) {
+    const id = layers[category];
+    const garment = id ? garments.get(id) : undefined;
+    if (garment?.category === category) result = selectGarment(result, garment);
+  }
+  return result;
 }

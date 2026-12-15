@@ -1,0 +1,57 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum GarmentCategory {
+  Tops
+  Bottoms
+  Dresses
+  Outerwear
+}
+
+enum ProcessingStatus {
+  pending
+  processing
+  completed
+  failed
+}
+
+model Garment {
+  id               String           @id
+  name             String
+  category         GarmentCategory
+  subcategory      String?
+  originalKey      String           @unique
+  originalMime     String
+  originalWidth    Int
+  originalHeight   Int
+  processedKey     String?
+  thumbnailKey     String?
+  maskKey          String?
+  colour           String?
+  secondaryColours Json?
+  pattern          String?
+  fabric           String?
+  neckline         String?
+  sleeveLength     String?
+  garmentLength    String?
+  silhouette       String?
+  fit              String?
+  styleTags        Json?
+  occasionTags     Json?
+  landmarks        Json?
+  fitting          Json?
+  processingStatus ProcessingStatus @default(pending)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+}
+
+model PendingPhotoDeletion {
+  key String @id
+}
