@@ -39,3 +39,11 @@ export async function updateGarment(id: string, details: unknown) {
 export async function deleteGarment(id: string) {
   await data(await fetch(endpoint + "/" + encodeURIComponent(id), { method: "DELETE" }));
 }
+
+export async function queueGarment(id: string, replaceManual: boolean) {
+  return data<{ id: string; queued: boolean }>(await fetch(endpoint + "/" + encodeURIComponent(id) + "/process", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ replaceManual }),
+  }));
+}

@@ -1,10 +1,11 @@
 import { apiError } from "@/lib/wardrobe-server/http";
 import { wardrobe } from "@/lib/wardrobe-server/repository";
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const { bytes, mime } = await wardrobe().original(id);
+    const variant = new URL(request.url).searchParams.get("variant") ?? "original";
+    const { bytes, mime } = await wardrobe().image(id, variant);
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Content-Type": mime,

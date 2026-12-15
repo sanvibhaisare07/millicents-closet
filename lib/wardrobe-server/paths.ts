@@ -11,5 +11,6 @@ export function wardrobePaths() {
     databaseUrl: "file:" + (process.platform === "win32" ? pathname.slice(1) : pathname),
     migrationUrl: "file:" + (process.platform === "win32" ? database.replaceAll("\\", "/") : database),
     originals: join(root, "originals"),
+    derived: join(root, "derived"),
   };
 }

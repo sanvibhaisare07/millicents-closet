@@ -127,3 +127,11 @@ button.fashion-garment:hover { border-color: var(--mauve); }
 .wardrobe-form details { margin-block: .75rem; }
 .wardrobe-form summary { cursor: pointer; }
 .wardrobe-confirm { margin-top: .6rem; padding: .65rem; border: 1px solid var(--line-warm); }
+
+.wardrobe-card-status { display: block; margin-top: .24rem; color: var(--muted-text); }
+.wardrobe-palette { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; list-style: none; }
+.wardrobe-palette li { display: flex; align-items: center; gap: .25rem; font-size: .85rem; }
+.wardrobe-palette span { width: .9rem; height: .9rem; border: 1px solid var(--line-warm); }
+.wardrobe-analysis { overflow-wrap: anywhere; margin: .65rem 0; }
+.wardrobe-form .wardrobe-check { display: flex; align-items: start; gap: .4rem; }
+.wardrobe-form .wardrobe-check input { width: auto; }

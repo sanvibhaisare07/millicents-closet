@@ -7,6 +7,7 @@ import GarmentFilters, { type GarmentFilter } from "./GarmentFilters";
 import UploadClothes from "./UploadClothes";
 import { useWardrobe } from "./WardrobeProvider";
 import { filterGarments } from "@/lib/studio/outfits";
+import { processingLabel } from "@/lib/studio/wardrobe-contract";
 
 export default function Wardrobe() {
   const [filter, setFilter] = useState<GarmentFilter>("All");
@@ -39,7 +40,8 @@ export default function Wardrobe() {
         {garments && (matches.length ? (
           <ul className="fashion-grid">
             {matches.map((garment) => (
-              <li key={garment.id}><GarmentCard garment={garment} onOpen={() => setDetailsId(garment.id)} /></li>
+              <li key={garment.id}><GarmentCard garment={garment} onOpen={() => setDetailsId(garment.id)}
+                status={garment.processingStatus === "completed" ? undefined : processingLabel(garment)} /></li>
             ))}
           </ul>
         ) : <p>{!garments.length ? "Your wardrobe is empty. Upload photos of your clothes to get started."
@@ -62,6 +64,10 @@ export default function Wardrobe() {
           applyChange({ remove: id });
           setDetailsId(undefined);
           setStatus("Garment deleted.");
+        }}
+        onQueued={(garment) => {
+          applyChange({ upsert: [garment] });
+          setStatus("Garment queued for local processing.");
         }} />}
     </div>
   );

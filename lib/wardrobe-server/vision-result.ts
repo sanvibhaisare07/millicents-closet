@@ -1,0 +1,71 @@
+import { isGarmentCategory, WardrobeError, type GarmentAnalysis } from "../studio/wardrobe-contract.ts";
+
+type VisionResult = {
+  name: string;
+  prediction: NonNullable<GarmentAnalysis["prediction"]>;
+  palette: NonNullable<GarmentAnalysis["palette"]>;
+  attributes: NonNullable<GarmentAnalysis["attributes"]>;
+  models: NonNullable<GarmentAnalysis["models"]>;
+};
+
+const attributeKeys = new Set([
+  "pattern", "print", "neckline", "sleeveType", "sleeveLength", "garmentLength", "silhouette", "fit",
+  "style", "occasion", "season", "outerwearType", "outerwearClosure",
+]);
+
+function invalid(): never {
+  throw new WardrobeError("The vision service returned invalid garment metadata.", 422);
+}
+
+function object(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return invalid();
+  return value as Record<string, unknown>;
+}
+
+function shortText(value: unknown, limit: number): string {
+  if (typeof value !== "string" || !value.trim() || value.length > limit) return invalid();
+  return value.trim();
+}
+
+function numbers(value: unknown, min: number, max: number) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) return invalid();
+  return value;
+}
+
+function list(value: unknown, max: number): unknown[] {
+  if (!Array.isArray(value) || value.length > max) return invalid();
+  return value;
+}
+
+export function parseVisionResult(value: unknown): VisionResult {
+  const fields = object(value);
+  const proposal = object(fields.prediction);
+  const category = proposal.category;
+  const reviewReason = proposal.reviewReason === null ? null : shortText(proposal.reviewReason, 220);
+  if (!isGarmentCategory(category) && (category !== null || !reviewReason)) return invalid();
+  const prediction = {
+    category,
+    reviewReason,
+    subcategory: proposal.subcategory === null ? null : shortText(proposal.subcategory, 100),
+    scores: list(proposal.scores, 16).map((value) => {
+      const score = object(value);
+      return { label: shortText(score.label, 100), similarity: numbers(score.similarity, -1, 1) };
+    }),
+  };
+  const palette = list(fields.palette, 5).map((value) => {
+    const item = object(value);
+    const hex = shortText(item.hex, 7);
+    if (!/^#[0-9a-f]{6}$/i.test(hex)) return invalid();
+    return { name: shortText(item.name, 48), hex, proportion: numbers(item.proportion, 0, 1) };
+  });
+  const attributes: NonNullable<GarmentAnalysis["attributes"]> = {};
+  for (const [key, value] of Object.entries(object(fields.attributes))) {
+    const attr = object(value);
+    if (!attributeKeys.has(key) || (attr.kind !== "observable" && attr.kind !== "inferred")) return invalid();
+    attributes[key] = { value: shortText(attr.value, 100), kind: attr.kind, similarity: numbers(attr.similarity, -1, 1) };
+  }
+  const models = Object.fromEntries(["segmentation", "classification", "attributePolicy", "colour"].map((key) =>
+    [key, shortText(object(fields.models)[key], 180)],
+  ));
+  return { name: shortText(fields.name, 120), prediction, palette, attributes, models };
+}

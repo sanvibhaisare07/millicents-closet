@@ -19,13 +19,14 @@ enum ProcessingStatus {
   pending
   processing
   completed
+  needs_review
   failed
 }
 
 model Garment {
   id               String           @id
   name             String
-  category         GarmentCategory
+  category         GarmentCategory?
   subcategory      String?
   originalKey      String           @unique
   originalMime     String
@@ -48,10 +49,28 @@ model Garment {
   landmarks        Json?
   fitting          Json?
   processingStatus ProcessingStatus @default(pending)
+  queuedAt          DateTime?
+  leaseUntil        DateTime?
+  leaseToken        String?
+  processingAttempts Int              @default(0)
+  processingError   String?
+  processedAt       DateTime?
+  generatedName     String?
+  nameManual        Boolean          @default(true)
+  categoryManual    Boolean          @default(true)
+  replaceManual     Boolean          @default(false)
+  prediction        Json?
+  palette           Json?
+  attributes        Json?
+  modelInfo         Json?
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
+
+  @@index([processingStatus, queuedAt])
 }
 
 model PendingPhotoDeletion {
   key String @id
+  kind String @default("original")
+  availableAfter DateTime?
 }

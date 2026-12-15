@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { Prisma, type Garment as GarmentRow, type PrismaClient } from "../../generated/prisma/client.ts";
 import {
   parseGarmentInput, tagFields, textFields, WardrobeError, type GarmentInput,
-  type TagField, type TextField, type WardrobeGarment,
+  type GarmentAnalysis, type TagField, type TextField, type WardrobeGarment,
 } from "../studio/wardrobe-contract.ts";
+import { clearDuePhotos, clearPhoto } from "./asset-cleanup.ts";
 import { database } from "./database.ts";
 import { imageMimes, validateImage } from "./images.ts";
 import { wardrobePaths } from "./paths.ts";
@@ -23,12 +24,44 @@ function userFields(row: GarmentRow): GarmentInput {
 
 function garmentResponse(row: GarmentRow): WardrobeGarment {
   const { name, category, ...metadata } = userFields(row);
+  const prediction = row.prediction as GarmentAnalysis["prediction"] | null;
+  const palette = row.palette as GarmentAnalysis["palette"] | null;
+  const attributes = row.attributes as GarmentAnalysis["attributes"] | null;
+  const models = row.modelInfo as GarmentAnalysis["models"] | null;
+  const image = "/api/garments/" + row.id + "/image";
+  const version = "&v=" + (row.processedAt?.getTime() ?? 0);
   return {
     id: row.id,
     name,
     category,
-    metadata: { ...metadata, originalImage: "/api/garments/" + row.id + "/image" },
+    metadata: {
+      ...metadata,
+      colour: metadata.colour ?? palette?.[0]?.name,
+      secondaryColours: metadata.secondaryColours ?? palette?.slice(1).map((colour) => colour.name),
+      pattern: metadata.pattern ?? attributes?.pattern?.value,
+      neckline: metadata.neckline ?? attributes?.neckline?.value,
+      sleeveLength: metadata.sleeveLength ?? attributes?.sleeveLength?.value,
+      garmentLength: metadata.garmentLength ?? attributes?.garmentLength?.value,
+      silhouette: metadata.silhouette ?? attributes?.silhouette?.value,
+      fit: metadata.fit ?? attributes?.fit?.value,
+      styleTags: metadata.styleTags ?? (attributes?.style ? [attributes.style.value] : undefined),
+      occasionTags: metadata.occasionTags ?? (attributes?.occasion ? [attributes.occasion.value] : undefined),
+      originalImage: image,
+      processedImage: row.processedKey ? image + "?variant=processed" + version : undefined,
+      thumbnail: row.thumbnailKey ? image + "?variant=thumbnail" + version : undefined,
+      segmentationMask: row.maskKey ? image + "?variant=mask" + version : undefined,
+    },
     processingStatus: row.processingStatus,
+    queued: row.queuedAt !== null,
+    processingError: row.processingError ?? undefined,
+    processedAt: row.processedAt?.toISOString(),
+    generatedName: row.generatedName ?? undefined,
+    analysis: prediction || models ? {
+      prediction: prediction ?? undefined,
+      palette: palette ?? undefined,
+      attributes: attributes ?? undefined,
+      models: models ?? undefined,
+    } : undefined,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -53,20 +86,11 @@ function databaseFields(details: GarmentInput) {
   };
 }
 
-export function wardrobeRepository(db: PrismaClient, photos: OriginalPhotoStorage) {
+export function wardrobeRepository(db: PrismaClient, photos: OriginalPhotoStorage, derived = photos) {
   async function find(id: string) {
     const row = isGarmentId(id) && await db.garment.findUnique({ where: { id } });
     if (!row) throw new WardrobeError("Garment not found.", 404);
     return row;
-  }
-
-  async function clearDeletedPhoto(key: string) {
-    try {
-      await photos.remove(key);
-      await db.pendingPhotoDeletion.deleteMany({ where: { key } });
-    } catch (error) {
-      console.error("Could not finish wardrobe photo cleanup.", error);
-    }
   }
 
   function translateMissing(error: unknown): never {
@@ -79,15 +103,14 @@ export function wardrobeRepository(db: PrismaClient, photos: OriginalPhotoStorag
   return {
     async list() {
       const rows = await db.garment.findMany({ orderBy: [{ createdAt: "desc" }, { id: "asc" }] });
-      const pending = await db.pendingPhotoDeletion.findMany({ take: 100 });
-      for (const { key } of pending) await clearDeletedPhoto(key);
+      await clearDuePhotos(db, { originals: photos, derived });
       return rows.map(garmentResponse);
     },
     async get(id: string) {
       return garmentResponse(await find(id));
     },
     async create(file: File, input: unknown) {
-      const details = parseGarmentInput(input);
+      const details = parseGarmentInput(input, { name: "New garment", category: null });
       const { bytes, format, width, height } = await validateImage(file);
       const id = randomUUID();
       const key = id + "." + format;
@@ -96,6 +119,9 @@ export function wardrobeRepository(db: PrismaClient, photos: OriginalPhotoStorag
           data: {
             ...databaseFields(details), id, originalKey: key, originalMime: imageMimes[format],
             originalWidth: width, originalHeight: height,
+            nameManual: Object.hasOwn(input as object, "name"),
+            categoryManual: details.category !== null,
+            queuedAt: new Date(),
           },
       }).catch(async (error: unknown) => {
         try {
@@ -111,20 +137,37 @@ export function wardrobeRepository(db: PrismaClient, photos: OriginalPhotoStorag
     },
     async update(id: string, input: unknown) {
       const previous = await find(id);
-      const values = databaseFields(parseGarmentInput(input, userFields(previous)));
-      const data = Object.fromEntries(Object.entries(values).filter(([key]) => Object.hasOwn(input as object, key)));
+      const details = parseGarmentInput(input, userFields(previous));
+      const values = databaseFields(details);
+      const data: Prisma.GarmentUpdateInput = Object.fromEntries(
+        Object.entries(values).filter(([key]) => Object.hasOwn(input as object, key)),
+      );
+      if (Object.hasOwn(data, "name")) data.nameManual = true;
+      if (Object.hasOwn(data, "category") || Object.hasOwn(data, "subcategory")) data.categoryManual = details.category !== null;
+      if (previous.processingStatus === "needs_review" && Object.hasOwn(data, "category") && details.category) {
+        data.processingStatus = "completed";
+      }
       const row = await db.garment.update({ where: { id }, data }).catch(translateMissing);
       return garmentResponse(row);
     },
     async delete(id: string) {
       if (!isGarmentId(id)) throw new WardrobeError("Garment not found.", 404);
       const row = await db.garment.delete({ where: { id } }).catch(translateMissing);
-      await clearDeletedPhoto(row.originalKey);
+      await clearPhoto(db, photos, row.originalKey);
+      for (const key of [row.processedKey, row.thumbnailKey, row.maskKey]) {
+        if (key) await clearPhoto(db, derived, key);
+      }
     },
-    async original(id: string) {
+    async image(id: string, variant: string) {
       const row = await find(id);
+      const key = ({ original: row.originalKey, processed: row.processedKey, thumbnail: row.thumbnailKey, mask: row.maskKey })
+        [variant as "original" | "processed" | "thumbnail" | "mask"];
+      if (!["original", "processed", "thumbnail", "mask"].includes(variant) || !key) {
+        throw new WardrobeError("Photo not found.", 404);
+      }
+      const storage = variant === "original" ? photos : derived;
       try {
-        return { bytes: await photos.read(row.originalKey), mime: row.originalMime };
+        return { bytes: await storage.read(key), mime: variant === "original" ? row.originalMime : "image/png" };
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new WardrobeError("Photo not found.", 404);
         throw error;
@@ -134,5 +177,6 @@ export function wardrobeRepository(db: PrismaClient, photos: OriginalPhotoStorag
 }
 
 export function wardrobe() {
-  return wardrobeRepository(database(), localPhotoStorage(wardrobePaths().originals));
+  const paths = wardrobePaths();
+  return wardrobeRepository(database(), localPhotoStorage(paths.originals), localPhotoStorage(paths.derived));
 }

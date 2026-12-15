@@ -5,6 +5,7 @@ import { availableLayers, filterGarments } from "../lib/studio/outfits.ts";
 import { database } from "../lib/wardrobe-server/database.ts";
 import { wardrobePaths } from "../lib/wardrobe-server/paths.ts";
 import { localPhotoStorage } from "../lib/wardrobe-server/photo-storage.ts";
+import { processingRepository } from "../lib/wardrobe-server/processing.ts";
 import { wardrobeRepository } from "../lib/wardrobe-server/repository.ts";
 
 const sample = { name: "Ivory shirt", category: "Tops" };
@@ -14,15 +15,16 @@ const db = database();
 
 try {
   const storage = localPhotoStorage(wardrobePaths().originals);
-  const repo = wardrobeRepository(db, storage);
+  const derived = localPhotoStorage(wardrobePaths().derived);
+  const repo = wardrobeRepository(db, storage, derived);
   const bytes = await image().png().toBuffer();
   const garment = await repo.create(photo(bytes), { ...sample, fabric: "cotton", occasionTags: ["Work"] });
   assert.equal(garment.processingStatus, "pending");
   assert.equal(garment.metadata.processedImage, undefined);
   assert.equal(garment.metadata.thumbnail, undefined);
   assert.equal(garment.metadata.originalImage, "/api/garments/" + garment.id + "/image");
-  assert.equal(await sharp((await repo.original(garment.id)).bytes).metadata().then(info => info.hasAlpha), true);
-  assert.deepEqual((await repo.original(garment.id)).bytes, bytes);
+  assert.equal(await sharp((await repo.image(garment.id, "original")).bytes).metadata().then(info => info.hasAlpha), true);
+  assert.deepEqual((await repo.image(garment.id, "original")).bytes, bytes);
   assert.deepEqual(filterGarments(await repo.list(), "Tops", "WORK"), [garment]);
 
   await db.$disconnect();
@@ -38,14 +40,60 @@ try {
   assert.equal((await readdir(wardrobePaths().originals)).length, 1);
   await db.$executeRawUnsafe("DROP TRIGGER fail_upload");
 
-  const failing = wardrobeRepository(db, { ...storage, remove: async () => { throw Error("File temporarily locked"); } });
+  const failing = wardrobeRepository(db, { ...storage, remove: async () => { throw Error("File temporarily locked"); } }, derived);
   await failing.delete(garment.id);
-  await assert.rejects(repo.original(garment.id), { status: 404 });
+  await assert.rejects(repo.image(garment.id, "original"), { status: 404 });
   assert.equal(await db.pendingPhotoDeletion.count(), 1);
   assert.deepEqual(await repo.list(), []);
   assert.deepEqual(await readdir(wardrobePaths().originals), []);
   assert.equal(await db.pendingPhotoDeletion.count(), 0);
   await assert.rejects(storage.write("../invalid.png", bytes), /Invalid photo storage key/);
+
+  const queue = processingRepository(db, { originals: storage, derived });
+  const automatic = await repo.create(photo(bytes), {});
+  assert.equal(automatic.category, null);
+  assert.equal(automatic.queued, true);
+  assert.deepEqual(await queue.enqueue(automatic.id, false), { id: automatic.id, queued: false });
+  const claims = await Promise.all([queue.claim(), queue.claim()]);
+  const job = claims.find(Boolean);
+  assert.equal(claims.filter(Boolean).length, 1);
+  assert.equal(job.id, automatic.id);
+  await db.garment.update({ where: { id: job.id }, data: { leaseUntil: new Date(0) } });
+  const reclaimed = await queue.claim();
+  assert.equal(reclaimed.id, job.id);
+  await assert.rejects(queue.fail(job.id, job.lease, "Expired worker"), { status: 409 });
+
+  const files = { processed: photo(bytes), thumbnail: photo(bytes), mask: photo(bytes) };
+  const recognition = {
+    name: "Blue Jeans",
+    prediction: { category: "Bottoms", subcategory: "Jeans", reviewReason: null, scores: [] },
+    palette: [{ name: "Blue", hex: "#315BA5", proportion: 0.9 }],
+    attributes: {},
+    models: { segmentation: "test", classification: "test", attributePolicy: "test", colour: "test" },
+  };
+  await queue.finish(job.id, reclaimed.lease, recognition, files);
+  const recognized = await repo.get(job.id);
+  assert.equal(recognized.category, "Bottoms");
+  assert.equal(recognized.name, "Blue Jeans");
+  assert.equal(recognized.metadata.colour, "Blue");
+  assert.ok(recognized.metadata.thumbnail.includes("variant=thumbnail"));
+  assert.deepEqual((await repo.image(job.id, "processed")).bytes, bytes);
+
+  await repo.update(job.id, { name: "My trousers", category: "Bottoms", subcategory: "Trousers" });
+  await queue.enqueue(job.id, false);
+  const retry = await queue.claim();
+  await queue.finish(job.id, retry.lease, recognition, files);
+  assert.equal((await repo.get(job.id)).name, "My trousers");
+  assert.equal((await repo.get(job.id)).metadata.subcategory, "Trousers");
+  assert.equal((await readdir(wardrobePaths().derived)).length, 3);
+
+  await queue.enqueue(job.id, true);
+  const replacement = await queue.claim();
+  await queue.finish(job.id, replacement.lease, recognition, files);
+  assert.equal((await repo.get(job.id)).name, "Blue Jeans");
+  assert.equal((await repo.get(job.id)).metadata.subcategory, "Jeans");
+  await repo.delete(job.id);
+  assert.deepEqual(await readdir(wardrobePaths().derived), []);
 } finally {
   await db.$disconnect();
 }

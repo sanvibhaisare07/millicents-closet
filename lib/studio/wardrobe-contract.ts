@@ -26,14 +26,41 @@ export const tagFields = {
 
 export type TextField = keyof typeof textFields;
 export type TagField = keyof typeof tagFields;
-export type GarmentInput = { name: string; category: GarmentCategory } &
+export type GarmentInput = { name: string; category: GarmentCategory | null } &
   Partial<Record<TextField, string> & Record<TagField, string[]>>;
 
 export interface WardrobeGarment extends Garment {
   metadata: Garment["metadata"] & { originalImage: string };
-  processingStatus: "pending" | "processing" | "completed" | "failed";
+  processingStatus: "pending" | "processing" | "completed" | "needs_review" | "failed";
+  queued: boolean;
+  analysis?: GarmentAnalysis;
+  generatedName?: string;
+  processingError?: string;
+  processedAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface GarmentAnalysis {
+  prediction?: {
+    category: GarmentCategory | null;
+    subcategory: string | null;
+    reviewReason: string | null;
+    scores: { label: string; similarity: number }[];
+  };
+  palette?: { name: string; hex: string; proportion: number }[];
+  attributes?: Record<string, { value: string; kind: "observable" | "inferred"; similarity: number }>;
+  models?: Record<string, string>;
+}
+
+export function processingLabel(garment: WardrobeGarment) {
+  switch (garment.processingStatus) {
+    case "pending": return garment.queued ? "Queued" : "Ready to process";
+    case "processing": return "Processing";
+    case "needs_review": return "Needs review";
+    case "failed": return "Processing failed";
+    case "completed": return "Processed";
+  }
 }
 
 export type UploadResult =
@@ -63,11 +90,11 @@ export function parseGarmentInput(value: unknown, previous?: GarmentInput): Garm
     throw new WardrobeError("An unsupported garment field was provided.");
   }
   const name = Object.hasOwn(input, "name") ? input.name : previous?.name;
-  const category = Object.hasOwn(input, "category") ? input.category : previous?.category;
+  const category = Object.hasOwn(input, "category") ? input.category : previous?.category ?? null;
   if (typeof name !== "string" || !name.trim() || name.trim().length > 120) {
     throw new WardrobeError("Enter a garment name of 1–120 characters.");
   }
-  if (!isGarmentCategory(category)) throw new WardrobeError("Choose a supported garment category.");
+  if (category !== null && !isGarmentCategory(category)) throw new WardrobeError("Choose a supported garment category.");
 
   const result: GarmentInput = { ...previous, name: name.trim(), category };
   for (const field of Object.keys(textFields) as TextField[]) {

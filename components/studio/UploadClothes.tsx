@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import CategorySelect from "./CategorySelect";
 import WardrobeDialog from "./WardrobeDialog";
 import { uploadGarments } from "@/lib/studio/wardrobe-client";
 import {
@@ -13,10 +12,6 @@ interface Draft {
   id: string;
   file: File;
   preview: string;
-  name: string;
-  category: string;
-  subcategory: string;
-  colour: string;
   error?: string;
 }
 
@@ -62,10 +57,6 @@ export default function UploadClothes({ onClose, onSaved }: {
     previews.current.delete(preview);
   }
 
-  function change(id: string, fields: Partial<Draft>) {
-    setDrafts((current) => current.map((draft) => draft.id === id ? { ...draft, ...fields } : draft));
-  }
-
   async function add(files: File[]) {
     if (!files.length) return;
     if (files.length + drafts.length > maxUploadFiles) {
@@ -82,10 +73,7 @@ export default function UploadClothes({ onClose, onSaved }: {
         if (!mounted.current) return;
         const preview = URL.createObjectURL(file);
         previews.current.add(preview);
-        accepted.push({
-          id: crypto.randomUUID(), file, preview, name: file.name.replace(/\.[^.]+$/, "").trim().slice(0, 120),
-          category: "", subcategory: "", colour: "",
-        });
+        accepted.push({ id: crypto.randomUUID(), file, preview });
       } catch (error) {
         failures.push(file.name + " — " + (error instanceof Error ? error.message : "Unable to read the file."));
       }
@@ -103,9 +91,7 @@ export default function UploadClothes({ onClose, onSaved }: {
     setErrors([]);
     setNotice("");
     try {
-      const results = await uploadGarments(drafts.map(({ file, name, category, subcategory, colour }) => ({
-        file, details: { name, category, subcategory, colour },
-      })));
+      const results = await uploadGarments(drafts.map(({ file }) => ({ file, details: {} })));
       const saved: WardrobeGarment[] = [];
       const remaining: Draft[] = [];
       for (const result of results) {
@@ -145,24 +131,13 @@ export default function UploadClothes({ onClose, onSaved }: {
               }} />
           </label>
           <p>JPEG, PNG, or WebP. Up to 20 images, 10 MB each.</p>
-          {drafts.length > 1 && <label>Category for all images
-            <CategorySelect value="" placeholder="Apply a category to all images" onChange={(category) => {
-              if (category) setDrafts((current) => current.map((draft) => ({ ...draft, category })));
-            }} />
-          </label>}
+          <p>Upload one garment per photo. Millicent will suggest a name and category after processing.</p>
           {drafts.map((draft, index) => (
             <fieldset className="wardrobe-upload-row" key={draft.id}>
               <legend>Image {index + 1}</legend>
               <Image src={draft.preview} alt={"Preview of " + draft.file.name} width={96} height={96} unoptimized />
               <div>
-                <label>Name<input required maxLength={120} value={draft.name}
-                  onChange={(event) => change(draft.id, { name: event.target.value, error: undefined })} /></label>
-                <label>Category<CategorySelect required value={draft.category}
-                  onChange={(category) => change(draft.id, { category, error: undefined })} /></label>
-                <label>Subcategory (optional)<input maxLength={120} value={draft.subcategory}
-                  onChange={(event) => change(draft.id, { subcategory: event.target.value })} /></label>
-                <label>Primary colour (optional)<input maxLength={120} value={draft.colour}
-                  onChange={(event) => change(draft.id, { colour: event.target.value })} /></label>
+                <p>{draft.file.name}</p>
                 <button type="button" className="fashion-button" onClick={() => {
                   release(draft.preview);
                   setDrafts((current) => current.filter(({ id }) => id !== draft.id));

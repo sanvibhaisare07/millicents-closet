@@ -27,7 +27,7 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const { garments: wardrobe, error, refresh } = useWardrobe();
-  const source = samples ? studioFixtures : wardrobe ?? [];
+  const source = samples ? studioFixtures : (wardrobe ?? []).filter((garment) => garment.category !== null);
   const byId = samples ? studioGarments : new Map(source.map((garment) => [garment.id, garment]));
   const layers = availableLayers(selection, byId);
   const garments = filterGarments(source, category, query);
@@ -85,7 +85,7 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
             <ul className="fashion-grid">
               {garments.map((garment) => (
                 <li key={garment.id}>
-                  <GarmentCard garment={garment} selected={layers[garment.category] === garment.id}
+                  <GarmentCard garment={garment} selected={!!garment.category && layers[garment.category] === garment.id}
                     onSelect={() => { setLayers(selectGarment(layers, garment)); setStatus(""); }} />
                 </li>
               ))}

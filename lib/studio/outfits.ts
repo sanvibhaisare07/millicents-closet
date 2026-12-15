@@ -34,7 +34,7 @@ export interface GarmentMetadata {
 export interface Garment {
   id: string;
   name: string;
-  category: GarmentCategory;
+  category: GarmentCategory | null;
   metadata: GarmentMetadata;
 }
 
@@ -59,6 +59,7 @@ export interface SavedOutfit extends Outfit {
 }
 
 export function selectGarment(layers: SelectedGarmentLayers, garment: Garment): SelectedGarmentLayers {
+  if (!garment.category) return layers;
   const next = { ...layers, [garment.category]: garment.id };
   if (garment.category === "Dresses") {
     delete next.Tops;
@@ -75,7 +76,7 @@ export function removeGarment(layers: SelectedGarmentLayers, category: GarmentCa
   return next;
 }
 
-export function filterGarments(garments: Garment[], category: GarmentCategory | "All", query: string) {
+export function filterGarments<T extends Garment>(garments: T[], category: GarmentCategory | "All", query: string) {
   const term = query.trim().toLowerCase();
   return garments.filter(({ name, category: slot, metadata }) => {
     if (category !== "All" && slot !== category) return false;

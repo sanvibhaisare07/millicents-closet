@@ -1,11 +1,12 @@
 import Image from "next/image";
 import type { Garment } from "@/lib/studio/outfits";
 
-export default function GarmentCard({ garment, selected, onSelect, onOpen }: {
+export default function GarmentCard({ garment, selected, onSelect, onOpen, status }: {
   garment: Garment;
   selected?: boolean;
   onSelect?: () => void;
   onOpen?: () => void;
+  status?: string;
 }) {
   const image = garment.metadata.thumbnail ?? garment.metadata.originalImage;
   const content = (
@@ -13,7 +14,7 @@ export default function GarmentCard({ garment, selected, onSelect, onOpen }: {
       {image && (
         <Image src={image} alt="" width={134} height={100} unoptimized />
       )}
-      <span>{garment.name}</span>
+      <span>{garment.name}{status && <small className="wardrobe-card-status">{status}</small>}</span>
     </>
   );
   return onSelect ? (

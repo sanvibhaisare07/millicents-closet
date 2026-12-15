@@ -40,6 +40,15 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { void refresh(); }, [pathname, refresh]);
 
+  const hasProcessing = snapshot.garments?.some(({ queued }) => queued);
+  useEffect(() => {
+    if (!hasProcessing) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 2200);
+    return () => window.clearInterval(timer);
+  }, [hasProcessing, refresh]);
+
   useEffect(() => {
     const onFocus = () => { void refresh(); };
     const updates = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("millicent-wardrobe");
