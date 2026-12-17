@@ -56,7 +56,12 @@ export function parseVisionResult(value: unknown): VisionResult {
     const item = object(value);
     const hex = shortText(item.hex, 7);
     if (!/^#[0-9a-f]{6}$/i.test(hex)) return invalid();
-    return { name: shortText(item.name, 48), hex, proportion: numbers(item.proportion, 0, 1) };
+    return {
+      name: shortText(item.name, 48),
+      ...(item.family === undefined ? {} : { family: shortText(item.family, 48) }),
+      hex,
+      proportion: numbers(item.proportion, 0, 1),
+    };
   });
   const attributes: NonNullable<GarmentAnalysis["attributes"]> = {};
   for (const [key, value] of Object.entries(object(fields.attributes))) {

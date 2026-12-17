@@ -95,9 +95,9 @@ export default function GarmentDetails({ garment, onClose, onSaved, onDeleted, o
       {prediction?.reviewReason && <p>{prediction.reviewReason}</p>}
       {garment.processingStatus === "needs_review" && prediction?.category &&
         <p>Model suggestion: {prediction.subcategory ?? prediction.category}.</p>}
-      {!!analysis?.palette?.length && <ul className="wardrobe-palette" aria-label="Estimated colour palette">
+      {!!analysis?.palette?.length && <ul className="wardrobe-palette" aria-label="Estimated photographed colours">
         {analysis.palette.map((colour) => (
-          <li key={colour.hex}>
+          <li key={colour.hex} title={colour.family ? `${colour.family} colour family` : undefined}>
             <span style={{ backgroundColor: colour.hex }} aria-hidden="true" />
             {colour.name} {colour.hex} · ~{Math.round(colour.proportion * 100)}%
           </li>

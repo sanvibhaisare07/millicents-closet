@@ -48,7 +48,7 @@ export interface GarmentAnalysis {
     reviewReason: string | null;
     scores: { label: string; similarity: number }[];
   };
-  palette?: { name: string; hex: string; proportion: number }[];
+  palette?: { name: string; family?: string; hex: string; proportion: number }[];
   attributes?: Record<string, { value: string; kind: "observable" | "inferred"; similarity: number }>;
   models?: Record<string, string>;
 }

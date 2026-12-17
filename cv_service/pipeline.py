@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from PIL import Image
 
-from .classification import GarmentClassifier
+from .classification import CATEGORY_REVIEW, GarmentClassifier
 from .colour import dominant_palette
 from .config import CLIP_REVISION, THUMBNAIL_EDGE
 from .download_models import checked_models
@@ -43,7 +43,9 @@ class GarmentPipeline:
         prediction, attributes = self.classifier.classify(
             photo, cutout, has_separate_foregrounds(mask), comparison, shoulders=shoulder_structure(mask),
         )
-        palette = dominant_palette(subject) if not prediction["reviewReason"] else []
+        palette = []
+        if prediction["reviewReason"] in (None, CATEGORY_REVIEW):
+            palette = dominant_palette(cutout, check_background=source != "existing alpha")
         thumbnail = subject.copy()
         thumbnail.thumbnail((THUMBNAIL_EDGE, THUMBNAIL_EDGE), Image.Resampling.LANCZOS)
         return ProcessedGarment(
@@ -57,7 +59,7 @@ class GarmentPipeline:
                     "segmentation": source,
                     "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
                     "attributePolicy": "clip-hierarchy-v2",
-                    "colour": "median-cut-lab-v1",
+                    "colour": "foreground-weighted-lab-v2",
                 },
             },
             processed=png_bytes(cutout), thumbnail=png_bytes(thumbnail), mask=png_bytes(mask),

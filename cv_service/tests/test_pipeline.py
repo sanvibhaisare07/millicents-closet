@@ -1,10 +1,11 @@
+from io import BytesIO
 import unittest
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageCms, ImageDraw
 
 from cv_service.classification import decide_category
-from cv_service.colour import dominant_palette
+from cv_service.colour import colour_name, dominant_palette, lab
 from cv_service.images import PhotoError, decode_photo, png_bytes
 from cv_service.pipeline import garment_name
 from cv_service.segmentation import Segmenter, has_separate_foregrounds, refine_matte, shoulder_structure
@@ -19,8 +20,50 @@ class VisionTests(unittest.TestCase):
     def test_palette_ignores_transparent_pixels(self):
         raw = Image.new("RGBA", (100, 100), (10, 230, 10, 0))
         ImageDraw.Draw(raw).rectangle((30, 20, 70, 80), fill=(185, 45, 47, 255))
-        self.assertEqual(dominant_palette(raw), [{"name": "Red", "hex": "#B92D2F", "proportion": 1.0}])
+        self.assertEqual(dominant_palette(raw), [{"name": "Red", "family": "Red", "hex": "#B92D2F", "proportion": 1.0}])
         self.assertEqual(dominant_palette(Image.new("RGBA", (100, 100))), [])
+
+    def test_palette_preserves_significant_pattern_colours_with_observed_swatches(self):
+        raw = Image.new("RGBA", (100, 100), (50, 220, 80, 150))
+        draw = ImageDraw.Draw(raw)
+        draw.rectangle((10, 10, 89, 89), fill="#B92D2F")
+        draw.rectangle((10, 10, 39, 89), fill="#213250")
+        draw.rectangle((40, 10, 43, 89), fill="#BC2E30")
+        draw.rectangle((60, 60, 61, 61), fill="#FFF01A")
+        colours = dominant_palette(raw)
+        self.assertEqual([(item["name"], item["hex"]) for item in colours],
+                         [("Red", "#B92D2F"), ("Navy", "#213250")])
+        self.assertAlmostEqual(colours[1]["proportion"], .37, delta=.04)
+
+    def test_palette_ignores_a_small_connected_mask_leak(self):
+        raw = Image.new("RGBA", (100, 100), (240, 235, 230, 0))
+        draw = ImageDraw.Draw(raw)
+        draw.rectangle((20, 15, 79, 85), fill="#28201F")
+        draw.rectangle((43, 70, 73, 99), fill=(240, 235, 230, 255))
+        draw.rectangle((32, 30, 55, 52), fill=(240, 235, 230, 255))
+        self.assertGreater(dominant_palette(raw)[1]["proportion"], .25)
+        colours = dominant_palette(raw, check_background=True)
+        self.assertEqual([item["name"] for item in colours], ["Black", "White"])
+        self.assertAlmostEqual(colours[1]["proportion"], .14, delta=.02)
+
+    def test_shade_names_distinguish_neutrals_and_saturation(self):
+        cases = {"#29221C": "Black", "#4A4849": "Charcoal", "#898A8B": "Grey", "#F3F3F3": "White",
+                 "#F2E8D9": "Ivory", "#EFD6B5": "Cream", "#C5AE96": "Beige", "#213250": "Navy",
+                 "#627B9C": "Denim Blue", "#3064AB": "Blue"}
+        for hex_value, name in cases.items():
+            with self.subTest(hex_value=hex_value):
+                self.assertEqual(colour_name(lab(list(bytes.fromhex(hex_value[1:]))))[0], name)
+
+    def test_embedded_srgb_and_invalid_profiles_preserve_alpha(self):
+        photo = Image.new("RGBA", (12, 12), (25, 45, 110, 100))
+        valid = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+        for profile in (valid, b"invalid profile"):
+            with self.subTest(valid=profile == valid):
+                output = BytesIO()
+                photo.save(output, "PNG", icc_profile=profile)
+                decoded = decode_photo(output.getvalue())
+                self.assertEqual(decoded.tobytes(), photo.tobytes())
+                self.assertNotIn("icc_profile", decoded.info)
 
     def test_existing_transparency_and_original_colours_are_preserved(self):
         photo = Image.new("RGBA", (100, 100), (40, 30, 10, 0))

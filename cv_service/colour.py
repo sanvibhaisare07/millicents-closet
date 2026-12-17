@@ -1,15 +1,12 @@
-"""Estimate a small palette from high-opacity garment pixels."""
+"""Estimate dominant photographed colours from a weighted garment foreground."""
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
-NAMED_RGB = {
-    "Black": (27, 26, 28), "Charcoal": (55, 56, 60), "Grey": (128, 128, 128), "White": (245, 245, 245),
-    "Ivory": (244, 235, 212), "Cream": (230, 211, 171), "Beige": (200, 174, 143), "Tan": (177, 135, 93),
-    "Brown": (106, 65, 43), "Burgundy": (108, 31, 51), "Red": (185, 45, 47), "Orange": (220, 112, 42),
-    "Yellow": (226, 193, 57), "Olive": (104, 109, 52), "Green": (55, 119, 73), "Mint": (145, 197, 163),
-    "Teal": (35, 114, 117), "Navy": (36, 49, 81), "Blue": (57, 105, 168), "Light Blue": (155, 191, 215),
-    "Purple": (116, 71, 140), "Lavender": (181, 155, 195), "Pink": (214, 133, 159),
-}
+from .colour_names import PALETTE
+
+MAX_CLUSTERS = 6
+MERGE_DISTANCE = 12
+MIN_PROPORTION = .08
 
 
 def lab(rgb: np.ndarray) -> np.ndarray:
@@ -23,31 +20,124 @@ def lab(rgb: np.ndarray) -> np.ndarray:
     return np.stack([116 * y - 16, 500 * (x - y), 200 * (y - z)], axis=-1)
 
 
-LANGUAGE_COLOURS = tuple(NAMED_RGB)
-COLOUR_CENTRES = lab(np.array(tuple(NAMED_RGB.values())))
+SHADE_REFERENCES = [(name, family, bytes.fromhex(hex_value[1:]))
+                    for family, shades in PALETTE.items() for name, hex_value in shades.items()]
+COLOUR_CENTRES = lab(np.array([list(rgb) for _, _, rgb in SHADE_REFERENCES]))
 
 
-def dominant_palette(cutout: Image.Image) -> list[dict]:
+def colour_name(centre: np.ndarray) -> tuple[str, str]:
+    lightness, a, b = centre
+    chroma = np.hypot(a, b)
+    if lightness < 23 and chroma < 15:
+        return "Black", "Neutral"
+    if chroma < 8:
+        if lightness >= 87:
+            return "White", "Neutral"
+        return ("Charcoal" if lightness < 35 else "Grey"), "Neutral"
+
+    distances = np.linalg.norm((COLOUR_CENTRES - centre) * (1.15, 1, 1), axis=1)
+    best, runner_up = np.argsort(distances)[:2]
+    name, family, _ = SHADE_REFERENCES[best]
+    if family != "Neutral" and (distances[best] > 24 or
+                               (SHADE_REFERENCES[runner_up][1] == family and distances[runner_up] - distances[best] < 2.5)):
+        return family, family
+    return name, family
+
+
+def cluster_centres(points: np.ndarray, mass: np.ndarray) -> np.ndarray:
+    centres = [points[mass.argmax()]]
+    nearest = np.full(len(mass), np.inf)
+    for _ in range(MAX_CLUSTERS - 1):
+        nearest = np.minimum(nearest, np.linalg.norm(points - centres[-1], axis=1))
+        candidate = int(np.argmax(np.where(nearest >= MERGE_DISTANCE, nearest * np.sqrt(mass), 0)))
+        if nearest[candidate] < MERGE_DISTANCE:
+            break
+        centres.append(points[candidate])
+
+    fitted = np.array(centres)
+    for _ in range(8):
+        groups = np.linalg.norm(points[:, None] - fitted, axis=2).argmin(axis=1)
+        updated = np.array([np.average(points[groups == index], axis=0, weights=mass[groups == index])
+                            for index in np.unique(groups)])
+        if fitted.shape == updated.shape and np.allclose(fitted, updated, atol=.2):
+            fitted = updated
+            break
+        fitted = updated
+
+    while len(fitted) > 1:
+        distances = np.linalg.norm(fitted[:, None] - fitted, axis=2)
+        np.fill_diagonal(distances, np.inf)
+        first, second = np.unravel_index(np.argmin(distances), distances.shape)
+        if distances[first, second] >= MERGE_DISTANCE:
+            break
+        groups = np.linalg.norm(points[:, None] - fitted, axis=2).argmin(axis=1)
+        combine = (groups == first) | (groups == second)
+        fitted[first] = np.average(points[combine], axis=0, weights=mass[combine])
+        fitted = np.delete(fitted, second, axis=0)
+    return fitted
+
+
+def border_background(rgb: np.ndarray, opacity: np.ndarray, weights: np.ndarray) -> np.ndarray | None:
+    """Find a small mask leak that matches a flat background and touches the photo border."""
+    height, width = opacity.shape
+    border = np.zeros_like(opacity, dtype=bool)
+    border[[0, -1], :] = True
+    border[:, [0, -1]] = True
+    empty_border = border & (opacity < .06)
+    if empty_border.sum() < .40 * border.sum():
+        return None
+    reference = lab(rgb[empty_border])
+    centre = np.median(reference, axis=0)
+    if np.quantile(np.linalg.norm(reference - centre, axis=1), .85) > 6:
+        return None
+
+    matches = np.linalg.norm(lab(rgb) - centre, axis=2) <= 7
+    # Padding connects matches touching any of the four edges to the same flood fill.
+    connected = Image.fromarray(np.pad(matches, 1, constant_values=True).astype(np.uint8)).copy()
+    ImageDraw.floodfill(connected, (0, 0), 2)
+    leak = np.asarray(connected)[1:height + 1, 1:width + 1] == 2
+    if weights[leak].sum() > .25 * weights.sum():
+        return None
+    return leak
+
+
+def dominant_palette(cutout: Image.Image, *, check_background: bool = False) -> list[dict]:
     sample = cutout.copy()
-    sample.thumbnail((200, 200), Image.Resampling.LANCZOS)
-    mask = np.asarray(sample.getchannel("A").filter(ImageFilter.MinFilter(3))) >= 235
-    rgb = np.asarray(sample.convert("RGB"))[mask]
-    if len(rgb) < 128:
+    # Sample actual pixels so the exported swatch never averages two garment colours.
+    sample.thumbnail((180, 180), Image.Resampling.NEAREST)
+    alpha = sample.getchannel("A")
+    opacity = np.asarray(alpha, dtype=np.float64) / 255
+    local_opacity = np.asarray(alpha.filter(ImageFilter.BoxBlur(1)), dtype=np.float64) / 255
+    rgb = np.asarray(sample)[:, :, :3]
+    foreground = opacity >= .55
+    weight_map = opacity ** 4 * (.35 + .65 * local_opacity) * foreground
+    if check_background:
+        leak = border_background(rgb, opacity, weight_map)
+        if leak is not None:
+            foreground &= ~leak
+    weights = weight_map[foreground]
+    total = weights.sum()
+    if total < min(32, .25 * opacity.size):
         return []
-    pixels = Image.fromarray(rgb.reshape(1, -1, 3)).quantize(colors=6, method=Image.Quantize.MEDIANCUT)
-    indices = np.asarray(pixels).ravel()
-    clusters: dict[str, tuple[int, np.ndarray]] = {}
-    for index in np.unique(indices):
-        members = rgb[indices == index]
-        centre = lab(np.median(members, axis=0))
-        name = LANGUAGE_COLOURS[int(np.argmin(np.linalg.norm(COLOUR_CENTRES - centre, axis=1)))]
-        count, total = clusters.get(name, (0, np.zeros(3)))
-        clusters[name] = (count + len(members), total + members.sum(axis=0))
-    colours = []
-    for name, (count, total) in sorted(clusters.items(), key=lambda item: item[1][0], reverse=True):
-        proportion = count / len(rgb)
-        if proportion < 0.08:
+
+    rgb = rgb[foreground]
+    pixels = lab(rgb)
+    # Fit on weighted Lab bins, then measure each cluster against all sampled pixels.
+    _, bins = np.unique(np.floor(pixels / 5).astype(int), axis=0, return_inverse=True)
+    mass = np.bincount(bins, weights=weights)
+    points = np.column_stack([np.bincount(bins, weights=channel * weights) / mass for channel in pixels.T])
+    centres = cluster_centres(points, mass)
+    distances = np.linalg.norm(pixels[:, None] - centres, axis=2)
+    groups = distances.argmin(axis=1)
+
+    colours: list[dict] = []
+    for index, centre in enumerate(centres):
+        members = groups == index
+        proportion = weights[members].sum() / total
+        if proportion < MIN_PROPORTION:
             continue
-        hex_rgb = "#" + "".join(f"{value:02X}" for value in np.rint(total / count).astype(int))
-        colours.append({"name": name, "hex": hex_rgb, "proportion": round(proportion, 2)})
-    return colours[:4]
+        name, family = colour_name(centre)
+        closest = (distances[members, index] / np.sqrt(weights[members])).argmin()
+        hex_rgb = "#" + bytes(rgb[members][closest]).hex().upper()
+        colours.append({"name": name, "family": family, "hex": hex_rgb, "proportion": round(float(proportion), 2)})
+    return sorted(colours, key=lambda colour: colour["proportion"], reverse=True)[:4]

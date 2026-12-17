@@ -76,15 +76,20 @@ try {
   assert.equal(recognized.category, "Bottoms");
   assert.equal(recognized.name, "Blue Jeans");
   assert.equal(recognized.metadata.colour, "Blue");
+  assert.deepEqual(recognized.analysis.palette, recognition.palette);
   assert.ok(recognized.metadata.thumbnail.includes("variant=thumbnail"));
   assert.deepEqual((await repo.image(job.id, "processed")).bytes, bytes);
 
-  await repo.update(job.id, { name: "My trousers", category: "Bottoms", subcategory: "Trousers" });
+  await repo.update(job.id, { name: "My trousers", category: "Bottoms", subcategory: "Trousers", colour: "Indigo" });
   await queue.enqueue(job.id, false);
   const retry = await queue.claim();
-  await queue.finish(job.id, retry.lease, recognition, files);
-  assert.equal((await repo.get(job.id)).name, "My trousers");
-  assert.equal((await repo.get(job.id)).metadata.subcategory, "Trousers");
+  const updatedAnalysis = { ...recognition, palette: [{ name: "Navy", family: "Blue", hex: "#213250", proportion: 0.9 }] };
+  await queue.finish(job.id, retry.lease, updatedAnalysis, files);
+  const reprocessed = await repo.get(job.id);
+  assert.equal(reprocessed.name, "My trousers");
+  assert.equal(reprocessed.metadata.subcategory, "Trousers");
+  assert.equal(reprocessed.metadata.colour, "Indigo");
+  assert.deepEqual(reprocessed.analysis.palette, updatedAnalysis.palette);
   assert.equal((await readdir(wardrobePaths().derived)).length, 3);
 
   await queue.enqueue(job.id, true);
