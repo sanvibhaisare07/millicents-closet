@@ -1,5 +1,6 @@
 import Image from "next/image";
 import base from "@/assets/millicents-closet-assets/doll/base.png";
+import calibration from "@/lib/fitting/avatar.json";
 import type { AvatarAppearance, AvatarLayer, GarmentCategory, SelectedGarmentLayers } from "@/lib/studio/outfits";
 
 const defaultAppearance: AvatarAppearance = {
@@ -8,16 +9,13 @@ const defaultAppearance: AvatarAppearance = {
   base: { src: base.src, x: 0, y: 0, width: base.width, height: base.height },
 };
 
-// Measured from the booted base PNG at alpha >= 32. Coordinates are in the full source canvas.
-const visibleTop = 13;
-const visibleBottom = 1995;
-const bootCenter = 375;
+const { top, bottom } = calibration.visibleBounds;
 
 export const stageAvatarPlacement = {
-  widthPerSceneHeight: 0.875 * base.width / (visibleBottom - visibleTop),
-  bootX: 100 * bootCenter / base.width + "%",
-  bootY: 100 * visibleBottom / base.height + "%",
-  lowerPadding: 100 * (base.height - visibleBottom) / base.height + "%",
+  widthPerSceneHeight: 0.875 * calibration.width / (bottom - top),
+  bootX: 100 * calibration.bootCenterX / calibration.width + "%",
+  bootY: 100 * bottom / calibration.height + "%",
+  lowerPadding: 100 * (calibration.height - bottom) / calibration.height + "%",
 };
 
 const garmentOrder: GarmentCategory[] = ["Bottoms", "Tops", "Dresses", "Outerwear"];
