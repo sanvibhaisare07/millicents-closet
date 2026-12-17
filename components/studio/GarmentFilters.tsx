@@ -1,15 +1,19 @@
 "use client";
 
 import { garmentCategories, type GarmentCategory } from "@/lib/studio/outfits";
+import type { ReactNode } from "react";
 
 export type GarmentFilter = GarmentCategory | "All";
 
-export default function GarmentFilters({ filter, onFilter, query, onQuery, wardrobe }: {
+export default function GarmentFilters({ filter, onFilter, query, onQuery, wardrobe, categoryAction, searchIcon, searchAction }: {
   filter: GarmentFilter;
   onFilter: (value: GarmentFilter) => void;
   query: string;
   onQuery: (value: string) => void;
   wardrobe?: boolean;
+  categoryAction?: ReactNode;
+  searchIcon?: ReactNode;
+  searchAction?: ReactNode;
 }) {
   return (
     <>
@@ -20,12 +24,17 @@ export default function GarmentFilters({ filter, onFilter, query, onQuery, wardr
             {wardrobe && category === "Dresses" ? "Dresses / One-piece" : category}
           </button>
         ))}
+        {categoryAction}
       </div>
-      <label className="fashion-search">
-        <span className="sr-only">Search wardrobe</span>
-        <input type="search" placeholder="Search your wardrobe…" value={query}
-          onChange={(event) => onQuery(event.target.value)} />
-      </label>
+      <div className={searchAction ? "studio-search-row" : undefined}>
+        <label className="fashion-search">
+          <span className="sr-only">Search wardrobe</span>
+          {searchIcon}
+          <input type="search" placeholder="Search your wardrobe…" value={query}
+            onChange={(event) => onQuery(event.target.value)} />
+        </label>
+        {searchAction}
+      </div>
     </>
   );
 }

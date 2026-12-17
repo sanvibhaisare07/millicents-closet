@@ -52,29 +52,14 @@
 .avatar-preview .fashion-avatar { width: 77px; }
 .fashion-avatar { position: relative; }
 .fashion-avatar img { position: absolute; display: block; max-width: none; }
-.fashion-stage { position: relative; isolation: isolate; overflow: hidden; min-width: 0; min-height: 540px; border-radius: var(--radius); background: var(--beige); container-type: size; }
-.fashion-backdrop { object-fit: cover; object-position: center bottom; }
-.fashion-stage-avatar { position: absolute; bottom: 8%; left: 53%; width: 23cqh; transform: translateX(-50%); }
-.fashion-podium { position: absolute; left: 53%; bottom: 4%; width: 56%; height: 7%; transform: translateX(-50%); border-radius: 50%; background: #bc956f; box-shadow: 0 8px 12px #69492f30; }
-.fashion-podium::before { content: ""; position: absolute; inset: -24% 0 26%; border-radius: inherit; background: #e8c9a5; border: 1px solid #e4bf98; }
-.fashion-podium span { position: absolute; width: 23%; height: 16%; left: 39%; top: 30%; border-radius: 50%; background: #62433045; filter: blur(3px); }
-.fashion-plant { position: absolute; left: 1%; bottom: 10%; width: 21%; }
-.fashion-plant img { display: block; width: 100%; height: auto; margin-bottom: -54%; }
-.fashion-plant span { display: block; width: 44%; aspect-ratio: .82; margin-left: 5%; border-radius: 26% 26% 45% 45%; background: #b48962; box-shadow: inset -8px -5px 12px #6d4a3433; }
-.fashion-reset { position: absolute; bottom: .8rem; left: .8rem; }
 
 .fashion-page > .fashion-actions { margin-top: 1rem; }
-.fashion-studio { display: grid; grid-template-columns: minmax(0, .94fr) minmax(0, 1fr); align-items: start; gap: clamp(.9rem, 2vw, 1.5rem); }
-.fashion-studio .fashion-stage { height: clamp(540px, 76svh, 780px); }
-.fashion-dressing { display: grid; min-width: 0; gap: .8rem; padding: clamp(1rem, 2vw, 1.5rem); border: 1px solid var(--line-warm); border-radius: var(--radius); background: #f4e9dc; box-shadow: var(--shadow); }
-.fashion-dressing h1 { margin-bottom: .3rem; }
 .fashion-filters { margin-bottom: .15rem; }
-.fashion-filters button, .fashion-none { min-height: 36px; padding-block: .4rem; }
+.fashion-filters button { min-height: 36px; padding-block: .4rem; }
 .fashion-search { display: block; }
 .fashion-search .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .fashion-search input, .fashion-advice textarea { width: 100%; min-width: 0; padding: .6rem .8rem; border: 1px solid var(--line-warm); border-radius: .45rem; background: var(--ivory); color: var(--espresso); }
 .fashion-panel .fashion-search { margin-top: .7rem; }
-.fashion-scroll { max-height: clamp(215px, 42svh, 430px); overflow: auto; padding: .4rem; border: 1px solid var(--line-warm); border-radius: var(--radius); scrollbar-color: var(--mauve) var(--beige); }
 .fashion-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 94px), 1fr)); gap: .45rem; margin: 0; padding: 0; list-style: none; }
 .fashion-panel .fashion-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 115px), 1fr)); margin-block: .8rem; }
 .fashion-garment { display: grid; grid-template-rows: 75px auto; align-content: start; width: 100%; height: 100%; padding: .35rem; border: 1px solid transparent; border-radius: .4rem; background: #eeddca; text-align: center; font: .78rem/1.2 var(--serif); }
@@ -82,19 +67,9 @@
 .fashion-garment span { overflow-wrap: anywhere; }
 button.fashion-garment:hover { border-color: var(--mauve); }
 .fashion-garment[aria-pressed="true"] { border-color: var(--mauve); box-shadow: inset 0 0 0 1px var(--mauve); background: var(--ivory); }
-.fashion-closet .fashion-fixture-note { margin: 0; font-size: .8rem; }
-.fashion-selected { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; font-size: .8rem; }
-.fashion-selected li { background: var(--ivory); border-radius: .35rem; padding: .15rem .45rem; }
-.fashion-save { background: var(--mauve); border-color: var(--mauve); color: white; min-width: 9rem; }
 .fashion-advice { width: min(92vw, 440px); margin: auto; padding: 1.4rem; color: var(--espresso); background: var(--ivory); border: 1px solid var(--line-warm); border-radius: var(--radius); box-shadow: var(--shadow); }
 .fashion-advice::backdrop { background: #392b2670; }
 .fashion-advice textarea { display: block; margin-top: .3rem; resize: vertical; }
-
-@media (max-width: 800px) {
-  .fashion-studio { grid-template-columns: minmax(0, 1fr); }
-  .fashion-studio .fashion-stage { height: clamp(375px, 65svh, 600px); min-height: 0; }
-  .fashion-podium { max-width: 320px; }
-}
 
 .wardrobe-dialog { width: min(92vw, 600px); max-height: 86dvh; overflow: auto; }
 .wardrobe-form { margin-block: .75rem; }

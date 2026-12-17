@@ -8,6 +8,18 @@ const defaultAppearance: AvatarAppearance = {
   base: { src: base.src, x: 0, y: 0, width: base.width, height: base.height },
 };
 
+// Measured from the booted base PNG at alpha >= 32. Coordinates are in the full source canvas.
+const visibleTop = 13;
+const visibleBottom = 1995;
+const bootCenter = 375;
+
+export const stageAvatarPlacement = {
+  widthPerSceneHeight: 0.875 * base.width / (visibleBottom - visibleTop),
+  bootX: 100 * bootCenter / base.width + "%",
+  bootY: 100 * visibleBottom / base.height + "%",
+  lowerPadding: 100 * (base.height - visibleBottom) / base.height + "%",
+};
+
 const garmentOrder: GarmentCategory[] = ["Bottoms", "Tops", "Dresses", "Outerwear"];
 
 export default function Avatar({

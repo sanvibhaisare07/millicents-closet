@@ -1,14 +1,24 @@
 import Image from "next/image";
+import type { CSSProperties } from "react";
 import background from "@/assets/millicents-closet-assets/studio/background-reconstructed.png";
 import plant from "@/assets/millicents-closet-assets/studio/plant-reconstructed.png";
-import Avatar from "./Avatar";
+import resetIcon from "@/assets/millicents-closet-assets/icons/reference-crops/reset.png";
+import Avatar, { stageAvatarPlacement } from "./Avatar";
 import type { AvatarLayer, SelectedGarmentLayers } from "@/lib/studio/outfits";
 
-export default function Stage({ layers, onReset, resolveFitting }: {
+export default function Stage({ layers, onReset, resolveFitting, zoom }: {
   layers: SelectedGarmentLayers;
   onReset: () => void;
   resolveFitting: (id: string) => AvatarLayer | undefined;
+  zoom: number;
 }) {
+  const placement = {
+    "--avatar-width-scale": stageAvatarPlacement.widthPerSceneHeight,
+    "--avatar-boot-x": stageAvatarPlacement.bootX,
+    "--avatar-boot-y": stageAvatarPlacement.bootY,
+    "--avatar-lower-padding": stageAvatarPlacement.lowerPadding,
+    "--avatar-zoom": zoom,
+  } as CSSProperties;
   return (
     <section className="fashion-stage" aria-label="Studio preview">
       <Image src={background} alt="" fill preload sizes="(max-width: 800px) 100vw, 45vw" className="fashion-backdrop" />
@@ -17,10 +27,14 @@ export default function Stage({ layers, onReset, resolveFitting }: {
         <span />
       </div>
       <div className="fashion-podium" aria-hidden="true"><span /></div>
-      <div className="fashion-stage-avatar">
+      <div className="fashion-stage-avatar" style={placement}>
         <Avatar layers={layers} resolveFitting={resolveFitting} />
       </div>
-      <button type="button" className="fashion-button fashion-reset" onClick={onReset}>↻ Reset</button>
+      <button type="button" className="fashion-button fashion-reset" onClick={onReset}
+        aria-label="Reset outfit" title="Reset outfit">
+        <Image src={resetIcon} alt="" width={20} height={20} />
+        Reset
+      </button>
     </section>
   );
 }

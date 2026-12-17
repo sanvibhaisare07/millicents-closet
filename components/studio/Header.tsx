@@ -14,8 +14,9 @@ const pages = { Home: home, Wardrobe: wardrobe, Studio: studio, Lookbook: lookbo
 
 export default function Header() {
   const pathname = usePathname();
+  const isStudio = pathname === "/studio";
   return (
-    <header className="fashion-header">
+    <header className={isStudio ? "fashion-header fashion-header--studio" : "fashion-header"}>
       <Link href="/studio" className="fashion-logo">
         <Image src={logo} alt="Millicent’s Closet" preload />
       </Link>
@@ -25,7 +26,7 @@ export default function Header() {
           return (
             <Link key={label} href={href} aria-current={pathname === href ? "page" : undefined}>
               <Image src={icon} alt="" width={20} height={20} />
-              {label}
+              <span className={label === "Profile" && isStudio ? "studio-profile-label" : undefined}>{label}</span>
             </Link>
           );
         })}
