@@ -8,7 +8,7 @@ from .colour import dominant_palette
 from .config import CLIP_REVISION, THUMBNAIL_EDGE
 from .download_models import checked_models
 from .images import decode_photo, png_bytes
-from .segmentation import Segmenter, has_separate_foregrounds
+from .segmentation import Segmenter, has_separate_foregrounds, shoulder_structure
 
 
 def garment_name(prediction: dict, palette: list[dict], attributes: dict) -> str:
@@ -35,11 +35,14 @@ class GarmentPipeline:
         self.segmenter = Segmenter(models / "u2netp.onnx")
         self.classifier = GarmentClassifier(models)
 
-    def process(self, data: bytes) -> ProcessedGarment:
+    def process(self, data: bytes, *, compare_views: bool = False) -> ProcessedGarment:
         photo = decode_photo(data)
         cutout, mask, source = self.segmenter.extract(photo)
         subject = cutout.crop(mask.getbbox())
-        prediction, attributes = self.classifier.classify(photo, subject, has_separate_foregrounds(mask))
+        comparison = {} if compare_views else None
+        prediction, attributes = self.classifier.classify(
+            photo, cutout, has_separate_foregrounds(mask), comparison, shoulders=shoulder_structure(mask),
+        )
         palette = dominant_palette(subject) if not prediction["reviewReason"] else []
         thumbnail = subject.copy()
         thumbnail.thumbnail((THUMBNAIL_EDGE, THUMBNAIL_EDGE), Image.Resampling.LANCZOS)
@@ -49,10 +52,11 @@ class GarmentPipeline:
                 "prediction": prediction,
                 "palette": palette,
                 "attributes": attributes,
+                **({"viewComparison": comparison} if comparison is not None else {}),
                 "models": {
                     "segmentation": source,
                     "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
-                    "attributePolicy": "clip-prompts-v1",
+                    "attributePolicy": "clip-hierarchy-v2",
                     "colour": "median-cut-lab-v1",
                 },
             },

@@ -1,12 +1,13 @@
 import unittest
 
+import numpy as np
 from PIL import Image, ImageDraw
 
 from cv_service.classification import decide_category
 from cv_service.colour import dominant_palette
 from cv_service.images import PhotoError, decode_photo, png_bytes
 from cv_service.pipeline import garment_name
-from cv_service.segmentation import Segmenter, has_separate_foregrounds
+from cv_service.segmentation import Segmenter, has_separate_foregrounds, refine_matte, shoulder_structure
 
 
 class VisionTests(unittest.TestCase):
@@ -37,6 +38,31 @@ class VisionTests(unittest.TestCase):
         self.assertFalse(has_separate_foregrounds(mask))
         drawing.rectangle((44, 13, 68, 55), fill=255)
         self.assertTrue(has_separate_foregrounds(mask))
+
+    def test_guided_matte_keeps_a_thin_structure_and_clear_background(self):
+        photo = Image.new("RGB", (31, 31), "white")
+        drawing = ImageDraw.Draw(photo)
+        drawing.rectangle((14, 3, 15, 27), fill="black")
+        saliency = np.zeros((31, 31), dtype=np.float32)
+        saliency[3:28, 13:17] = .19
+        saliency[3:28, 14:16] = .49
+        saliency[12, 14] = 0
+        matte = refine_matte(photo, saliency)
+        self.assertGreater(matte[18, 14], matte[18, 13])
+        self.assertEqual(matte[12, 14], 0)
+        self.assertEqual(matte[18, 10], 0)
+
+    def test_shoulder_geometry_distinguishes_spaghetti_from_wide_straps(self):
+        for width, label in [(6, "Spaghetti Straps"), (14, "Wide Shoulder Straps")]:
+            mask = Image.new("L", (100, 100))
+            drawing = ImageDraw.Draw(mask)
+            drawing.rectangle((10, 34, 89, 91), fill=255)
+            drawing.rectangle((15, 10, 14 + width, 34), fill=255)
+            drawing.rectangle((85 - width, 10, 84, 34), fill=255)
+            self.assertEqual(shoulder_structure(mask), label)
+        bandeau = Image.new("L", (100, 100))
+        ImageDraw.Draw(bandeau).rectangle((12, 9, 87, 87), fill=255)
+        self.assertEqual(shoulder_structure(bandeau), "Strapless")
 
     def test_decisions_distinguish_confident_uncertain_unsupported_and_multiple(self):
         ranks = [("Tops", 0.30), ("Outerwear", 0.25), ("Dresses", 0.23), ("Bottoms", 0.20)]

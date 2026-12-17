@@ -6,8 +6,8 @@ from PIL import Image, ImageOps
 from tokenizers import Tokenizer
 
 from .labels import (
-    ATTRIBUTE_CONTEXT, CATEGORIES, CATEGORY_PROMPTS, INFERRED, OBSERVED, REJECTION_PROMPTS,
-    SUBCATEGORY_PROMPTS, UNKNOWN,
+    ATTRIBUTE_CONTEXT, CATEGORIES, CATEGORY_EXEMPLARS, CATEGORY_PROMPTS, INFERRED, OBSERVED, REJECTION_PROMPTS,
+    STRAP_PROMPTS, SUBCATEGORY_ALIASES, SUBCATEGORY_PROMPTS, UNKNOWN,
 )
 from .runtime import cpu_session
 
@@ -17,21 +17,30 @@ SUBCATEGORY_MARGIN = 0.010
 ATTRIBUTE_MIN = 0.22
 OBSERVED_MARGIN = 0.022
 INFERRED_MARGIN = 0.032
+CATEGORY_REVIEW = "The garment category is ambiguous. Review the suggested category."
+SLEEVELESS_TOPS = {"Camisole", "Tank Top", "Strapless Top", "Corset", "Crop Top"}
 
 
 def unit(rows: np.ndarray) -> np.ndarray:
     return rows / np.maximum(np.linalg.norm(rows, axis=-1, keepdims=True), 1e-12)
 
 
-def decide_category(ranked: list[tuple[str, float]], rejection: tuple[str, float], scene_gap: float):
+def decide_category(ranked: list[tuple[str, float]], rejection: tuple[str, float], scene_gap: float,
+                    shoulder_evidence: bool = False, views_agree: bool = False):
     category, similarity = ranked[0]
     negative, negative_score = rejection
     if negative == "Multiple garments" and scene_gap >= 0.006:
         return category, "A photo may contain multiple garments. Review it or upload each piece separately."
-    if negative == "Unsupported object" and negative_score >= similarity - 0.008:
+    rejection_margin = .012 if shoulder_evidence else -.008
+    if negative == "Unsupported object" and negative_score >= similarity + rejection_margin:
         return category, "This may be an unsupported object. Check the photo before assigning a category."
-    if similarity < CATEGORY_MIN or similarity - ranked[1][1] < CATEGORY_MARGIN:
-        return category, "The garment category is ambiguous. Review the suggested category."
+    category_margin = CATEGORY_MARGIN
+    if views_agree:
+        category_margin = .013
+    if shoulder_evidence:
+        category_margin = .008
+    if similarity < CATEGORY_MIN or similarity - ranked[1][1] < category_margin:
+        return category, CATEGORY_REVIEW
     return category, None
 
 
@@ -43,16 +52,20 @@ class GarmentClassifier:
         self.tokenizer.enable_truncation(max_length=77)
         self.tokenizer.enable_padding(pad_id=49407, pad_token="<|endoftext|>")
         groups = {
-            **{name: [f"a photo of {prompt}"] for name, prompt in CATEGORY_PROMPTS.items()},
-            **{label: [f"a catalogue photograph of {description}", f"a product photo of {label.lower()}"]
+            **{name: [f"a photo of {prompt}" for prompt in prompts] for name, prompts in CATEGORY_PROMPTS.items()},
+            **{("broad", name): [f"a catalogue photo of {prompt}" for prompt in prompts]
+               for name, prompts in CATEGORY_EXEMPLARS.items()},
+            **{label: [f"a catalogue photograph of {description}", f"a product photo of {label.lower()}",
+                       *(f"a photo of {alias}" for alias in SUBCATEGORY_ALIASES.get(label, ()))]
                for label, description in SUBCATEGORY_PROMPTS.items()},
             **{name: list(prompts) for name, prompts in REJECTION_PROMPTS.items()},
         }
         for key, labels in (OBSERVED | INFERRED).items():
             for label in (*labels, UNKNOWN):
                 groups[(key, label)] = [
-                    f"a clothing photograph with unclear {ATTRIBUTE_CONTEXT[key]}" if label == UNKNOWN
-                    else f"a fashion product photo showing {label.lower()}"
+                    f"a clothing photograph with unclear {ATTRIBUTE_CONTEXT[key]}" if label == UNKNOWN else
+                    f"a clothing photograph of {STRAP_PROMPTS[label]}" if key == "strapType" else
+                    f"a fashion product photo showing {label.lower()}"
                 ]
         flat_prompts = [prompt for prompts in groups.values() for prompt in prompts]
         flat_vectors = self.encode_text(flat_prompts)
@@ -60,7 +73,8 @@ class GarmentClassifier:
         offset = 0
         for key, prompts in groups.items():
             vectors = flat_vectors[offset:offset + len(prompts)]
-            self.vectors[key] = vectors if key in REJECTION_PROMPTS else unit(vectors.mean(axis=0, keepdims=True))
+            keep_individual = key in REJECTION_PROMPTS or (isinstance(key, tuple) and key[0] == "broad")
+            self.vectors[key] = vectors if keep_individual else unit(vectors.mean(axis=0, keepdims=True))
             offset += len(prompts)
 
     def encode_text(self, prompts: list[str]) -> np.ndarray:
@@ -94,42 +108,76 @@ class GarmentClassifier:
 
     def category_rank(self, embedding: np.ndarray) -> list[tuple[str, float]]:
         broad = dict(self.rank(embedding, CATEGORIES))
-        return sorted(
-            ((category, (broad[category] + self.rank(embedding, labels)[0][1]) / 2)
-             for category, labels in CATEGORIES.items()),
-            key=lambda pair: pair[1], reverse=True,
-        )
+        return sorted(((category, .55 * score + .45 * float(np.max(self.vectors[("broad", category)] @ embedding)))
+                       for category, score in broad.items()), key=lambda pair: pair[1], reverse=True)
 
-    def classify(self, photo: Image.Image, cutout: Image.Image, separate_foregrounds: bool = False) -> tuple[dict, dict]:
-        subject = self.embed(cutout)
-        scene = self.embed(photo)
-        ranked = self.category_rank(subject)
-        scene_best = self.category_rank(scene)[0][1]
+    def classify(self, photo: Image.Image, cutout: Image.Image, separate_foregrounds: bool = False,
+                 comparison: dict | None = None, shoulders: str | None = None) -> tuple[dict, dict]:
+        cropped = cutout.crop(cutout.getbbox())
+        padding = max(1, round(max(cropped.size) * .08))
+        views = {
+            "original": self.embed(photo),
+            "cutout": self.embed(cutout),
+            "paddedCrop": self.embed(ImageOps.expand(cropped, border=padding, fill=(0, 0, 0, 0))),
+        }
+        scene, cutout_embedding, subject = views.values()
+        view_ranks = {name: self.category_rank(embedding) for name, embedding in views.items()}
+        # Coarse prompts are scored independently of garment subtypes.
+        coarse = unit(.35 * scene + .20 * cutout_embedding + .45 * subject)
+        ranked = self.category_rank(coarse)
+        scene_best = view_ranks["original"][0][1]
         scene_rejections = dict(self.rank(scene, REJECTION_PROMPTS))
         scene_gap = scene_rejections["Multiple garments"] - scene_best
-        rejection = self.rank(subject, REJECTION_PROMPTS)[0]
+        rejection = self.rank(coarse, REJECTION_PROMPTS)[0]
         if scene_gap >= 0.006:
             rejection = ("Multiple garments", scene_rejections["Multiple garments"])
-        category, reason = decide_category(ranked, rejection, scene_gap)
+        fine = unit(.20 * scene + .15 * cutout_embedding + .65 * subject)
+        subtypes = self.rank(fine, CATEGORIES[ranked[0][0]])
+        has_neckline_evidence = shoulders is not None and ranked[0][0] == "Tops" and subtypes[0][0] in SLEEVELESS_TOPS
+        views_agree = all(order[0][0] == ranked[0][0] for order in view_ranks.values())
+        category, reason = decide_category(ranked, rejection, scene_gap, has_neckline_evidence, views_agree)
         if separate_foregrounds and reason is None:
             reason = "More than one distinct foreground was detected. Check that the photo contains one garment."
-        subtypes = self.rank(subject, CATEGORIES[category])
         subcategory, similarity = subtypes[0]
         if similarity < CATEGORY_MIN or similarity - subtypes[1][1] < SUBCATEGORY_MARGIN:
             subcategory = None
+        if has_neckline_evidence:
+            if shoulders == "Spaghetti Straps":
+                subcategory = "Camisole"
+            elif shoulders == "Strapless" and subtypes[0][0] != "Corset":
+                subcategory = "Strapless Top"
+        fine_scores = subtypes[:3]
+        if subcategory and subcategory not in dict(fine_scores):
+            fine_scores = [*fine_scores, (subcategory, dict(subtypes)[subcategory])]
         prediction = {
             "category": category,
             "subcategory": subcategory,
             "reviewReason": reason,
             "scores": [{"label": label, "similarity": round(value, 5)}
-                       for label, value in (*ranked, *subtypes[:3], rejection)],
+                       for label, value in (*ranked, *fine_scores, rejection)],
         }
-        return prediction, {} if reason else self.attributes(subject, category)
+        if comparison is not None:
+            for name, embedding in views.items():
+                view_category, view_score = view_ranks[name][0]
+                view_subcategory, subcategory_score = self.rank(embedding, CATEGORIES[view_category])[0]
+                comparison[name] = {"category": view_category, "subcategory": view_subcategory,
+                                    "categorySimilarity": round(view_score, 5),
+                                    "subcategorySimilarity": round(subcategory_score, 5)}
+            comparison["shoulderStructure"] = shoulders
+        if reason:
+            return prediction, {}
+        attributes = self.attributes(fine, category)
+        if shoulders and (has_neckline_evidence or (category == "Dresses" and shoulders != "Strapless")):
+            score = float(np.max(self.vectors[("strapType", shoulders)] @ fine))
+            attributes["strapType"] = {"value": shoulders, "kind": "observable", "similarity": round(score, 5)}
+        return prediction, attributes
 
     def attributes(self, embedding: np.ndarray, category: str) -> dict:
         result = {}
         for key, labels in (OBSERVED | INFERRED).items():
             if key in {"neckline", "sleeveType", "sleeveLength"} and category == "Bottoms":
+                continue
+            if key == "strapType" and category not in {"Tops", "Dresses"}:
                 continue
             if key in {"outerwearType", "outerwearClosure"} and category != "Outerwear":
                 continue

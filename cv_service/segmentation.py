@@ -34,6 +34,62 @@ def has_separate_foregrounds(mask: Image.Image) -> bool:
     return False
 
 
+def shoulder_structure(mask: Image.Image) -> str | None:
+    """Read repeated shoulder bands on a full, front-view cutout."""
+    solid = np.asarray(mask) >= 155
+    rows, columns = np.where(solid)
+    if rows.size == 0:
+        return None
+    shape = solid[rows.min():rows.max() + 1, columns.min():columns.max() + 1]
+    height, width = shape.shape
+    if min(height, width) < 28:
+        return None
+
+    thin_pairs = 0
+    broad_pairs = 0
+    uninterrupted = 0
+    for fraction in (.06, .09, .12, .15, .18, .21):
+        row = shape[round(fraction * (height - 1))]
+        edges = np.flatnonzero(np.diff(np.r_[False, row, False]))
+        if len(edges) == 4 and ((edges[2] + edges[3]) - (edges[0] + edges[1])) / (2 * width) >= .48:
+            widths = (edges[1::2] - edges[::2]) / width
+            thin_pairs += bool(np.all((.025 <= widths) & (widths <= .13)))
+            broad_pairs += bool(np.all((.15 <= widths) & (widths <= .33)))
+        if len(edges) == 2 and (edges[1] - edges[0]) / width >= .76:
+            uninterrupted += 1
+    if thin_pairs >= 5:
+        return "Spaghetti Straps"
+    if broad_pairs >= 5:
+        return "Wide Shoulder Straps"
+    if uninterrupted == 6 and .74 <= height / width <= 1.6:
+        return "Strapless"
+    return None
+
+
+def box_mean(values: np.ndarray, radius: int) -> np.ndarray:
+    width = 2 * radius + 1
+    extended = np.pad(values, radius, mode="edge")
+    summed = np.pad(extended, ((1, 0), (1, 0))).cumsum(axis=0, dtype=np.float64).cumsum(axis=1)
+    windows = summed[width:, width:] - summed[:-width, width:] - summed[width:, :-width] + summed[:-width, :-width]
+    return (windows / (width * width)).astype(np.float32)
+
+
+def refine_matte(photo: Image.Image, saliency: np.ndarray) -> np.ndarray:
+    # Guide soft model edges with image luminance. Keep unsupported areas and solid interiors intact.
+    guide = np.asarray(photo.convert("L"), dtype=np.float32) / 255
+    radius = max(2, round(max(photo.size) / 260))
+    mean_guide = box_mean(guide, radius)
+    mean_mask = box_mean(saliency, radius)
+    variance = box_mean(guide * guide, radius) - mean_guide ** 2
+    covariance = box_mean(guide * saliency, radius) - mean_guide * mean_mask
+    slope = covariance / (np.maximum(variance, 0) + .001)
+    intercept = mean_mask - slope * mean_guide
+    guided = box_mean(slope, radius) * guide + box_mean(intercept, radius)
+    guided = np.clip(guided, saliency - .18, saliency + .18)
+    refined = np.where(saliency < .06, 0, np.where(saliency > .90, saliency, guided))
+    return np.rint(np.clip((refined - .075) / .855, 0, 1) * 255).astype(np.uint8)
+
+
 class Segmenter:
     def __init__(self, model: Path):
         self.session = cpu_session(model)
@@ -47,7 +103,7 @@ class Segmenter:
             source = "existing alpha"
         else:
             matte = self.predict(photo.convert("RGB"))
-            source = "U²-Net-p"
+            source = "U²-Net-p with guided alpha refinement"
 
         coverage = np.mean(matte > 127)
         if not 0.015 <= coverage <= 0.995:
@@ -74,6 +130,5 @@ class Segmenter:
         if not np.isfinite([low, high]).all() or high - low < 0.1:
             raise ExtractionError("The model did not find a usable foreground mask.")
         scaled = (mask - low) / (high - low)
-        # Keep soft transitions while suppressing the weak background response.
-        matte = np.round(np.clip((scaled - 0.10) / 0.84, 0, 1) * 255).astype(np.uint8)
-        return np.asarray(Image.fromarray(matte).resize(photo.size, Image.Resampling.LANCZOS))
+        resized_mask = Image.fromarray(scaled).resize(photo.size, Image.Resampling.BILINEAR)
+        return refine_matte(photo, np.asarray(resized_mask))

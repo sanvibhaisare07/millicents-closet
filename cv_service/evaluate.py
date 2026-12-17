@@ -54,7 +54,7 @@ def main():
         row = {**entry}
         try:
             data = source.read_bytes()
-            output = pipeline.process(data)
+            output = pipeline.process(data, compare_views=True)
             row["seconds"] = round(perf_counter() - start, 3)
             row.update(output.result)
             for label, content in (("processed", output.processed), ("thumbnail", output.thumbnail), ("mask", output.mask)):

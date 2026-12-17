@@ -1,15 +1,34 @@
 """Editable zero-shot vocabulary. Keys match the wardrobe category identifiers."""
 CATEGORIES = {
-    "Tops": ("T-shirt", "Shirt", "Blouse", "Camisole", "Tank Top", "Crop Top", "Corset", "Sweater", "Sweatshirt"),
+    "Tops": ("T-shirt", "Shirt", "Blouse", "Camisole", "Tank Top", "Strapless Top", "Crop Top", "Corset", "Sweater", "Sweatshirt"),
     "Bottoms": ("Jeans", "Trousers", "Shorts", "Skirt", "Leggings"),
-    "Dresses": ("Mini Dress", "Midi Dress", "Maxi Dress", "Jumpsuit", "Romper"),
+    "Dresses": ("Mini Dress", "Midi Dress", "Maxi Dress", "Slip Dress", "Jumpsuit", "Romper"),
     "Outerwear": ("Jacket", "Blazer", "Coat", "Cardigan", "Shrug", "Vest"),
 }
 CATEGORY_PROMPTS = {
-    "Tops": "a top such as a shirt, blouse, sweater, camisole or t-shirt",
-    "Bottoms": "a pair of trousers or jeans, shorts, or a skirt",
-    "Dresses": "a one-piece garment such as a dress or jumpsuit",
-    "Outerwear": "outerwear such as a jacket, coat, blazer or cardigan",
+    "Tops": (
+        "a clothing top covering the upper body, such as a shirt, camisole or sweater",
+        "a single waist-length shirt, blouse, tank or sleeveless top",
+    ),
+    "Bottoms": (
+        "a lower-body garment worn from the waist, such as trousers, jeans or a skirt",
+        "a single pair of pants or shorts or a separate skirt",
+    ),
+    "Dresses": (
+        "a one-piece garment such as a dress or jumpsuit",
+        "a dress or romper with a bodice attached to a bottom in one piece",
+    ),
+    "Outerwear": (
+        "an outer garment layered over a shirt, such as a jacket, coat or cardigan",
+        "a single outerwear layer with an opening down the front",
+    ),
+}
+# Broad exemplars strengthen a category without requiring an exact subtype decision.
+CATEGORY_EXEMPLARS = {
+    "Tops": ("a shirt or blouse", "a pullover knitted top", "a sleeveless waist-length top"),
+    "Bottoms": ("a pair of pants or shorts", "a separate skirt", "a pair of jeans"),
+    "Dresses": ("a one-piece dress", "a one-piece jumpsuit"),
+    "Outerwear": ("a jacket or coat with a front opening", "an open-front outer clothing layer"),
 }
 SUBCATEGORY_PROMPTS = {
     "T-shirt": "a t-shirt with short sleeves and a jersey body",
@@ -17,6 +36,7 @@ SUBCATEGORY_PROMPTS = {
     "Blouse": "a women's blouse or dressy top",
     "Camisole": "a camisole with narrow spaghetti straps",
     "Tank Top": "a sleeveless tank top with wide shoulder straps",
+    "Strapless Top": "a strapless bandeau top with bare shoulders and no shoulder straps",
     "Crop Top": "a cropped shirt ending at the waist",
     "Corset": "a fitted structured corset top",
     "Sweater": "a knitted pullover sweater",
@@ -29,6 +49,7 @@ SUBCATEGORY_PROMPTS = {
     "Mini Dress": "a short dress with a skirt ending above the knee",
     "Midi Dress": "a midi dress with a calf-length skirt",
     "Maxi Dress": "a long dress with an ankle-length skirt",
+    "Slip Dress": "a slip dress with spaghetti straps and a skirt continuing below the hips",
     "Jumpsuit": "a one-piece jumpsuit with long trouser legs",
     "Romper": "a one-piece romper with short trouser legs",
     "Jacket": "a waist-length casual outer jacket with a zip or buttons",
@@ -38,6 +59,17 @@ SUBCATEGORY_PROMPTS = {
     "Shrug": "a short cropped bolero or shrug",
     "Vest": "a sleeveless waistcoat or outdoor vest",
 }
+SUBCATEGORY_ALIASES = {
+    "Camisole": (
+        "a fitted cami top with two thin straps", "a spaghetti-strap top ending near the waist",
+        "a thin-strap tank top with delicate shoulder straps", "a satin camisole top",
+        "a lace-trim camisole with spaghetti straps",
+    ),
+    "Tank Top": ("a sleeveless jersey top with broad straps cut from the body fabric",),
+    "Strapless Top": ("a tube top without sleeves or shoulder straps", "a strapless fitted top"),
+    "Corset": ("a structured corset top with visible seams or boning",),
+    "Slip Dress": ("a full-length satin slip dress with thin straps",),
+}
 REJECTION_PROMPTS = {
     "Multiple garments": (
         "a flat lay of several different garments beside each other",
@@ -45,6 +77,8 @@ REJECTION_PROMPTS = {
     ),
     "Unsupported object": (
         "a shoe or pair of shoes", "a handbag or backpack", "jewelry or a fashion accessory",
+        "a bra with two distinct cups and a narrow band", "underwear briefs or panties",
+        "lingerie such as a satin bustier or a sheer underwear bodysuit", "a strapless bandeau bra",
         "a household object or scenery with no clothing",
     ),
 }
@@ -54,6 +88,7 @@ OBSERVED = {
     "neckline": ("Crew Neck", "V-Neck", "Square Neck", "Scoop Neck", "Halter Neck", "Off the Shoulder", "Turtleneck"),
     "sleeveType": ("Set-in Sleeve", "Raglan Sleeve", "Puff Sleeve", "Bell Sleeve", "Sleeveless"),
     "sleeveLength": ("Sleeveless", "Short Sleeves", "Three-quarter Sleeves", "Long Sleeves"),
+    "strapType": ("Spaghetti Straps", "Wide Shoulder Straps", "Strapless"),
     "garmentLength": ("Cropped", "Hip Length", "Knee Length", "Midi Length", "Ankle Length"),
     "silhouette": ("Straight Silhouette", "A-Line Silhouette", "Fitted Silhouette", "Flared Silhouette"),
     "fit": ("Slim Fit", "Regular Fit", "Relaxed Fit", "Oversized Fit"),
@@ -72,6 +107,7 @@ ATTRIBUTE_CONTEXT = {
     "neckline": "neckline",
     "sleeveType": "type of sleeve",
     "sleeveLength": "sleeve length",
+    "strapType": "shoulder straps",
     "garmentLength": "garment length",
     "silhouette": "silhouette",
     "fit": "shape and fit",
@@ -80,4 +116,9 @@ ATTRIBUTE_CONTEXT = {
     "style": "fashion style",
     "occasion": "likely occasion",
     "season": "likely season",
+}
+STRAP_PROMPTS = {
+    "Spaghetti Straps": "a sleeveless garment with thin cord-like spaghetti shoulder straps",
+    "Wide Shoulder Straps": "a sleeveless garment with wide fabric shoulder straps",
+    "Strapless": "a sleeveless garment with a bare neckline and no shoulder straps",
 }
