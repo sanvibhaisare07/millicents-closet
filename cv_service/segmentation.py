@@ -51,10 +51,16 @@ def shoulder_structure(mask: Image.Image) -> str | None:
     for fraction in (.06, .09, .12, .15, .18, .21):
         row = shape[round(fraction * (height - 1))]
         edges = np.flatnonzero(np.diff(np.r_[False, row, False]))
-        if len(edges) == 4 and ((edges[2] + edges[3]) - (edges[0] + edges[1])) / (2 * width) >= .48:
-            widths = (edges[1::2] - edges[::2]) / width
-            thin_pairs += bool(np.all((.025 <= widths) & (widths <= .13)))
-            broad_pairs += bool(np.all((.15 <= widths) & (widths <= .33)))
+        if len(edges) >= 4:
+            spans = edges.reshape(-1, 2)
+            centre_gap = int(np.argmax(spans[1:, 0] - spans[:-1, 1])) + 1
+            bands = (spans[:centre_gap], spans[centre_gap:])
+            bounds = np.array([(band[0, 0], band[-1, 1]) for band in bands]) / width
+            if np.diff(bounds.mean(axis=1))[0] >= .46:
+                widths = bounds[:, 1] - bounds[:, 0]
+                material = np.array([sum(band[:, 1] - band[:, 0]) for band in bands]) / width
+                thin_pairs += bool(np.all((material >= .012) & (widths <= .13)))
+                broad_pairs += len(edges) == 4 and bool(np.all((.15 <= widths) & (widths <= .33)))
         if len(edges) == 2 and (edges[1] - edges[0]) / width >= .76:
             uninterrupted += 1
     if thin_pairs >= 5:

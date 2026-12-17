@@ -28,7 +28,18 @@ CATEGORY_EXEMPLARS = {
     "Tops": ("a shirt or blouse", "a pullover knitted top", "a sleeveless waist-length top"),
     "Bottoms": ("a pair of pants or shorts", "a separate skirt", "a pair of jeans"),
     "Dresses": ("a one-piece dress", "a one-piece jumpsuit"),
-    "Outerwear": ("a jacket or coat with a front opening", "an open-front outer clothing layer"),
+    "Outerwear": ("a jacket or coat with a front opening", "an open-front outer clothing layer",
+                  "a tailored blazer or a collarless jacket with a front placket"),
+}
+FOREGROUND_PROMPTS = {
+    "Person in foreground": (
+        "a photograph of a person wearing clothes, with their skin, face or arms visible",
+        "a photo of a fashion model wearing clothes, with their head or body visible",
+    ),
+    "Garment alone": (
+        "a catalogue photo of the garment alone without a person",
+        "a flat lay or product photograph showing a single piece of clothing on its own",
+    ),
 }
 SUBCATEGORY_PROMPTS = {
     "T-shirt": "a t-shirt with short sleeves and a jersey body",

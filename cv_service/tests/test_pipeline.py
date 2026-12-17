@@ -107,6 +107,14 @@ class VisionTests(unittest.TestCase):
         ImageDraw.Draw(bandeau).rectangle((12, 9, 87, 87), fill=255)
         self.assertEqual(shoulder_structure(bandeau), "Strapless")
 
+    def test_shoulder_geometry_handles_split_thin_straps(self):
+        mask = Image.new("L", (120, 190))
+        draw = ImageDraw.Draw(mask)
+        draw.rectangle((10, 61, 109, 182), fill=255)
+        for x in (26, 30, 89, 93):
+            draw.line((x, 10, x, 61), fill=255, width=2)
+        self.assertEqual(shoulder_structure(mask), "Spaghetti Straps")
+
     def test_decisions_distinguish_confident_uncertain_unsupported_and_multiple(self):
         ranks = [("Tops", 0.30), ("Outerwear", 0.25), ("Dresses", 0.23), ("Bottoms", 0.20)]
         self.assertEqual(decide_category(ranks, ("Unsupported object", 0.21), -0.02), ("Tops", None))

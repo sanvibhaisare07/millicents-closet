@@ -6,7 +6,7 @@ from PIL import Image, ImageOps
 from tokenizers import Tokenizer
 
 from .labels import (
-    ATTRIBUTE_CONTEXT, CATEGORIES, CATEGORY_EXEMPLARS, CATEGORY_PROMPTS, INFERRED, OBSERVED, REJECTION_PROMPTS,
+    ATTRIBUTE_CONTEXT, CATEGORIES, CATEGORY_EXEMPLARS, CATEGORY_PROMPTS, FOREGROUND_PROMPTS, INFERRED, OBSERVED, REJECTION_PROMPTS,
     STRAP_PROMPTS, SUBCATEGORY_ALIASES, SUBCATEGORY_PROMPTS, UNKNOWN,
 )
 from .runtime import cpu_session
@@ -17,7 +17,9 @@ SUBCATEGORY_MARGIN = 0.010
 ATTRIBUTE_MIN = 0.22
 OBSERVED_MARGIN = 0.022
 INFERRED_MARGIN = 0.032
+PERSON_MARGIN = 0.010
 CATEGORY_REVIEW = "The garment category is ambiguous. Review the suggested category."
+FOREGROUND_REVIEW = "The cutout may include the person wearing the garment. Try a photo of the garment by itself."
 SLEEVELESS_TOPS = {"Camisole", "Tank Top", "Strapless Top", "Corset", "Crop Top"}
 
 
@@ -26,19 +28,19 @@ def unit(rows: np.ndarray) -> np.ndarray:
 
 
 def decide_category(ranked: list[tuple[str, float]], rejection: tuple[str, float], scene_gap: float,
-                    shoulder_evidence: bool = False, views_agree: bool = False):
+                    shoulders: str | None = None, views_agree: bool = False):
     category, similarity = ranked[0]
     negative, negative_score = rejection
     if negative == "Multiple garments" and scene_gap >= 0.006:
         return category, "A photo may contain multiple garments. Review it or upload each piece separately."
-    rejection_margin = .012 if shoulder_evidence else -.008
+    rejection_margin = .012 if shoulders else -.008
     if negative == "Unsupported object" and negative_score >= similarity + rejection_margin:
         return category, "This may be an unsupported object. Check the photo before assigning a category."
     category_margin = CATEGORY_MARGIN
     if views_agree:
         category_margin = .013
-    if shoulder_evidence:
-        category_margin = .008
+    if shoulders:
+        category_margin = .003 if shoulders == "Spaghetti Straps" and views_agree else .008
     if similarity < CATEGORY_MIN or similarity - ranked[1][1] < category_margin:
         return category, CATEGORY_REVIEW
     return category, None
@@ -58,6 +60,7 @@ class GarmentClassifier:
             **{label: [f"a catalogue photograph of {description}", f"a product photo of {label.lower()}",
                        *(f"a photo of {alias}" for alias in SUBCATEGORY_ALIASES.get(label, ()))]
                for label, description in SUBCATEGORY_PROMPTS.items()},
+            **FOREGROUND_PROMPTS,
             **{name: list(prompts) for name, prompts in REJECTION_PROMPTS.items()},
         }
         for key, labels in (OBSERVED | INFERRED).items():
@@ -133,13 +136,22 @@ class GarmentClassifier:
             rejection = ("Multiple garments", scene_rejections["Multiple garments"])
         fine = unit(.20 * scene + .15 * cutout_embedding + .65 * subject)
         subtypes = self.rank(fine, CATEGORIES[ranked[0][0]])
+        view_subtypes = {name: self.rank(embedding, CATEGORIES[view_ranks[name][0][0]])[0]
+                         for name, embedding in views.items()}
         has_neckline_evidence = shoulders is not None and ranked[0][0] == "Tops" and subtypes[0][0] in SLEEVELESS_TOPS
         views_agree = all(order[0][0] == ranked[0][0] for order in view_ranks.values())
-        category, reason = decide_category(ranked, rejection, scene_gap, has_neckline_evidence, views_agree)
-        if separate_foregrounds and reason is None:
+        category, reason = decide_category(ranked, rejection, scene_gap, shoulders if has_neckline_evidence else None,
+                                           views_agree)
+        foreground = dict(self.rank(subject, FOREGROUND_PROMPTS))
+        person_margin = foreground["Person in foreground"] - foreground["Garment alone"]
+        if reason in (None, CATEGORY_REVIEW) and person_margin > PERSON_MARGIN:
+            reason = FOREGROUND_REVIEW
+        if separate_foregrounds and reason in (None, CATEGORY_REVIEW):
             reason = "More than one distinct foreground was detected. Check that the photo contains one garment."
         subcategory, similarity = subtypes[0]
-        if similarity < CATEGORY_MIN or similarity - subtypes[1][1] < SUBCATEGORY_MARGIN:
+        subtype_agrees = views_agree and all(label == subcategory for label, _ in view_subtypes.values())
+        subtype_margin = .0045 if subtype_agrees else SUBCATEGORY_MARGIN
+        if similarity < CATEGORY_MIN or similarity - subtypes[1][1] < subtype_margin:
             subcategory = None
         if has_neckline_evidence:
             if shoulders == "Spaghetti Straps":
@@ -157,13 +169,14 @@ class GarmentClassifier:
                        for label, value in (*ranked, *fine_scores, rejection)],
         }
         if comparison is not None:
-            for name, embedding in views.items():
+            for name in views:
                 view_category, view_score = view_ranks[name][0]
-                view_subcategory, subcategory_score = self.rank(embedding, CATEGORIES[view_category])[0]
+                view_subcategory, subcategory_score = view_subtypes[name]
                 comparison[name] = {"category": view_category, "subcategory": view_subcategory,
                                     "categorySimilarity": round(view_score, 5),
                                     "subcategorySimilarity": round(subcategory_score, 5)}
             comparison["shoulderStructure"] = shoulders
+            comparison["personForegroundMargin"] = round(person_margin, 5)
         if reason:
             return prediction, {}
         attributes = self.attributes(fine, category)
