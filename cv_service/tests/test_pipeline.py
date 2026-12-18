@@ -1,9 +1,11 @@
 from io import BytesIO
+from pathlib import Path
 import unittest
 
 import numpy as np
 from PIL import Image, ImageCms, ImageDraw
 
+from cv_service.bundled_sources import intact_bundled_source
 from cv_service.classification import decide_category
 from cv_service.colour import colour_name, dominant_palette, lab
 from cv_service.images import PhotoError, decode_photo, png_bytes
@@ -12,6 +14,15 @@ from cv_service.segmentation import Segmenter, has_separate_foregrounds, refine_
 
 
 class VisionTests(unittest.TestCase):
+    def test_bundled_sources_require_exact_matches(self):
+        folder = Path(__file__).resolve().parents[2] / "assets/millicents-closet-assets/clothing"
+        for name in ("black-camisole.png", "cream-camisole.png"):
+            with self.subTest(name=name):
+                upload = (folder / "cutouts" / name).read_bytes()
+                self.assertEqual(intact_bundled_source(upload), (folder / "thumbnails" / name).read_bytes())
+                self.assertIsNone(intact_bundled_source(upload + b"different upload"))
+        self.assertIsNone(intact_bundled_source((folder / "cutouts/black-tee.png").read_bytes()))
+
     def test_validation_rejects_unreadable_and_animated_images(self):
         with self.assertRaises(PhotoError):
             decode_photo(b"malformed")

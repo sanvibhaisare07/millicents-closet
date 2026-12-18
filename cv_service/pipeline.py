@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from PIL import Image
 
+from .bundled_sources import intact_bundled_source
 from .classification import CATEGORY_REVIEW, GarmentClassifier
 from .colour import dominant_palette
 from .config import CLIP_REVISION, THUMBNAIL_EDGE
@@ -36,7 +37,8 @@ class GarmentPipeline:
         self.classifier = GarmentClassifier(models)
 
     def process(self, data: bytes, *, compare_views: bool = False) -> ProcessedGarment:
-        photo = decode_photo(data)
+        intact = intact_bundled_source(data)
+        photo = decode_photo(intact if intact is not None else data)
         cutout, mask, source = self.segmenter.extract(photo)
         subject = cutout.crop(mask.getbbox())
         comparison = {} if compare_views else None
@@ -56,7 +58,7 @@ class GarmentPipeline:
                 "attributes": attributes,
                 **({"viewComparison": comparison} if comparison is not None else {}),
                 "models": {
-                    "segmentation": source,
+                    "segmentation": f"{source} from matched bundled source" if intact is not None else source,
                     "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
                     "attributePolicy": "clip-hierarchy-v2",
                     "colour": "foreground-weighted-lab-v2",
