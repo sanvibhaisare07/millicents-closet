@@ -8,10 +8,19 @@ import test from "node:test";
 import sharp from "sharp";
 import { maxImageBytes, parseGarmentInput, WardrobeError } from "../lib/studio/wardrobe-contract.ts";
 import { validateImage } from "../lib/wardrobe-server/images.ts";
+import { verifyMutationOrigin } from "../lib/wardrobe-server/http.ts";
 
 const sample = { name: "Ivory shirt", category: "Tops" };
 const image = () => sharp({ create: { width: 24, height: 24, channels: 4, background: "#ffff0080" } });
 const photo = (bytes, name = "shirt.png", type = "image/png") => new File([bytes], name, { type });
+
+test("mutations use the browser Host when the framework rewrites its absolute URL", () => {
+  const url = "http://localhost:3134/api/garments";
+  const host = "127.0.0.1:3134";
+  assert.doesNotThrow(() => verifyMutationOrigin(new Request(url, { headers: { host, origin: "http://" + host } })));
+  assert.throws(() => verifyMutationOrigin(new Request(url, { headers: { host, origin: "http://another-site.test" } })),
+    { status: 403 });
+});
 
 test("metadata validates categories, cleans tags, clears optional values, and rejects internal fields", () => {
   const initial = parseGarmentInput({ ...sample, fabric: " cotton ", styleTags: [" casual ", "casual"] });

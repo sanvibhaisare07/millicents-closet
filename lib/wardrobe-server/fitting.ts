@@ -58,6 +58,9 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
         "Set the top’s subcategory in Wardrobe to check whether fitting is available." : "This garment is available for outfit planning.";
       return { state: { status: "unsupported", message } as FittingStatus };
     }
+    if (profile === "tee" && /\blong\b|three[ -]quarter|3\/4/i.test(garment.sleeveLength ?? "")) {
+      return { state: { status: "unsupported", message: "Only short-sleeved T-shirts have fitted previews." } as FittingStatus };
+    }
     if (!garment.processedKey || !garment.maskKey || garment.processingStatus !== "completed") {
       return { state: { status: "unavailable", profile, message: "Finish processing this photo in Wardrobe before fitting." } as FittingStatus };
     }

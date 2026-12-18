@@ -14,7 +14,11 @@ export function apiError(error: unknown) {
 
 export function verifyMutationOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) {
+  const url = new URL(request.url);
+  const host = request.headers.get("host");
+  // Next can construct request.url using its configured hostname instead of the browser's Host.
+  const browserOrigin = host ? `${url.protocol}//${host}` : url.origin;
+  if (origin && origin !== browserOrigin) {
     throw new WardrobeError("This request must come from Millicent’s Closet.", 403);
   }
 }

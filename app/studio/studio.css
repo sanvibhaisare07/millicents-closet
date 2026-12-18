@@ -312,6 +312,7 @@
   pointer-events: none;
 }
 .studio-notice:empty { display: none; }
+.studio-notice button { margin-inline-start: .55rem; cursor: pointer; text-decoration: underline; pointer-events: auto; }
 .studio-view-controls { display: flex; align-items: center; gap: clamp(.4rem, 1.45vw, 1.6rem); }
 .studio-zoom { display: flex; border: 1px solid var(--studio-line); border-radius: 2rem; }
 .studio-zoom button {

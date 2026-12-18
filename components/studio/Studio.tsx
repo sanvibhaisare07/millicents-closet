@@ -7,10 +7,12 @@ import filterIcon from "@/assets/millicents-closet-assets/icons/reference-crops/
 import noneIcon from "@/assets/millicents-closet-assets/icons/reference-crops/none.png";
 import refreshIcon from "@/assets/millicents-closet-assets/icons/reference-crops/refresh.png";
 import searchIcon from "@/assets/millicents-closet-assets/icons/reference-crops/search.png";
+import avatar from "@/lib/fitting/avatar.json";
 import Advice from "./Advice";
 import GarmentCard from "./GarmentCard";
 import GarmentFilters, { type GarmentFilter } from "./GarmentFilters";
 import Stage from "./Stage";
+import useFitting from "./useFitting";
 import useSavedOutfits from "./useSavedOutfits";
 import { useWardrobe } from "./WardrobeProvider";
 import { studioFixtures, studioGarments } from "@/lib/studio/fixtures";
@@ -75,6 +77,18 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
   const selected = garmentCategories.filter((slot) => layers[slot]);
   const removable = category === "All" ? selected : selected.filter((slot) => slot === category);
   const missing = (samples || wardrobe) && Object.keys(selection).length !== selected.length;
+  const top = !samples ? wardrobe?.find((garment) => garment.id === layers.Tops) : undefined;
+  const fitting = useFitting(top);
+  const result = fitting.result;
+  let fittingNotice = "";
+  if (top) {
+    if (!result || result.status === "idle") fittingNotice = "Checking fitted preview…";
+    else if (result.status === "queued") fittingNotice = "Fitting queued…";
+    else if (result.status === "fitting") fittingNotice = "Fitting this top…";
+    else if (result.status !== "ready") fittingNotice = result.message || "Fitted preview unavailable.";
+  } else if (selected.length) {
+    fittingNotice = samples ? "Sample garments are available for outfit planning." : "These garments are available for outfit planning.";
+  }
 
   function persist() {
     try {
@@ -104,7 +118,8 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
   return (
     <div className="fashion-studio">
       <Stage layers={layers} zoom={zoomLevels[zoom]} onReset={() => { setLayers({}); setStatus("Outfit reset."); }}
-        resolveFitting={(id) => byId.get(id)?.metadata.fitting} />
+        resolveFitting={(id) => id === top?.id && result?.status === "ready" && result.asset ?
+          { src: result.asset, x: 0, y: 0, width: avatar.width, height: avatar.height } : undefined} />
       <section className="fashion-dressing" aria-label="Create a look">
         <div className="studio-workspace">
           <div className="studio-styling-actions">
@@ -176,9 +191,10 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
             onClick={persist} title="Save the selected garments to Lookbook">
             Save Outfit <span aria-hidden="true">♡</span>
           </button>
-          <p className="studio-notice" role="status">
-            {status || (missing ? "Some saved garments are unavailable in their original categories." : "")}
-          </p>
+          <div className="studio-notice" role="status">
+            {status || fittingNotice || (missing ? "Some saved garments are unavailable in their original categories." : "")}
+            {!status && result?.status === "failed" && <button type="button" onClick={fitting.retry}>Retry fitting</button>}
+          </div>
           <div className="studio-view-controls" role="group" aria-label="Avatar zoom">
             <button type="button" className="fashion-button studio-icon-button" aria-label="Reset zoom" title="Reset zoom"
               onClick={() => setZoom(defaultZoom)}>

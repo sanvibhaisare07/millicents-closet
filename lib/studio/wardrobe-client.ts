@@ -1,4 +1,5 @@
 import type { UploadResult, WardrobeGarment } from "./wardrobe-contract";
+import type { FittingStatus } from "../fitting/contract";
 
 const endpoint = "/api/garments";
 
@@ -46,4 +47,14 @@ export async function queueGarment(id: string, replaceManual: boolean) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ replaceManual }),
   }));
+}
+
+export async function fetchFitting(id: string, signal: AbortSignal, request?: { retry: boolean }) {
+  const options: RequestInit = { cache: "no-store", signal };
+  if (request) {
+    options.method = "POST";
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify(request);
+  }
+  return data<FittingStatus>(await fetch(endpoint + "/" + encodeURIComponent(id) + "/fitting", options));
 }

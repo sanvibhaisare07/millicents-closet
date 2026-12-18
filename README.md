@@ -62,6 +62,37 @@ The Python service processes one queued item at a time. SQLite leases prevent co
 
 The application is single-user and local. Garment pixels remain on the machine. Fabric composition, fitting data, and landmarks remain unknown until there is evidence or later processing. The earlier prototype’s IndexedDB records belong to that prototype.
 
+## Fit a top in Studio
+
+Run `npm run db:generate` and `npm run db:migrate`, then start the app and local vision worker as above. Upload a front-facing photo of one garment in **Wardrobe** and wait for its photo to finish processing. Check its category and subcategory in the garment details. Choose **Tops** and **Camisole**, **Tank Top**, **Strapless Top**, or **T-shirt** if a supported top needs a corrected label. Select it in **Studio**. The fitted PNG appears when the queued fitting finishes. Select another top to replace it, use **None** to remove the selected layer, or **Reset** to clear the outfit. Other categories remain selectable for outfit planning.
+
+If Studio reports a fitting failure, **Retry fitting** retries the stored photo. A different front-facing photo may help when the silhouette hides a strap or underarm. Reprocessing the stored photo or correcting its category invalidates the prior fit. The wardrobe keeps the originals and processed cutouts, and the new SQLite fitting table stores separate preview references and fitting metadata. Repeated selection reuses the preview for the same processed image, mask, profile, avatar calibration and algorithm version.
+
+### Fitting diagnostics
+
+The active avatar is `assets/millicents-closet-assets/doll/base.png`. Its 780 × 2,017 canvas and inspected landmarks are shared through `lib/fitting/avatar.json`. Fitting reads contour bands from the processed opacity and its matching segmentation mask. Each profile chooses the rows it needs. The engine scales by bust width and builds triangles between source rows and the corresponding avatar rows. It inverse-maps each triangle and resamples premultiplied original pixels. Shared edges preserve continuity, while determinant and local stretch checks reject folded or highly distorted triangles. Hem length follows the source silhouette, so a crop and a longer tee reach different points. This is a fixed front-view 2D fit. Photographed folds remain in the image, and the bundled hair overlay is transparent, so fitted pixels may visibly overlap hair on the left shoulder.
+
+Generate local calibration and fitting diagnostics from the repository root. These commands write annotated sources, masks, landmark rows, meshes, corrected-coordinate templates, transparent fitted PNGs and avatar previews.
+
+```powershell
+& .\.venv\Scripts\python.exe -m cv_service.fitting.calibration .millicent-data\avatar-landmarks.png
+& .\.venv\Scripts\python.exe -m cv_service.fitting.diagnose camisole processed.png mask.png .millicent-data\fit-check --original original.jpg
+```
+
+To adjust a fit, copy the generated `correction.json` and edit its row pairs using the annotated source. Each point is `[x / width, y / height]` on the full processed canvas, with the left point first and the rows placed from top to bottom. Pass the file with `--landmarks corrected.json` to inspect the corrected warp. Required rows are listed in `lib/fitting/contract.ts`. For a failed extraction, create those rows directly on the processed image using the same coordinates. When the inspected image is good, an explicitly enabled development server can apply the correction to the saved wardrobe garment.
+
+```powershell
+# Set MILLICENT_FITTING_DEBUG=1 before starting the local Next.js process.
+$fitUrl = 'http://127.0.0.1:3000/api/garments/<garment-id>/fitting'
+$fitState = (Invoke-RestMethod $fitUrl).data
+$fitCorrection = Get-Content corrected.json -Raw | ConvertFrom-Json
+$fitBody = @{ sourceVersion = $fitState.sourceVersion; landmarks = $fitCorrection } | ConvertTo-Json -Depth 8
+Invoke-RestMethod $fitUrl -Method Put -ContentType 'application/json' -Body $fitBody `
+  -Headers @{ Authorization = "Bearer $env:MILLICENT_VISION_TOKEN" }
+```
+
+`GET /api/garments/<id>/fitting` reports fitting status and the versioned PNG URL when ready. `POST` with `{}` starts or reuses a fit, and `POST` with `{"retry":true}` retries a failed fitting job. `PUT` is gated by the development flag and the local vision token. Pass `landmarks: null` to clear a previous correction and rerun extraction.
+
 ### Models and limits
 
 - **U²-Net-p** performs general-purpose salient foreground extraction. The 4.6 MB ONNX export comes from rembg and the upstream model uses Apache 2.0. Existing transparent input can retain its matte. General saliency may keep a person, remove fine detail, or miss a garment against a similar background. [U²-Net license](https://github.com/xuebinqin/U-2-Net/blob/master/LICENSE) · [rembg model sources](https://github.com/danielgatis/rembg#models)

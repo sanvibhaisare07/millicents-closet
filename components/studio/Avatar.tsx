@@ -45,7 +45,7 @@ export default function Avatar({
       style={{ aspectRatio: appearance.width + " / " + appearance.height }}>
       {orderedLayers.map(([name, layer]) => layer && (
         <Image key={name} alt="" src={layer.src} width={layer.width} height={layer.height}
-          unoptimized loading={name === "base" ? "eager" : undefined}
+          unoptimized loading={name === "base" ? "eager" : undefined} data-avatar-layer={name}
           style={{
             left: 100 * layer.x / appearance.width + "%",
             top: 100 * layer.y / appearance.height + "%",
