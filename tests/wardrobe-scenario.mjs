@@ -7,6 +7,10 @@ import { wardrobePaths } from "../lib/wardrobe-server/paths.ts";
 import { localPhotoStorage } from "../lib/wardrobe-server/photo-storage.ts";
 import { processingRepository } from "../lib/wardrobe-server/processing.ts";
 import { wardrobeRepository } from "../lib/wardrobe-server/repository.ts";
+import { fittingRepository } from "../lib/wardrobe-server/fitting.ts";
+import avatar from "../lib/fitting/avatar.json" with { type: "json" };
+import algorithm from "../lib/fitting/engine.json" with { type: "json" };
+import { fittingRows } from "../lib/fitting/contract.ts";
 
 const sample = { name: "Ivory shirt", category: "Tops" };
 const image = () => sharp({ create: { width: 24, height: 24, channels: 4, background: "#ffff0080" } });
@@ -97,6 +101,33 @@ try {
   await queue.finish(job.id, replacement.lease, recognition, files);
   assert.equal((await repo.get(job.id)).name, "Blue Jeans");
   assert.equal((await repo.get(job.id)).metadata.subcategory, "Jeans");
+  const fitting = fittingRepository(db, { originals: storage, derived });
+  assert.equal((await fitting.request(job.id)).status, "unsupported");
+  await repo.update(job.id, { category: "Tops", subcategory: "Camisole" });
+  const requests = await Promise.all([fitting.request(job.id), fitting.request(job.id)]);
+  assert.equal(requests[0].revision, requests[1].revision);
+  const fittingClaims = (await Promise.all([fitting.claim(), fitting.claim()])).filter(Boolean);
+  assert.equal(fittingClaims.length, 1);
+  const fittingJob = fittingClaims[0];
+  assert.equal(fittingJob.profile, "camisole");
+  await fitting.fail(job.id, fittingJob.lease, "The mask could not be fitted");
+  assert.equal((await fitting.request(job.id)).status, "failed");
+  assert.equal((await fitting.request(job.id, true)).status, "queued");
+  const secondFit = await fitting.claim();
+  const landmarks = Object.fromEntries(fittingRows.camisole.map((name, i) => [name, [[.2, .1 + i * .1], [.8, .1 + i * .1]]]));
+  const result = { profile: "camisole", avatarVersion: avatar.version, algorithmVersion: algorithm.version, elapsedMs: 100,
+    processedAt: new Date().toISOString(), landmarkMethod: "silhouette", sourceLandmarks: landmarks, targetLandmarks: landmarks };
+  const overlay = await sharp({ create: { width: avatar.width, height: avatar.height, channels: 4, background: "#87654302" } }).png().toBuffer();
+  await fitting.finish(job.id, secondFit.lease, result, photo(overlay));
+  const ready = await fitting.request(job.id);
+  assert.equal(ready.status, "ready");
+  assert.equal(await fitting.claim(), null);
+  assert.deepEqual(await fitting.asset(job.id, ready.revision), overlay);
+  await queue.enqueue(job.id, false);
+  const refreshed = await queue.claim();
+  await queue.finish(job.id, refreshed.lease, recognition, files);
+  await assert.rejects(fitting.asset(job.id, ready.revision), { status: 404 });
+  assert.equal((await fitting.status(job.id)).status, "idle");
   await repo.delete(job.id);
   assert.deepEqual(await readdir(wardrobePaths().derived), []);
 } finally {

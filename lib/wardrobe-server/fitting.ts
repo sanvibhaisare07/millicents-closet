@@ -1,0 +1,206 @@
+import { randomUUID } from "node:crypto";
+import sharp from "sharp";
+import avatar from "../fitting/avatar.json" with { type: "json" };
+import algorithm from "../fitting/engine.json" with { type: "json" };
+import { fittingProfile, fittingRows, type FittingProfile, type FittingStatus } from "../fitting/contract.ts";
+import { Prisma, type GarmentFitting, type PrismaClient } from "../../generated/prisma/client.ts";
+import { WardrobeError } from "../studio/wardrobe-contract.ts";
+import { clearDuePhotos, clearPhoto, type WardrobePhotoStores } from "./asset-cleanup.ts";
+import { database } from "./database.ts";
+import { validateImage } from "./images.ts";
+import { wardrobePaths } from "./paths.ts";
+import { isGarmentId, localPhotoStorage } from "./photo-storage.ts";
+
+const leaseLength = 120_000;
+const maximumAttempts = 3;
+type Identity = ReturnType<typeof fitIdentity>;
+
+function fitIdentity(profile: FittingProfile, sourceKey: string, maskKey: string) {
+  return { profile, sourceKey, maskKey, avatarVersion: avatar.version, algorithmVersion: algorithm.version };
+}
+
+function matches(fit: GarmentFitting | null, identity: Identity) {
+  return !!fit && fit.profile === identity.profile && fit.sourceKey === identity.sourceKey &&
+    fit.maskKey === identity.maskKey && fit.avatarVersion === identity.avatarVersion &&
+    fit.algorithmVersion === identity.algorithmVersion;
+}
+
+type Pair = [[number, number], [number, number]];
+type Landmarks = Record<string, Pair>;
+
+function landmarkRows(value: unknown, required: readonly string[], allowDetails = false): Landmarks {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new WardrobeError("Invalid fitting landmarks.");
+  const rows = value as Record<string, unknown>;
+  const names = Object.keys(rows);
+  if (!required.every((name) => Object.hasOwn(rows, name)) || names.length > required.length + (allowDetails ? 2 : 0) ||
+      names.some((name) => !required.includes(name) && !(allowDetails && ["neckline", "strapAttachment"].includes(name)))) {
+    throw new WardrobeError("The fitting landmarks do not match the profile.");
+  }
+  for (const pair of Object.values(rows)) {
+    if (!Array.isArray(pair) || pair.length !== 2 || !pair.every((point: unknown) => Array.isArray(point) &&
+        point.length === 2 && point.every((coordinate: unknown) => typeof coordinate === "number" &&
+          Number.isFinite(coordinate) && coordinate >= 0 && coordinate <= 1)) || pair[0][0] >= pair[1][0]) {
+      throw new WardrobeError("Each fitting row requires two ordered, normalized points.");
+    }
+  }
+  return rows as Landmarks;
+}
+
+export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores) {
+  async function input(id: string) {
+    const garment = isGarmentId(id) && await db.garment.findUnique({ where: { id }, include: { garmentFitting: true } });
+    if (!garment) throw new WardrobeError("Garment not found.", 404);
+    const profile = fittingProfile(garment.category, garment.subcategory);
+    const previous = garment.garmentFitting;
+    const message = (garment.prediction as { reviewReason?: string } | null)?.reviewReason;
+    if (!profile) {
+      const message = garment.category === "Tops" && !garment.subcategory ?
+        "Set the top’s subcategory in Wardrobe to check whether fitting is available." : "This garment is available for outfit planning.";
+      return { state: { status: "unsupported", message } as FittingStatus };
+    }
+    if (!garment.processedKey || !garment.maskKey || garment.processingStatus !== "completed") {
+      return { state: { status: "unavailable", profile, message: "Finish processing this photo in Wardrobe before fitting." } as FittingStatus };
+    }
+    if (message?.includes("person wearing") || message?.includes("distinct foreground") || message?.includes("multiple garments")) {
+      return { state: { status: "unavailable", profile, message: "Try a front-facing photo of the garment by itself." } as FittingStatus };
+    }
+    const identity = fitIdentity(profile, garment.processedKey, garment.maskKey);
+    const sourceVersion = identity.sourceKey;
+    if (!previous || !matches(previous, identity)) {
+      return { identity, previous, state: { status: "idle", profile, sourceVersion } as FittingStatus };
+    }
+    const state: FittingStatus = {
+      status: previous.status, profile, sourceVersion, revision: previous.revision,
+      message: previous.error ?? undefined,
+      result: previous.status === "ready" ? previous.result : undefined,
+      asset: previous.status === "ready" && previous.assetKey ? `/api/garments/${id}/fitting?asset=${previous.revision}` : undefined,
+    };
+    return { identity, previous, state };
+  }
+
+  async function request(id: string, retry = false, edit?: { sourceVersion: string; landmarks: unknown }): Promise<FittingStatus> {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const { identity, previous, state } = await input(id);
+      if (!identity) return state;
+      if (edit && edit.sourceVersion !== identity.sourceKey) throw new WardrobeError("The processed photo changed. Inspect its current mask.", 409);
+      if (!edit && state.status !== "idle" && !(retry && state.status === "failed")) return state;
+      const correction = edit ? (edit.landmarks === null ? Prisma.DbNull : landmarkRows(edit.landmarks, fittingRows[identity.profile])) :
+        (matches(previous, identity) ? previous?.correction as Prisma.InputJsonValue | undefined : undefined) ?? Prisma.DbNull;
+      const data = {
+        ...identity, revision: randomUUID(), status: "queued" as const, requestedAt: new Date(), correction,
+        attempts: 0, assetKey: null, result: Prisma.DbNull, error: null, leaseUntil: null, leaseToken: null,
+      };
+      if (previous) {
+        const { count } = await db.garmentFitting.updateMany({ where: { garmentId: id, revision: previous.revision, status: previous.status }, data });
+        if (!count) continue;
+      } else {
+        try {
+          await db.garmentFitting.create({ data: { garmentId: id, ...data } });
+        } catch (error) {
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") continue;
+          throw error;
+        }
+      }
+      return (await input(id)).state;
+    }
+    throw new WardrobeError("The fitting request changed. Try selecting this garment again.", 409);
+  }
+
+  const expired = (now: Date) => ({ status: "fitting", leaseUntil: { lte: now } } as const);
+  async function claim() {
+    const now = new Date();
+    await db.garmentFitting.updateMany({ where: { ...expired(now), attempts: { gte: maximumAttempts } }, data: {
+      status: "failed", leaseToken: null, leaseUntil: null, error: "Fitting was interrupted repeatedly. Try again.",
+    } });
+    const where: Prisma.GarmentFittingWhereInput = {
+      attempts: { lt: maximumAttempts }, avatarVersion: avatar.version, algorithmVersion: algorithm.version,
+      OR: [{ status: "queued" }, expired(now)],
+    };
+    const job = await db.garmentFitting.findFirst({ where, orderBy: { requestedAt: "asc" } });
+    if (!job) return null;
+    const active = await input(job.garmentId).catch((error: unknown) => {
+      if (error instanceof WardrobeError && error.status === 404) return null;
+      throw error;
+    });
+    const id = job.garmentId;
+    if (!active?.identity || !matches(job, active.identity)) {
+      if (active?.state.status !== "unavailable") await db.garmentFitting.deleteMany({ where: { garmentId: id, revision: job.revision } });
+      else await db.garmentFitting.updateMany({ where: { garmentId: id, revision: job.revision, ...where }, data: {
+        status: "failed", error: "The source photo needs processing before fitting.", leaseToken: null, leaseUntil: null,
+      } });
+      return null;
+    }
+    const lease = randomUUID();
+    const { count } = await db.garmentFitting.updateMany({
+      where: { ...where, garmentId: id, revision: job.revision },
+      data: { status: "fitting", leaseToken: lease, leaseUntil: new Date(now.getTime() + leaseLength), attempts: { increment: 1 } },
+    });
+    return count ? { id, lease, profile: job.profile, correction: job.correction } : null;
+  }
+
+  function attachable(id: string, lease: string): Prisma.GarmentFittingWhereInput {
+    if (!isGarmentId(id) || !isGarmentId(lease)) throw new WardrobeError("Invalid fitting job.");
+    return { garmentId: id, status: "fitting", leaseToken: lease, leaseUntil: { gt: new Date() },
+      garment: { processingStatus: "completed" } };
+  }
+
+  async function fail(id: string, lease: string, message: string) {
+    if (!message.trim() || message.length > 400) throw new WardrobeError("Invalid fitting error.");
+    const { count } = await db.garmentFitting.updateMany({ where: attachable(id, lease), data: {
+      status: "failed", error: message.trim(), leaseToken: null, leaseUntil: null,
+    } });
+    if (!count) throw new WardrobeError("The fitting lease has expired.", 409);
+  }
+
+  async function finish(id: string, lease: string, result: Record<string, unknown>, file: File) {
+    const job = await db.garmentFitting.findFirst({ where: attachable(id, lease) });
+    if (!job) throw new WardrobeError("The fitting lease has expired.", 409);
+    if (!result || result.profile !== job.profile || result.avatarVersion !== job.avatarVersion ||
+        result.algorithmVersion !== job.algorithmVersion || typeof result.elapsedMs !== "number" ||
+        !Number.isFinite(result.elapsedMs) || result.elapsedMs < 0 || typeof result.processedAt !== "string" ||
+        !Number.isFinite(Date.parse(result.processedAt)) || !["manual", "silhouette"].includes(String(result.landmarkMethod))) {
+      throw new WardrobeError("The fitting result does not match this job.", 422);
+    }
+    const required = fittingRows[job.profile as FittingProfile];
+    landmarkRows(result.sourceLandmarks, required, true);
+    landmarkRows(result.targetLandmarks, required, true);
+    const { bytes, format, width, height } = await validateImage(file);
+    if (format !== "png" || width !== avatar.width || height !== avatar.height || !(await sharp(bytes).metadata()).hasAlpha) {
+      throw new WardrobeError("The fitted layer must be a transparent PNG on the avatar canvas.", 422);
+    }
+    const key = `${randomUUID()}.png`;
+    await db.pendingPhotoDeletion.create({ data: { key, kind: "derived", availableAfter: new Date(Date.now() + leaseLength * 2) } });
+    try {
+      await photos.derived.write(key, bytes);
+      const { count } = await db.garmentFitting.updateMany({ where: attachable(id, lease), data: {
+        assetKey: key, result: { ...result, garmentId: id } as Prisma.InputJsonValue,
+        status: "ready", leaseToken: null, leaseUntil: null,
+      } });
+      if (!count) throw new WardrobeError("The fitting lease has expired.", 409);
+    } catch (error) {
+      await clearPhoto(db, photos.derived, key);
+      throw error;
+    }
+    await clearDuePhotos(db, photos).catch((error: unknown) => console.error("Deferred fitting cleanup.", error));
+  }
+
+  return {
+    status: async (id: string) => (await input(id)).state,
+    request, claim, fail, finish,
+    async asset(id: string, revision: string) {
+      const { state, previous } = await input(id);
+      if (state.status !== "ready" || revision !== state.revision || !previous?.assetKey) {
+        throw new WardrobeError("Fitted preview not found.", 404);
+      }
+      return photos.derived.read(previous.assetKey).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") throw new WardrobeError("Fitted preview not found.", 404);
+        throw error;
+      });
+    },
+  };
+}
+
+export function fitting() {
+  const paths = wardrobePaths();
+  return fittingRepository(database(), { originals: localPhotoStorage(paths.originals), derived: localPhotoStorage(paths.derived) });
+}

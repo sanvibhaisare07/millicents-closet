@@ -65,8 +65,38 @@ model Garment {
   modelInfo         Json?
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
+  garmentFitting   GarmentFitting?
 
   @@index([processingStatus, queuedAt])
+}
+
+enum FittingState {
+  queued
+  fitting
+  ready
+  failed
+}
+
+model GarmentFitting {
+  garmentId       String @id
+  garment         Garment @relation(fields: [garmentId], references: [id], onDelete: Cascade)
+  revision        String
+  sourceKey       String
+  maskKey         String
+  profile         String
+  avatarVersion   String
+  algorithmVersion String
+  status          FittingState
+  correction      Json?
+  result          Json?
+  assetKey        String?
+  error           String?
+  requestedAt     DateTime
+  leaseToken      String?
+  leaseUntil      DateTime?
+  attempts        Int @default(0)
+
+  @@index([status, requestedAt])
 }
 
 model PendingPhotoDeletion {
