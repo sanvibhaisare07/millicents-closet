@@ -60,7 +60,7 @@ class GarmentPipeline:
                 "models": {
                     "segmentation": f"{source} from matched bundled source" if intact is not None else source,
                     "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
-                    "attributePolicy": "clip-hierarchy-v2",
+                    "attributePolicy": "clip-multiview-v3",
                     "colour": "foreground-weighted-lab-v2",
                 },
             },

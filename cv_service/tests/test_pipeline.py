@@ -127,11 +127,14 @@ class VisionTests(unittest.TestCase):
 
     def test_decisions_distinguish_confident_uncertain_unsupported_and_multiple(self):
         ranks = [("Tops", 0.30), ("Outerwear", 0.25), ("Dresses", 0.23), ("Bottoms", 0.20)]
-        self.assertEqual(decide_category(ranks, ("Unsupported object", 0.21), -0.02), ("Tops", None))
-        self.assertIn("unsupported", decide_category(ranks, ("Unsupported object", 0.34), -0.02)[1])
-        self.assertIn("multiple", decide_category(ranks, ("Multiple garments", 0.29), 0.02)[1])
-        self.assertIn("ambiguous", decide_category([("Tops", 0.28), ("Outerwear", 0.27)],
-                                                    ("Unsupported object", 0.22), -0.01)[1])
+        self.assertEqual(decide_category(ranks, unsupported_votes=1), ("Tops", None))
+        rejected = decide_category(ranks, unsupported_votes=2)
+        self.assertIsNone(rejected[0])
+        self.assertIn("unsupported", rejected[1])
+        self.assertIn("multiple", decide_category(ranks, multiple_votes=2)[1])
+        close = [("Tops", 0.28), ("Outerwear", 0.27)]
+        self.assertIn("ambiguous", decide_category(close)[1])
+        self.assertEqual(decide_category(close, view_margin=.012), ("Tops", None))
 
     def test_generated_name_uses_only_accepted_values(self):
         prediction = {"category": "Tops", "subcategory": "Tank Top", "reviewReason": None}

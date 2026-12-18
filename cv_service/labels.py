@@ -33,12 +33,12 @@ CATEGORY_EXEMPLARS = {
 }
 FOREGROUND_PROMPTS = {
     "Person in foreground": (
-        "a photograph of a person wearing clothes, with their skin, face or arms visible",
-        "a photo of a fashion model wearing clothes, with their head or body visible",
+        "a photo showing a real human fashion model with visible facial features, hands, arms or legs",
+        "a person wearing an outfit, with parts of their human body clearly visible around the clothing",
     ),
     "Garment alone": (
         "a catalogue photo of the garment alone without a person",
-        "a flat lay or product photograph showing a single piece of clothing on its own",
+        "a frontal flat lay of an isolated clothing product on a plain background with no visible human body",
     ),
 }
 SUBCATEGORY_PROMPTS = {

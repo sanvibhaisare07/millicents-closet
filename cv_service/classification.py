@@ -17,9 +17,11 @@ SUBCATEGORY_MARGIN = 0.010
 ATTRIBUTE_MIN = 0.22
 OBSERVED_MARGIN = 0.022
 INFERRED_MARGIN = 0.032
-PERSON_MARGIN = 0.010
+PERSON_MARGIN = 0.013
 CATEGORY_REVIEW = "The garment category is ambiguous. Review the suggested category."
 FOREGROUND_REVIEW = "The cutout may include the person wearing the garment. Try a photo of the garment by itself."
+UNSUPPORTED_REVIEW = "This may be an unsupported object. Check the photo before assigning a category."
+MULTIPLE_REVIEW = "A photo may contain multiple garments. Review it or upload each piece separately."
 SLEEVELESS_TOPS = {"Camisole", "Tank Top", "Strapless Top", "Corset", "Crop Top"}
 
 
@@ -27,20 +29,18 @@ def unit(rows: np.ndarray) -> np.ndarray:
     return rows / np.maximum(np.linalg.norm(rows, axis=-1, keepdims=True), 1e-12)
 
 
-def decide_category(ranked: list[tuple[str, float]], rejection: tuple[str, float], scene_gap: float,
-                    shoulders: str | None = None, views_agree: bool = False):
+def decide_category(ranked: list[tuple[str, float]], *, unsupported_votes: int = 0, multiple_votes: int = 0,
+                    shoulders: str | None = None, view_margin: float = 0):
     category, similarity = ranked[0]
-    negative, negative_score = rejection
-    if negative == "Multiple garments" and scene_gap >= 0.006:
-        return category, "A photo may contain multiple garments. Review it or upload each piece separately."
-    rejection_margin = .012 if shoulders else -.008
-    if negative == "Unsupported object" and negative_score >= similarity + rejection_margin:
-        return category, "This may be an unsupported object. Check the photo before assigning a category."
+    if multiple_votes >= 2:
+        return category, MULTIPLE_REVIEW
+    if unsupported_votes >= 2:
+        return None, UNSUPPORTED_REVIEW
     category_margin = CATEGORY_MARGIN
-    if views_agree:
-        category_margin = .013
-    if shoulders:
-        category_margin = .003 if shoulders == "Spaghetti Straps" and views_agree else .008
+    if view_margin >= .009:
+        category_margin = .009
+    if shoulders and view_margin > 0:
+        category_margin = .003 if shoulders == "Spaghetti Straps" else .007
     if similarity < CATEGORY_MIN or similarity - ranked[1][1] < category_margin:
         return category, CATEGORY_REVIEW
     return category, None
@@ -93,9 +93,9 @@ class GarmentClassifier:
             embeddings.append(output)
         return unit(np.concatenate(embeddings))
 
-    def embed(self, image: Image.Image) -> np.ndarray:
+    def embed(self, image: Image.Image, neutral: int = 238) -> np.ndarray:
         item = ImageOps.contain(image, (216, 216), Image.Resampling.BICUBIC)
-        canvas = Image.new("RGB", (224, 224), (238, 238, 238))
+        canvas = Image.new("RGB", (224, 224), (neutral,) * 3)
         canvas.paste(item.convert("RGB"), ((224 - item.width) // 2, (224 - item.height) // 2),
                      item.getchannel("A") if item.mode == "RGBA" else None)
         pixels = np.asarray(canvas, dtype=np.float32) / 255
@@ -128,24 +128,14 @@ class GarmentClassifier:
         # Coarse prompts are scored independently of garment subtypes.
         coarse = unit(.35 * scene + .20 * cutout_embedding + .45 * subject)
         ranked = self.category_rank(coarse)
-        scene_best = view_ranks["original"][0][1]
-        scene_rejections = dict(self.rank(scene, REJECTION_PROMPTS))
-        scene_gap = scene_rejections["Multiple garments"] - scene_best
-        rejection = self.rank(coarse, REJECTION_PROMPTS)[0]
-        if scene_gap >= 0.006:
-            rejection = ("Multiple garments", scene_rejections["Multiple garments"])
         fine = unit(.20 * scene + .15 * cutout_embedding + .65 * subject)
         subtypes = self.rank(fine, CATEGORIES[ranked[0][0]])
         view_subtypes = {name: self.rank(embedding, CATEGORIES[view_ranks[name][0][0]])[0]
                          for name, embedding in views.items()}
         has_neckline_evidence = shoulders is not None and ranked[0][0] == "Tops" and subtypes[0][0] in SLEEVELESS_TOPS
         views_agree = all(order[0][0] == ranked[0][0] for order in view_ranks.values())
-        category, reason = decide_category(ranked, rejection, scene_gap, shoulders if has_neckline_evidence else None,
-                                           views_agree)
-        foreground = dict(self.rank(subject, FOREGROUND_PROMPTS))
-        person_margin = foreground["Person in foreground"] - foreground["Garment alone"]
-        if reason in (None, CATEGORY_REVIEW) and person_margin > PERSON_MARGIN:
-            reason = FOREGROUND_REVIEW
+        category, reason, diagnostics = self.validate(views, view_ranks, view_subtypes, ranked,
+                                                      shoulders if has_neckline_evidence else None, views_agree)
         if separate_foregrounds and reason in (None, CATEGORY_REVIEW):
             reason = "More than one distinct foreground was detected. Check that the photo contains one garment."
         subcategory, similarity = subtypes[0]
@@ -158,6 +148,8 @@ class GarmentClassifier:
                 subcategory = "Camisole"
             elif shoulders == "Strapless" and subtypes[0][0] != "Corset":
                 subcategory = "Strapless Top"
+        if category is None:
+            subcategory = None
         fine_scores = subtypes[:3]
         if subcategory and subcategory not in dict(fine_scores):
             fine_scores = [*fine_scores, (subcategory, dict(subtypes)[subcategory])]
@@ -166,7 +158,7 @@ class GarmentClassifier:
             "subcategory": subcategory,
             "reviewReason": reason,
             "scores": [{"label": label, "similarity": round(value, 5)}
-                       for label, value in (*ranked, *fine_scores, rejection)],
+                       for label, value in (*ranked, *fine_scores, *self.rank(coarse, REJECTION_PROMPTS))],
         }
         if comparison is not None:
             for name in views:
@@ -176,7 +168,12 @@ class GarmentClassifier:
                                     "categorySimilarity": round(view_score, 5),
                                     "subcategorySimilarity": round(subcategory_score, 5)}
             comparison["shoulderStructure"] = shoulders
-            comparison["personForegroundMargin"] = round(person_margin, 5)
+            comparison.update(diagnostics)
+            for name, embedding in (("foreground", self.embed(cropped)), ("neutralCrop", self.embed(cropped, neutral=192))):
+                view_category, view_score = self.category_rank(embedding)[0]
+                view_subcategory, subtype_score = self.rank(embedding, CATEGORIES[view_category])[0]
+                comparison[name] = {"category": view_category, "subcategory": view_subcategory,
+                                    "categorySimilarity": round(view_score, 5), "subcategorySimilarity": round(subtype_score, 5)}
         if reason:
             return prediction, {}
         attributes = self.attributes(fine, category)
@@ -184,6 +181,29 @@ class GarmentClassifier:
             score = float(np.max(self.vectors[("strapType", shoulders)] @ fine))
             attributes["strapType"] = {"value": shoulders, "kind": "observable", "similarity": round(score, 5)}
         return prediction, attributes
+
+    def validate(self, views, view_ranks, view_subtypes, ranked, shoulders, views_agree):
+        evidence = {}
+        for name, embedding in views.items():
+            category_score = view_ranks[name][0][1]
+            subtype_score = view_subtypes[name][1]
+            negatives = dict(self.rank(embedding, REJECTION_PROMPTS))
+            foreground = dict(self.rank(embedding, FOREGROUND_PROMPTS))
+            evidence[name] = {
+                "unsupported": negatives["Unsupported object"] - max(category_score, subtype_score),
+                "multiple": negatives["Multiple garments"] - category_score,
+                "person": foreground["Person in foreground"] - foreground["Garment alone"],
+            }
+        unsupported = sum(item["unsupported"] >= (.009 if shoulders else .004) for item in evidence.values())
+        multiple = sum(item["multiple"] >= .010 for item in evidence.values())
+        view_margin = min(rank[0][1] - rank[1][1] for rank in view_ranks.values()) if views_agree else 0
+        category, reason = decide_category(ranked, unsupported_votes=unsupported, multiple_votes=multiple,
+                                           shoulders=shoulders, view_margin=view_margin)
+        person_votes = sum(item["person"] >= PERSON_MARGIN for item in evidence.values())
+        if reason in (None, CATEGORY_REVIEW) and person_votes >= 2 and evidence["paddedCrop"]["person"] >= PERSON_MARGIN:
+            reason = FOREGROUND_REVIEW
+        return category, reason, {"viewEvidence": {name: {key: round(score, 5) for key, score in signals.items()}
+                                                   for name, signals in evidence.items()}}
 
     def attributes(self, embedding: np.ndarray, category: str) -> dict:
         result = {}
