@@ -19,6 +19,8 @@ export const stageAvatarPlacement = {
 };
 
 const garmentOrder: GarmentCategory[] = ["Bottoms", "Tops", "Dresses", "Outerwear"];
+const frontHairClip = `polygon(${calibration.frontHairOutlinePixels.map(([x, y]) =>
+  `${100 * x / calibration.width}% ${100 * y / calibration.height}%`).join(", ")})`;
 
 export default function Avatar({
   appearance = defaultAppearance,
@@ -29,15 +31,17 @@ export default function Avatar({
   layers?: SelectedGarmentLayers;
   resolveFitting?: (id: string) => AvatarLayer | undefined;
 }) {
+  const fittedLayers = garmentOrder.map((category) => {
+    const id = layers[category];
+    return [category, id ? resolveFitting?.(id) : undefined] as const;
+  });
+  const showFrontHair = appearance === defaultAppearance && fittedLayers.some(([, layer]) => layer);
   const orderedLayers = [
     ["shadow", appearance.shadow],
     ["base", appearance.base],
-    ...garmentOrder.map((category) => {
-      const id = layers[category];
-      return [category, id ? resolveFitting?.(id) : undefined] as const;
-    }),
+    ...fittedLayers,
     ["foreground", appearance.foreground],
-    ["hair", appearance.hair],
+    ["hair", showFrontHair ? appearance.base : appearance.hair],
   ] as const;
 
   return (
@@ -51,6 +55,7 @@ export default function Avatar({
             top: 100 * layer.y / appearance.height + "%",
             width: 100 * layer.width / appearance.width + "%",
             height: 100 * layer.height / appearance.height + "%",
+            clipPath: name === "hair" && showFrontHair ? frontHairClip : undefined,
           }} />
       ))}
     </div>

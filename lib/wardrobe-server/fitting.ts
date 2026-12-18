@@ -54,8 +54,9 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     const previous = garment.garmentFitting;
     const message = (garment.prediction as { reviewReason?: string } | null)?.reviewReason;
     if (!profile) {
-      const message = garment.category === "Tops" && !garment.subcategory ?
-        "Set the top’s subcategory in Wardrobe to check whether fitting is available." : "This garment is available for outfit planning.";
+      const message = garment.category === "Tops" ?
+        "Fitted previews support camisoles, tank tops, strapless tops, and short-sleeved T-shirts." :
+        "This garment is available for outfit planning.";
       return { state: { status: "unsupported", message } as FittingStatus };
     }
     if (profile === "tee" && /\blong\b|three[ -]quarter|3\/4/i.test(garment.sleeveLength ?? "")) {
