@@ -1,17 +1,25 @@
-"""Recover the intact source for two known, clipped sample uploads."""
+"""Recover intact source crops for exact copies of bundled cutouts."""
+from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 
-_SAMPLES = Path(__file__).resolve().parents[1] / "assets/millicents-closet-assets/clothing/thumbnails"
-# These exact bundled cutouts lost their straps when exported from the matching crop.
-_INTACT_SOURCES = {
-    "fd83044b483337bda792271164033f86eb4604a5686113ee8444769f0ca918a2": "black-camisole.png",
-    "fded8dedb52a1445903232708dbf80e514e5dc7399b2beac045ef1f5291ad240": "cream-camisole.png",
-}
+_SAMPLES = Path(__file__).resolve().parents[1] / "assets/millicents-closet-assets/clothing"
+
+
+@lru_cache(maxsize=1)
+def _bundled_sources() -> dict[str, Path | None]:
+    pairs: dict[str, Path | None] = {}
+    for cutout in (_SAMPLES / "cutouts").glob("*.png"):
+        source = _SAMPLES / "thumbnails" / cutout.name
+        if source.is_file():
+            digest = sha256(cutout.read_bytes()).hexdigest()
+            # Identical exports cannot distinguish two originals.
+            pairs[digest] = None if digest in pairs else source
+    return pairs
 
 
 def intact_bundled_source(upload: bytes) -> bytes | None:
-    name = _INTACT_SOURCES.get(sha256(upload).hexdigest())
-    if name is None:
+    source = _bundled_sources().get(sha256(upload).hexdigest())
+    if source is None:
         return None
-    return (_SAMPLES / name).read_bytes()
+    return source.read_bytes()
