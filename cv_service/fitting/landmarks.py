@@ -52,8 +52,11 @@ class Silhouette:
             if (centres[1] - centres[0] >= .36 * self.width and
                     all(lower <= width / self.width <= upper for width in widths)):
                 candidates.append((y, centres))
-        if len(candidates) < 3:
-            raise FitError("Two shoulder straps could not be located reliably in the mask.")
+        # A V-shaped neckline with its straps cut off can look like two bands for a few rows.
+        first_visible = .07 if profile == "tank" else .09
+        if (len(candidates) < 3 or candidates[0][0] > self.row(first_visible) or
+                candidates[-1][0] - candidates[0][0] < .10 * (self.height - 1)):
+            raise FitError("Two intact shoulder straps could not be located. Use a front-facing image with both straps visible.")
         y, centres = candidates[len(candidates) // 2 - 1]
         return np.array(((centres[0], y), (centres[1], y)), dtype=float)
 

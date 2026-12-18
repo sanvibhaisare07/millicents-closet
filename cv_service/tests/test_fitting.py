@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 from PIL import Image, ImageDraw
 
-from cv_service.fitting.calibration import AVATAR_SIZE
+from cv_service.fitting.calibration import AVATAR_SIZE, ROOT
 from cv_service.fitting.engine import fit_garment
 from cv_service.fitting.mesh import Mesh, fitting_image
 from cv_service.fitting.profiles import FitError
@@ -73,3 +73,11 @@ class FittingTests(unittest.TestCase):
         mesh = Mesh(points, points[[0, 2, 1]], [(0, 1, 2)], {}, {}, 1)
         with self.assertRaisesRegex(FitError, "folded"):
             fitting_image(Image.new("RGBA", (10, 10), "red"), mesh)
+
+    def test_missing_straps_are_not_mistaken_for_a_tank(self):
+        path = ROOT / "assets/millicents-closet-assets/clothing/cutouts/cream-camisole.png"
+        with Image.open(path) as cutout:
+            mask = png_bytes(cutout.getchannel("A"))
+        for profile in ("tank", "camisole"):
+            with self.subTest(profile=profile), self.assertRaisesRegex(FitError, "intact shoulder straps"):
+                fit_garment(path.read_bytes(), mask, profile)
