@@ -1,0 +1,177 @@
+"""Inverse piecewise-affine sampling on a landmark-controlled triangular mesh."""
+from dataclasses import dataclass
+
+import numpy as np
+from PIL import Image
+
+from .calibration import AVATAR_SIZE, body_landmarks
+from .landmarks import Shape
+from .profiles import FitError, PROFILES
+
+
+@dataclass(frozen=True)
+class Mesh:
+    source: np.ndarray
+    target: np.ndarray
+    triangles: list[tuple[int, int, int]]
+    source_landmarks: dict[str, np.ndarray]
+    target_landmarks: dict[str, np.ndarray]
+    scale: float
+
+
+def pair(left: float, right: float, y: float) -> np.ndarray:
+    return np.array(((left, y), (right, y)), dtype=float)
+
+
+def row_targets(shape: Shape, profile_name: str) -> tuple[dict, float]:
+    profile = PROFILES[profile_name]
+    body = body_landmarks()
+    rows = shape.landmarks
+    bust_left, bust_y = body["bustLeft"]
+    bust_right = body["bustRight"][0]
+    bust_width = bust_right - bust_left
+    scale = bust_width * profile.ease / np.diff(rows["bust"][:, 0])[0]
+    first = profile.required[0]
+    first_y = rows[first][:, 1].mean()
+    source_bust_y = rows["bust"][:, 1].mean()
+    first_target = np.array([body[name] for name in profile.upper_target])
+    _, source_top, _, _ = shape.bounds
+    if profile_name == "strapless":
+        visible_top = bust_y - 76
+    elif profile_name == "tee":
+        visible_top = body["neckCenter"][1] - 8
+    else:
+        visible_top = first_target[:, 1].mean() - 9
+    upper_y = visible_top + (first_y - source_top) / (source_bust_y - source_top) * (bust_y - visible_top)
+    centre = (bust_left + bust_right) / 2
+    targets = {}
+    for name in profile.required:
+        section = rows[name]
+        y = section[:, 1].mean()
+        width = np.diff(section[:, 0])[0] * scale
+        if y < source_bust_y:
+            progress = (y - first_y) / (source_bust_y - first_y)
+            target_y = upper_y + progress * (bust_y - upper_y)
+            if name == first and profile_name != "strapless":
+                reference = np.diff(first_target[:, 0])[0]
+                width = (.78 * reference + .22 * width) if profile_name == "tee" else reference
+                centre_x = first_target[:, 0].mean()
+                targets[name] = pair(centre_x - width / 2, centre_x + width / 2, target_y)
+                continue
+            if name == "sleeve":
+                reference = body["sleeveOuterRight"][0] - body["sleeveOuterLeft"][0]
+                width = .64 * reference + .36 * width
+            elif name == "armpit":
+                reference = body["armpitRight"][0] - body["armpitLeft"][0]
+                width = .70 * reference + .30 * width
+        else:
+            target_y = bust_y + (y - source_bust_y) * scale
+            body_y = [bust_y, body["waistLeft"][1], body["hipLeft"][1]]
+            body_left = np.interp(target_y, body_y, [bust_left, body["waistLeft"][0], body["hipLeft"][0]])
+            body_right = np.interp(target_y, body_y, [bust_right, body["waistRight"][0], body["hipRight"][0]])
+            width = width * (1 - profile.body_blend) + (body_right - body_left) * profile.ease * profile.body_blend
+        offset = float(np.clip((section[:, 0].mean() - rows["bust"][:, 0].mean()) * scale, -14, 14))
+        targets[name] = pair(centre + offset - width / 2, centre + offset + width / 2, target_y)
+    if targets["hem"][:, 1].mean() > body["hipLeft"][1] + 50:
+        raise FitError("The top would extend beyond the supported upper-body fitting area.")
+    return targets, scale
+
+
+def build_mesh(shape: Shape, profile_name: str) -> Mesh:
+    profile = PROFILES[profile_name]
+    required = profile.required
+    targets, scale = row_targets(shape, profile_name)
+    sources = [shape.landmarks[name] for name in required]
+    destinations = [targets[name] for name in required]
+    x0, y0, x1, y1 = shape.bounds
+    vertical_pad = max(4, (y1 - y0) * .045)
+    end_rows = (y0 - vertical_pad, y1 + vertical_pad)
+    for at, edge, adjacent, end_y in ((0, 0, 1, end_rows[0]), (len(sources) + 1, -1, -2, end_rows[1])):
+        source_y = sources[edge][:, 1].mean()
+        slope = ((destinations[edge][:, 1] - destinations[adjacent][:, 1]).mean() /
+                 (source_y - sources[adjacent][:, 1].mean()))
+        source_cap = pair(*sources[edge][:, 0], end_y)
+        target_y = destinations[edge][:, 1].mean() + (end_y - source_y) * slope
+        target_cap = pair(*destinations[edge][:, 0], target_y)
+        sources.insert(at, source_cap)
+        destinations.insert(at, target_cap)
+
+    def expand(section: np.ndarray, padding: float) -> list[np.ndarray]:
+        left, right = section
+        return [left - (padding, 0), left, section.mean(axis=0), right, right + (padding, 0)]
+
+    pad = .43 * (x1 - x0) + 4
+    source = np.array([node for section in sources for node in expand(section, pad)])
+    target = np.array([node for section in destinations for node in expand(section, pad * scale)])
+    triangles = []
+    for row in range(len(sources) - 1):
+        for column in range(4):
+            a = row * 5 + column
+            triangles.extend(((a, a + 1, a + 5), (a + 1, a + 6, a + 5)))
+    for name in profile.optional:
+        if name in shape.landmarks:
+            targets[name] = np.array([project_node(node, source, target, triangles) for node in shape.landmarks[name]])
+    return Mesh(source, target, triangles, shape.landmarks, targets, scale)
+
+
+def project_node(node: np.ndarray, source: np.ndarray, target: np.ndarray, triangles: list) -> np.ndarray:
+    for triangle in triangles:
+        src, dst = source[list(triangle)], target[list(triangle)]
+        source_basis = (src[1:] - src[0]).T
+        if np.linalg.det(source_basis) <= 0:
+            continue
+        weights = np.linalg.solve(source_basis, node - src[0])
+        if weights.min() >= -1e-7 and weights.sum() <= 1 + 1e-7:
+            return dst[0] + weights @ (dst[1:] - dst[0])
+    raise FitError("A detail landmark lies outside the fitting mesh.")
+
+
+def bilinear(pixels: np.ndarray, xy: np.ndarray) -> np.ndarray:
+    height, width = pixels.shape[:2]
+    x, y = xy.T
+    x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
+    dx, dy = x - x0, y - y0
+    samples = np.zeros((len(x), 4), dtype=np.float32)
+    for shift_x, shift_y, weight in ((0, 0, (1 - dx) * (1 - dy)), (1, 0, dx * (1 - dy)),
+                                      (0, 1, (1 - dx) * dy), (1, 1, dx * dy)):
+        sx, sy = x0 + shift_x, y0 + shift_y
+        valid = (sx >= 0) & (sx < width) & (sy >= 0) & (sy < height)
+        samples[valid] += pixels[sy[valid], sx[valid]] * weight[valid, None]
+    return samples
+
+
+def fitting_image(cutout: Image.Image, mesh: Mesh) -> tuple[Image.Image, dict]:
+    width, height = AVATAR_SIZE
+    rgba = np.asarray(cutout, dtype=np.float32) / 255
+    rgba[:, :, :3] *= rgba[:, :, 3:4]
+    output = np.zeros((height, width, 4), dtype=np.float32)
+    distortions = []
+    for triangle in mesh.triangles:
+        src = mesh.source[list(triangle)]
+        dst = mesh.target[list(triangle)]
+        source_basis = (src[1:] - src[0]).T
+        target_basis = (dst[1:] - dst[0]).T
+        if min(np.linalg.det(source_basis), np.linalg.det(target_basis)) < 1:
+            raise FitError("The fitting mesh folded or contains overlapping rows.")
+        transform = target_basis @ np.linalg.inv(source_basis)
+        largest, smallest = np.linalg.svd(transform, compute_uv=False)
+        distortion = largest / smallest
+        if smallest < .25 * mesh.scale or largest > 3.6 * mesh.scale or distortion > 4.2:
+            raise FitError("The fitting mesh would stretch a garment region too far.")
+        distortions.append(float(distortion))
+        x0, y0 = np.maximum(0, np.floor(dst.min(axis=0)).astype(int))
+        x1, y1 = np.minimum((width - 1, height - 1), np.ceil(dst.max(axis=0)).astype(int))
+        yy, xx = np.mgrid[y0:y1 + 1, x0:x1 + 1]
+        xy = np.column_stack((xx.ravel(), yy.ravel()))
+        weights = (xy - dst[0]) @ np.linalg.inv(target_basis).T
+        inside = (weights >= -1e-8).all(axis=1) & (weights.sum(axis=1) <= 1 + 1e-8)
+        source_xy = src[0] + weights[inside] @ source_basis.T
+        output[yy.ravel()[inside], xx.ravel()[inside]] = bilinear(rgba, source_xy)
+    alpha = output[:, :, 3:4]
+    np.divide(output[:, :, :3], alpha, out=output[:, :, :3], where=alpha > 0)
+    result = Image.fromarray(np.rint(np.clip(output, 0, 1) * 255).astype(np.uint8))
+    bounds = result.getchannel("A").point(lambda value: 255 if value >= 128 else 0).getbbox()
+    if bounds is None or bounds[0] < 75 or bounds[2] > width - 55 or bounds[1] < 278 or bounds[3] > 900:
+        raise FitError("The warped garment falls outside the calibrated upper body.")
+    return result, {"maxAnisotropy": round(max(distortions), 3), "triangles": len(mesh.triangles),
+                    "alphaBounds": bounds, "scale": round(float(mesh.scale), 4)}

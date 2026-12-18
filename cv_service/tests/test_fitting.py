@@ -1,0 +1,75 @@
+import unittest
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from cv_service.fitting.calibration import AVATAR_SIZE
+from cv_service.fitting.engine import fit_garment
+from cv_service.fitting.mesh import Mesh, fitting_image
+from cv_service.fitting.profiles import FitError
+from cv_service.images import png_bytes
+
+
+def top_mask(profile):
+    alpha = Image.new("L", (200, 220))
+    draw = ImageDraw.Draw(alpha)
+    if profile == "tee":
+        draw.polygon([(48, 35), (78, 24), (88, 36), (113, 36), (123, 24), (154, 35), (189, 77),
+                      (162, 99), (151, 85), (150, 172), (52, 172), (51, 85), (38, 99), (11, 77)], fill=255)
+    elif profile == "strapless":
+        draw.polygon([(44, 50), (154, 50), (150, 181), (48, 181)], fill=255)
+    else:
+        draw.polygon([(43, 63), (100, 81), (156, 63), (148, 180), (51, 180)], fill=255)
+        width = 6 if profile == "camisole" else 24
+        draw.rectangle((44, 28, 43 + width, 74), fill=255)
+        draw.rectangle((156 - width, 28, 155, 74), fill=255)
+    return alpha
+
+
+def source(alpha):
+    pixels = Image.new("RGBA", alpha.size, "#a03144")
+    ImageDraw.Draw(pixels).rectangle((65, 119, 135, 129), fill="#ebce31")
+    pixels.putalpha(alpha)
+    return png_bytes(pixels)
+
+
+class FittingTests(unittest.TestCase):
+    def test_supported_profiles_export_independent_rgba_layers(self):
+        for profile in ("camisole", "tank", "strapless", "tee"):
+            with self.subTest(profile=profile):
+                alpha = top_mask(profile)
+                fitted = fit_garment(source(alpha), png_bytes(alpha), profile)
+                self.assertEqual(fitted.image.size, AVATAR_SIZE)
+                self.assertEqual(fitted.image.mode, "RGBA")
+                self.assertEqual(fitted.image.getpixel((0, 0)), (0, 0, 0, 0))
+                self.assertGreater(fitted.metadata["validation"]["triangles"], 20)
+                self.assertTrue(np.any(np.all(np.asarray(fitted.image) == (235, 206, 49, 255), axis=2)))
+                if profile == "strapless":
+                    self.assertNotIn("shoulder", fitted.metadata["targetLandmarks"])
+                if profile in {"camisole", "tank"}:
+                    self.assertEqual(fitted.image.getpixel((370, 397))[3], 0)
+
+    def test_corrections_use_source_image_coordinates_and_validate_order(self):
+        alpha = top_mask("strapless")
+        first = fit_garment(source(alpha), png_bytes(alpha), "strapless")
+        correction = dict(first.metadata["sourceLandmarks"])
+        fitted = fit_garment(source(alpha), png_bytes(alpha), "strapless", correction)
+        self.assertEqual(fitted.metadata["landmarkMethod"], "manual")
+        correction["hem"] = correction["waist"]
+        with self.assertRaisesRegex(FitError, "overlap"):
+            fit_garment(source(alpha), png_bytes(alpha), "strapless", correction)
+
+    def test_rejects_missing_straps_bad_masks_and_out_of_scope_profiles(self):
+        alpha = top_mask("strapless")
+        with self.assertRaisesRegex(FitError, "shoulder straps"):
+            fit_garment(source(alpha), png_bytes(alpha), "camisole")
+        with self.assertRaisesRegex(FitError, "mask do not match"):
+            fit_garment(source(alpha), png_bytes(top_mask("tee")), "strapless")
+        with self.assertRaisesRegex(FitError, "fitting profile"):
+            fit_garment(source(alpha), png_bytes(alpha), "jacket")
+
+    def test_reflected_triangle_is_rejected(self):
+        points = np.array(((1, 1), (8, 1), (1, 8)), dtype=float)
+        mesh = Mesh(points, points[[0, 2, 1]], [(0, 1, 2)], {}, {}, 1)
+        with self.assertRaisesRegex(FitError, "folded"):
+            fitting_image(Image.new("RGBA", (10, 10), "red"), mesh)
