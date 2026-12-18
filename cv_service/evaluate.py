@@ -10,6 +10,7 @@ from time import perf_counter
 import numpy as np
 from PIL import Image
 
+from .evaluation_metrics import recognition_metrics
 from .images import PhotoError, decode_photo
 from .pipeline import GarmentPipeline
 from .segmentation import ExtractionError
@@ -41,6 +42,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("manifest", type=Path, help="JSON array of file, category, and optional subcategory labels.")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--metrics-only", action="store_true", help="Skip writing intermediate images.")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     inputs = json.loads(args.manifest.read_text(encoding="utf-8-sig"))
@@ -57,12 +59,13 @@ def main():
             output = pipeline.process(data, compare_views=True)
             row["seconds"] = round(perf_counter() - start, 3)
             row.update(output.result)
-            for label, content in (("processed", output.processed), ("thumbnail", output.thumbnail), ("mask", output.mask)):
-                (args.output / f"{index:02d}-{label}.png").write_bytes(content)
-            with Image.open(args.output / f"{index:02d}-processed.png") as result:
-                decoded = decode_photo(data)
-                row["originalRgbPreserved"] = bool(np.array_equal(np.asarray(result)[:, :, :3], np.asarray(decoded)[:, :, :3]))
-                row["transparentFraction"] = round(float(np.mean(np.asarray(result)[:, :, 3] == 0)), 4)
+            if not args.metrics_only:
+                for label, content in (("processed", output.processed), ("thumbnail", output.thumbnail), ("mask", output.mask)):
+                    (args.output / f"{index:02d}-{label}.png").write_bytes(content)
+                with Image.open(args.output / f"{index:02d}-processed.png") as result:
+                    decoded = decode_photo(data)
+                    row["originalRgbPreserved"] = bool(np.array_equal(np.asarray(result)[:, :, :3], np.asarray(decoded)[:, :, :3]))
+                    row["transparentFraction"] = round(float(np.mean(np.asarray(result)[:, :, 3] == 0)), 4)
         except (ExtractionError, PhotoError) as error:
             row["seconds"] = round(perf_counter() - start, 3)
             row["error"] = str(error)
@@ -70,7 +73,10 @@ def main():
 
     summary = {"sampleCount": len(rows), "modelLoadSeconds": round(model_seconds, 2),
                "medianSeconds": statistics.median(row["seconds"] for row in rows) if rows else None,
-               "peakWorkingSetMiB": windows_peak_mib()}
+               "meanSeconds": round(statistics.mean(row["seconds"] for row in rows), 3) if rows else None,
+               "peakWorkingSetMiB": windows_peak_mib(), "metrics": recognition_metrics(rows),
+               "splits": {name: recognition_metrics([row for row in rows if row.get("split") == name])
+                          for name in sorted({row["split"] for row in rows if "split" in row})}}
     (args.output / "results.json").write_text(json.dumps({"summary": summary, "rows": rows}, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
     for row in rows:
