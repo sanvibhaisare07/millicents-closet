@@ -16,13 +16,17 @@ const maximumAttempts = 3;
 type Identity = ReturnType<typeof fitIdentity>;
 
 function fitIdentity(profile: FittingProfile, sourceKey: string, maskKey: string) {
-  return { profile, sourceKey, maskKey, avatarVersion: avatar.version, algorithmVersion: algorithm.version };
+  return { profile, sourceKey, maskKey, avatarVersion: avatar.version,
+    algorithmVersion: profile === "tank" ? algorithm.tankVersion : algorithm.version };
+}
+
+function matchesInput(fit: GarmentFitting | null, identity: Identity) {
+  return !!fit && !fit.stale && fit.profile === identity.profile && fit.sourceKey === identity.sourceKey &&
+    fit.maskKey === identity.maskKey && fit.avatarVersion === identity.avatarVersion;
 }
 
 function matches(fit: GarmentFitting | null, identity: Identity) {
-  return !!fit && !fit.stale && fit.profile === identity.profile && fit.sourceKey === identity.sourceKey &&
-    fit.maskKey === identity.maskKey && fit.avatarVersion === identity.avatarVersion &&
-    fit.algorithmVersion === identity.algorithmVersion;
+  return fit?.algorithmVersion === identity.algorithmVersion && matchesInput(fit, identity);
 }
 
 type Pair = [[number, number], [number, number]];
@@ -89,7 +93,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       if (edit && edit.sourceVersion !== identity.sourceKey) throw new WardrobeError("The processed photo changed. Inspect its current mask.", 409);
       if (!edit && state.status !== "idle" && !(retry && state.status === "failed")) return state;
       const correction = edit ? (edit.landmarks === null ? Prisma.DbNull : landmarkRows(edit.landmarks, fittingRows[identity.profile])) :
-        (matches(previous, identity) ? previous?.correction as Prisma.InputJsonValue | undefined : undefined) ?? Prisma.DbNull;
+        (matchesInput(previous, identity) ? previous?.correction as Prisma.InputJsonValue | undefined : undefined) ?? Prisma.DbNull;
       const data = {
         ...identity, revision: randomUUID(), status: "queued" as const, requestedAt: new Date(), correction,
         attempts: 0, stale: false, result: Prisma.DbNull, error: null, leaseUntil: null, leaseToken: null,
@@ -117,7 +121,11 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       status: "failed", leaseToken: null, leaseUntil: null, error: "Fitting was interrupted repeatedly. Try again.",
     } });
     const where: Prisma.GarmentFittingWhereInput = {
-      attempts: { lt: maximumAttempts }, stale: false, avatarVersion: avatar.version, algorithmVersion: algorithm.version,
+      attempts: { lt: maximumAttempts }, stale: false, avatarVersion: avatar.version,
+      AND: [{ OR: [
+        { profile: "tank", algorithmVersion: algorithm.tankVersion },
+        { profile: { not: "tank" }, algorithmVersion: algorithm.version },
+      ] }],
       OR: [{ status: "queued" }, expired(now)],
     };
     const job = await db.garmentFitting.findFirst({ where, orderBy: { requestedAt: "asc" } });

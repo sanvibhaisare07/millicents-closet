@@ -15,7 +15,7 @@ from .landmarks import extract
 from .mesh import Mesh, build_mesh, fitting_image
 from .profiles import FitError, PROFILES
 
-ALGORITHM_VERSION = json.loads((ROOT / "lib/fitting/engine.json").read_text(encoding="utf-8"))["version"]
+ALGORITHM = json.loads((ROOT / "lib/fitting/engine.json").read_text(encoding="utf-8"))
 
 
 @dataclass
@@ -58,7 +58,7 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     metadata = {
         "profile": profile,
         "avatarVersion": AVATAR["version"],
-        "algorithmVersion": ALGORITHM_VERSION,
+        "algorithmVersion": ALGORITHM["tankVersion" if profile == "tank" else "version"],
         "sourceSize": list(cutout.size),
         "sourceLandmarks": {key: (value / cutout.size).round(6).tolist() for key, value in mesh.source_landmarks.items()},
         "targetLandmarks": {key: (value / AVATAR_SIZE).round(6).tolist() for key, value in mesh.target_landmarks.items()},
