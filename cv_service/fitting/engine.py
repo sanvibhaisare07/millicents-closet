@@ -13,7 +13,9 @@ from ..images import png_bytes
 from .calibration import AVATAR, AVATAR_SIZE, ROOT
 from .landmarks import extract
 from .mesh import Mesh, build_mesh, fitting_image
-from .profiles import FitError, PROFILES
+from .profiles import FitError, PROFILES, SLEEVED_PROFILES
+from .sleeve_mesh import build_sleeved_mesh
+from .sleeves import extract_sleeves
 
 ALGORITHM = json.loads((ROOT / "lib/fitting/engine.json").read_text(encoding="utf-8"))
 
@@ -52,8 +54,15 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     coverage = (np.asarray(alpha) >= 128).mean()
     if not .015 < coverage < .995:
         raise FitError("The mask does not isolate a garment from its background.")
-    shape = extract(alpha, profile, correction)
-    mesh = build_mesh(shape, profile)
+    articulated = correction is None and profile in SLEEVED_PROFILES
+    if articulated:
+        off_shoulder = profile == "off-shoulder"
+        sleeves = extract_sleeves(alpha, off_shoulder=off_shoulder)
+        mesh = build_sleeved_mesh(sleeves, off_shoulder=off_shoulder)
+    else:
+        if profile == "off-shoulder":
+            raise FitError("Off-shoulder fitting requires automatic sleeve landmarks.")
+        mesh = build_mesh(extract(alpha, profile, correction), profile)
     fitted, validation = fitting_image(cutout, mesh)
     metadata = {
         "profile": profile,
@@ -63,6 +72,7 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         "sourceLandmarks": {key: (value / cutout.size).round(6).tolist() for key, value in mesh.source_landmarks.items()},
         "targetLandmarks": {key: (value / AVATAR_SIZE).round(6).tolist() for key, value in mesh.target_landmarks.items()},
         "landmarkMethod": "manual" if correction is not None else "silhouette",
+        **({"sleeveRegions": 2} if articulated else {}),
         "validation": {**validation, "foregroundCoverage": round(float(coverage), 4)},
         "elapsedMs": round((perf_counter() - start) * 1000),
         "processedAt": datetime.now(timezone.utc).isoformat(),

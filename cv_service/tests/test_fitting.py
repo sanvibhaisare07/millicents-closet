@@ -7,6 +7,7 @@ from cv_service.fitting.calibration import AVATAR_SIZE, ROOT
 from cv_service.fitting.engine import fit_garment
 from cv_service.fitting.mesh import Mesh, fitting_image
 from cv_service.fitting.profiles import FitError
+from cv_service.fitting.sleeves import extract_sleeves
 from cv_service.images import png_bytes
 
 
@@ -99,6 +100,37 @@ class FittingTests(unittest.TestCase):
         mesh = Mesh(points, points[[0, 2, 1]], [(0, 1, 2)], {}, {}, 1)
         with self.assertRaisesRegex(FitError, "folded"):
             fitting_image(Image.new("RGBA", (10, 10), "red"), mesh)
+
+    def test_short_sleeves_are_independent_panels_with_shared_underarms(self):
+        alpha = top_mask("tee")
+        result = fit_garment(source(alpha), png_bytes(alpha), "tee")
+        self.assertEqual(result.metadata["sleeveRegions"], 2)
+        self.assertEqual(len(result.mesh.region_lengths), 3)
+        with self.subTest("source and target share the same underarm seams"):
+            for vertices, landmarks in ((result.mesh.source, result.mesh.source_landmarks),
+                                        (result.mesh.target, result.mesh.target_landmarks)):
+                for point in landmarks["armpit"]:
+                    self.assertGreaterEqual(np.count_nonzero(np.all(vertices == point, axis=1)), 2)
+        self.assertGreater(result.mesh.target_landmarks["sleeve"][:, 1].mean(),
+                           result.mesh.target_landmarks["armpit"][:, 1].mean())
+
+    def test_no_sleeve_openings_means_no_sleeved_fit(self):
+        with self.assertRaisesRegex(FitError, "sleeves"):
+            extract_sleeves(top_mask("strapless"))
+
+    def test_long_sleeves_bend_down_past_the_elbows(self):
+        alpha = Image.new("L", (385, 260))
+        ImageDraw.Draw(alpha).polygon([
+            (120, 40), (154, 27), (176, 43), (204, 43), (226, 27), (260, 40), (302, 66),
+            (367, 185), (333, 201), (271, 104), (268, 221), (111, 221), (109, 106),
+            (46, 200), (10, 181), (74, 66),
+        ], fill=255)
+        shape = extract_sleeves(alpha)
+        self.assertFalse(any(sleeve.short for sleeve in shape.sleeves))
+        result = fit_garment(source(alpha), png_bytes(alpha), "tee")
+        self.assertGreater(result.metadata["validation"]["sourceCoverage"], .98)
+        self.assertGreater(min(result.mesh.target_landmarks["sleeve"][:, 1]), 690)
+        self.assertLess(max(result.mesh.target_landmarks["sleeve"][:, 1]), 880)
 
     def test_missing_straps_are_not_mistaken_for_a_tank(self):
         path = ROOT / "assets/millicents-closet-assets/clothing/cutouts/cream-camisole.png"

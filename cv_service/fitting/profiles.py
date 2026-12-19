@@ -1,4 +1,4 @@
-"""Profile-specific constraints for the first four top silhouettes."""
+"""Profile-specific constraints and the shared sleeved-top entry points."""
 from dataclasses import dataclass
 
 
@@ -13,6 +13,8 @@ class Profile:
     max_aspect: float
 
 
+SLEEVED_PROFILES = {"tee", "off-shoulder"}
+
 PROFILES = {
     "camisole": Profile(("shoulder", "neckline", "bust", "waist", "hem"), ("strapAttachment",),
                         ("strapSeatLeft", "strapSeatRight"), 1.01, .32, .60, 2.25),
@@ -23,6 +25,7 @@ PROFILES = {
     "tee": Profile(("shoulder", "sleeve", "armpit", "bust", "waist", "hem"), ("neckline",),
                    ("shoulderLeft", "shoulderRight"), 1.06, .25, .41, 1.65),
 }
+PROFILES["off-shoulder"] = PROFILES["tee"]
 
 
 class FitError(ValueError):

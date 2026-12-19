@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from .calibration import AVATAR, AVATAR_SIZE, body_landmarks
 from .landmarks import Shape
@@ -17,6 +17,7 @@ class Mesh:
     source_landmarks: dict[str, np.ndarray]
     target_landmarks: dict[str, np.ndarray]
     scale: float
+    region_lengths: tuple[int, ...] = ()
 
 
 def pair(left: float, right: float, y: float) -> np.ndarray:
@@ -181,11 +182,24 @@ def bilinear(pixels: np.ndarray, xy: np.ndarray) -> np.ndarray:
 
 def fitting_image(cutout: Image.Image, mesh: Mesh) -> tuple[Image.Image, dict]:
     width, height = AVATAR_SIZE
+    coverage = {}
+    if mesh.region_lengths:
+        sampled = Image.new("1", cutout.size)
+        draw = ImageDraw.Draw(sampled)
+        for triangle in mesh.triangles:
+            draw.polygon([tuple(mesh.source[i]) for i in triangle], fill=1)
+        visible = np.asarray(cutout.getchannel("A")) >= 128
+        retained = np.count_nonzero(visible & np.asarray(sampled)) / max(1, np.count_nonzero(visible))
+        if retained < .96:
+            raise FitError("The mesh could not retain enough of the sleeve and torso outline.")
+        coverage["sourceCoverage"] = round(float(retained), 4)
     rgba = np.asarray(cutout, dtype=np.float32) / 255
     rgba[:, :, :3] *= rgba[:, :, 3:4]
     output = np.zeros((height, width, 4), dtype=np.float32)
+    panel = np.zeros_like(output) if mesh.region_lengths else output
+    panel_ends = set(np.cumsum(mesh.region_lengths))
     distortions = []
-    for triangle in mesh.triangles:
+    for index, triangle in enumerate(mesh.triangles, start=1):
         src = mesh.source[list(triangle)]
         dst = mesh.target[list(triangle)]
         source_basis = (src[1:] - src[0]).T
@@ -205,7 +219,11 @@ def fitting_image(cutout: Image.Image, mesh: Mesh) -> tuple[Image.Image, dict]:
         weights = (xy - dst[0]) @ np.linalg.inv(target_basis).T
         inside = (weights >= -1e-8).all(axis=1) & (weights.sum(axis=1) <= 1 + 1e-8)
         source_xy = src[0] + weights[inside] @ source_basis.T
-        output[yy.ravel()[inside], xx.ravel()[inside]] = bilinear(rgba, source_xy)
+        panel[yy.ravel()[inside], xx.ravel()[inside]] = bilinear(rgba, source_xy)
+        if index in panel_ends:
+            output *= 1 - panel[:, :, 3:4]
+            output += panel
+            panel.fill(0)
     alpha = output[:, :, 3:4]
     np.divide(output[:, :, :3], alpha, out=output[:, :, :3], where=alpha > 0)
     result = Image.fromarray(np.rint(np.clip(output, 0, 1) * 255).astype(np.uint8))
@@ -213,4 +231,4 @@ def fitting_image(cutout: Image.Image, mesh: Mesh) -> tuple[Image.Image, dict]:
     if bounds is None or bounds[0] < 75 or bounds[2] > width - 55 or bounds[1] < 278 or bounds[3] > 900:
         raise FitError("The warped garment falls outside the calibrated upper body.")
     return result, {"maxAnisotropy": round(max(distortions), 3), "triangles": len(mesh.triangles),
-                    "alphaBounds": bounds, "scale": round(float(mesh.scale), 4)}
+                    "alphaBounds": bounds, "scale": round(float(mesh.scale), 4), **coverage}

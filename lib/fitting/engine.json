@@ -3,6 +3,7 @@
     "camisole": "section-mesh-camisole-v3",
     "tank": "section-mesh-tank-v3",
     "strapless": "section-mesh-v2",
-    "tee": "section-mesh-v2"
+    "tee": "articulated-top-v1",
+    "off-shoulder": "articulated-top-v1"
   }
 }
