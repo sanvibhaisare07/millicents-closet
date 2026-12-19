@@ -120,6 +120,8 @@ The automated wardrobe tests create their own SQLite database and image files. R
 
 An evaluation manifest is a JSON array with entries such as `{"file":"blue-jeans.jpg","category":"Bottoms","subcategory":"Jeans"}`. Paths are relative to the manifest. Use a null category for unsupported examples and `"expectedDecision":"review"` for ambiguous or multi-garment scenes. `--metrics-only` writes scores, average processing time, coverage and a confusion matrix without exporting intermediate photos. The evaluator sends image bytes to the model and uses manifest labels only for scoring.
 
+See the [Chunk 3C garment recognition report](docs/garment-recognition-chunk-3c.md) for the baseline, model comparisons and held-out results.
+
 ### Reanalyse recognition on a stored cutout
 
 Use **Wardrobe → garment → Reprocess photo** to redo background removal as well as recognition. Keep the replacement checkbox clear to preserve manual names and classifications. To update recognition while reusing the stored PNG and mask, send a recognised or reviewed garment's ID to the local endpoint after starting the app and worker.
