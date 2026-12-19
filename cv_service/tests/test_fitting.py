@@ -74,6 +74,17 @@ class FittingTests(unittest.TestCase):
                 self.assertLess(right - left, manual_right - manual_left)
                 np.testing.assert_allclose(fitted.mesh.target_landmarks[row][:, 1], manual.mesh.target_landmarks[row][:, 1], atol=.002)
 
+    def test_camisole_seats_the_straps_and_raises_the_cowl_without_shortening_the_top(self):
+        alpha = top_mask("camisole")
+        fitted = fit_garment(source(alpha), png_bytes(alpha), "camisole")
+        manual = fit_garment(source(alpha), png_bytes(alpha), "camisole", {
+            name: fitted.metadata["sourceLandmarks"][name]
+            for name in ("shoulder", "neckline", "bust", "waist", "hem")
+        })
+        self.assertLess(fitted.metadata["validation"]["alphaBounds"][1], manual.metadata["validation"]["alphaBounds"][1])
+        self.assertLess(fitted.mesh.target_landmarks["neckline"][0, 1], manual.mesh.target_landmarks["neckline"][0, 1])
+        self.assertEqual(fitted.metadata["validation"]["alphaBounds"][3], manual.metadata["validation"]["alphaBounds"][3])
+
     def test_rejects_missing_straps_bad_masks_and_out_of_scope_profiles(self):
         alpha = top_mask("strapless")
         with self.assertRaisesRegex(FitError, "shoulder straps"):

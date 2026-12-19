@@ -17,7 +17,7 @@ type Identity = ReturnType<typeof fitIdentity>;
 
 function fitIdentity(profile: FittingProfile, sourceKey: string, maskKey: string) {
   return { profile, sourceKey, maskKey, avatarVersion: avatar.version,
-    algorithmVersion: profile === "tank" ? algorithm.tankVersion : algorithm.version };
+    algorithmVersion: algorithm.versions[profile] };
 }
 
 function matchesInput(fit: GarmentFitting | null, identity: Identity) {
@@ -122,10 +122,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     } });
     const where: Prisma.GarmentFittingWhereInput = {
       attempts: { lt: maximumAttempts }, stale: false, avatarVersion: avatar.version,
-      AND: [{ OR: [
-        { profile: "tank", algorithmVersion: algorithm.tankVersion },
-        { profile: { not: "tank" }, algorithmVersion: algorithm.version },
-      ] }],
+      AND: [{ OR: Object.entries(algorithm.versions).map(([profile, algorithmVersion]) => ({ profile, algorithmVersion })) }],
       OR: [{ status: "queued" }, expired(now)],
     };
     const job = await db.garmentFitting.findFirst({ where, orderBy: { requestedAt: "asc" } });

@@ -23,9 +23,9 @@ def pair(left: float, right: float, y: float) -> np.ndarray:
     return np.array(((left, y), (right, y)), dtype=float)
 
 
-def fit_tank_contour(section: np.ndarray, source: dict[str, np.ndarray]) -> np.ndarray:
+def fit_sleeveless_contour(section: np.ndarray, source: dict[str, np.ndarray]) -> np.ndarray:
     y = section[:, 1].mean()
-    levels, left_edge, right_edge = np.array(AVATAR["tankTorsoOutlinePixels"]).T
+    levels, left_edge, right_edge = np.array(AVATAR["sleevelessTorsoOutlinePixels"]).T
     if y < levels[0]:
         return section
     left = np.interp(y, levels, left_edge)
@@ -38,7 +38,7 @@ def fit_tank_contour(section: np.ndarray, source: dict[str, np.ndarray]) -> np.n
     return pair(max(section[0, 0], left - ease), min(section[1, 0], right + ease), y)
 
 
-def row_targets(shape: Shape, profile_name: str) -> tuple[dict, float]:
+def row_targets(shape: Shape, profile_name: str) -> tuple[dict, float, float]:
     profile = PROFILES[profile_name]
     body = body_landmarks()
     rows = shape.landmarks
@@ -51,10 +51,13 @@ def row_targets(shape: Shape, profile_name: str) -> tuple[dict, float]:
     source_bust_y = rows["bust"][:, 1].mean()
     first_target = np.array([body[name] for name in profile.upper_target])
     _, source_top, _, _ = shape.bounds
+    fit_camisole = profile_name == "camisole" and bool(shape.contour)
     if profile_name == "strapless":
         visible_top = bust_y - 76
     elif profile_name == "tee":
         visible_top = body["neckCenter"][1] - 8
+    elif fit_camisole:
+        visible_top = first_target[:, 1].mean() - 22
     else:
         visible_top = first_target[:, 1].mean() - (15 if shape.contour else 9)
     upper_y = visible_top + (first_y - source_top) / (source_bust_y - source_top) * (bust_y - visible_top)
@@ -67,6 +70,10 @@ def row_targets(shape: Shape, profile_name: str) -> tuple[dict, float]:
         if y < source_bust_y:
             progress = (y - first_y) / (source_bust_y - first_y)
             target_y = upper_y + progress * (bust_y - upper_y)
+            if fit_camisole and name == "neckline":
+                # Keep the cowl above the base layer while limiting vertical compression.
+                neckline_limit = max(AVATAR["camisoleNecklineLimitY"], upper_y + (y - first_y) * scale * .60)
+                target_y = min(target_y, neckline_limit)
             if name == first and profile_name != "strapless":
                 reference = np.diff(first_target[:, 0])[0]
                 width = (.78 * reference + .22 * width) if profile_name == "tee" else reference
@@ -89,13 +96,13 @@ def row_targets(shape: Shape, profile_name: str) -> tuple[dict, float]:
         targets[name] = pair(centre + offset - width / 2, centre + offset + width / 2, target_y)
     if targets["hem"][:, 1].mean() > body["hipLeft"][1] + 50:
         raise FitError("The top would extend beyond the supported upper-body fitting area.")
-    return targets, scale
+    return targets, scale, visible_top
 
 
 def build_mesh(shape: Shape, profile_name: str) -> Mesh:
     profile = PROFILES[profile_name]
     required = profile.required
-    targets, scale = row_targets(shape, profile_name)
+    targets, scale, visible_top = row_targets(shape, profile_name)
     sources = [shape.landmarks[name] for name in required]
     destinations = [targets[name] for name in required]
     x0, y0, x1, y1 = shape.bounds
@@ -105,6 +112,8 @@ def build_mesh(shape: Shape, profile_name: str) -> Mesh:
         source_y = sources[edge][:, 1].mean()
         slope = ((destinations[edge][:, 1] - destinations[adjacent][:, 1]).mean() /
                  (source_y - sources[adjacent][:, 1].mean()))
+        if at == 0 and profile_name == "camisole" and shape.contour:
+            slope = (destinations[edge][:, 1].mean() - visible_top) / (source_y - y0)
         source_cap = pair(*sources[edge][:, 0], end_y)
         target_y = destinations[edge][:, 1].mean() + (end_y - source_y) * slope
         target_cap = pair(*destinations[edge][:, 0], target_y)
@@ -121,7 +130,7 @@ def build_mesh(shape: Shape, profile_name: str) -> Mesh:
             target_y = np.interp(y, source_y, target_rows[:, 0, 1])
             sources.append(contour)
             destinations.append(pair(left, right, target_y))
-        fitted_rows = [fit_tank_contour(section, shape.landmarks) for section in destinations]
+        fitted_rows = [fit_sleeveless_contour(section, shape.landmarks) for section in destinations]
         for index, name in enumerate(required, start=1):
             targets[name] = fitted_rows[index]
         sources, destinations = zip(*sorted(zip(sources, fitted_rows), key=lambda row: row[0][0, 1]))

@@ -37,7 +37,8 @@
     "sleeveOuterRight": [0.7038462, 0.2444224]
   },
   "occludedLandmarks": ["shoulderLeft", "strapSeatLeft", "armpitLeft"],
-  "tankTorsoOutlinePixels": [
+  "camisoleNecklineLimitY": 441,
+  "sleevelessTorsoOutlinePixels": [
     [421, 257, 497], [462, 247, 491], [490, 244, 489], [532, 252, 477],
     [580, 265, 466], [632, 274, 458], [660, 270, 463], [690, 260, 474],
     [739, 233, 500], [771, 216, 511]

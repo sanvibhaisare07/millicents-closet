@@ -1,4 +1,8 @@
 {
-  "version": "section-mesh-v2",
-  "tankVersion": "section-mesh-tank-v3"
+  "versions": {
+    "camisole": "section-mesh-camisole-v3",
+    "tank": "section-mesh-tank-v3",
+    "strapless": "section-mesh-v2",
+    "tee": "section-mesh-v2"
+  }
 }

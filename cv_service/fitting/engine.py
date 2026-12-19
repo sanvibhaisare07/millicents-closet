@@ -58,7 +58,7 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     metadata = {
         "profile": profile,
         "avatarVersion": AVATAR["version"],
-        "algorithmVersion": ALGORITHM["tankVersion" if profile == "tank" else "version"],
+        "algorithmVersion": ALGORITHM["versions"][profile],
         "sourceSize": list(cutout.size),
         "sourceLandmarks": {key: (value / cutout.size).round(6).tolist() for key, value in mesh.source_landmarks.items()},
         "targetLandmarks": {key: (value / AVATAR_SIZE).round(6).tolist() for key, value in mesh.target_landmarks.items()},

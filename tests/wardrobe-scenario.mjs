@@ -115,7 +115,7 @@ try {
   assert.equal((await fitting.request(job.id, true)).status, "queued");
   const secondFit = await fitting.claim();
   const landmarks = Object.fromEntries(fittingRows.camisole.map((name, i) => [name, [[.2, .1 + i * .1], [.8, .1 + i * .1]]]));
-  const result = { profile: "camisole", avatarVersion: avatar.version, algorithmVersion: algorithm.version, elapsedMs: 100,
+  const result = { profile: "camisole", avatarVersion: avatar.version, algorithmVersion: algorithm.versions.camisole, elapsedMs: 100,
     processedAt: new Date().toISOString(), landmarkMethod: "silhouette", sourceLandmarks: landmarks, targetLandmarks: landmarks };
   const overlay = await sharp({ create: { width: avatar.width, height: avatar.height, channels: 4, background: "#87654302" } }).png().toBuffer();
   await fitting.finish(job.id, secondFit.lease, result, photo(overlay));
@@ -156,14 +156,15 @@ try {
   await repo.update(job.id, { subcategory: "Tank Top" });
   const tank = await db.garment.findUniqueOrThrow({ where: { id: job.id } });
   await db.garmentFitting.update({ where: { garmentId: job.id }, data: {
-    profile: "tank", sourceKey: tank.processedKey, maskKey: tank.maskKey, stale: false, correction: landmarks,
+    profile: "tank", algorithmVersion: "section-mesh-v2", sourceKey: tank.processedKey, maskKey: tank.maskKey,
+    stale: false, correction: landmarks,
   } });
   assert.equal((await fitting.status(job.id)).status, "idle");
   assert.equal((await fitting.request(job.id)).status, "queued");
   const tankFit = await fitting.claim();
   assert.equal(tankFit.profile, "tank");
   assert.deepEqual(tankFit.correction, landmarks);
-  await fitting.finish(job.id, tankFit.lease, { ...result, profile: "tank", algorithmVersion: algorithm.tankVersion }, photo(overlay));
+  await fitting.finish(job.id, tankFit.lease, { ...result, profile: "tank", algorithmVersion: algorithm.versions.tank }, photo(overlay));
   assert.equal((await fitting.status(job.id)).status, "ready");
   await repo.delete(job.id);
   await repo.list();
