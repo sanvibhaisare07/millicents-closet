@@ -123,12 +123,38 @@ try {
   assert.equal(ready.status, "ready");
   assert.equal(await fitting.claim(), null);
   assert.deepEqual(await fitting.asset(job.id, ready.revision), overlay);
+  await repo.update(job.id, { name: "My silk top", colour: "Indigo" });
+  const pixelsBefore = await db.garment.findUniqueOrThrow({ where: { id: job.id } });
+  const activeFit = await db.garmentFitting.findUniqueOrThrow({ where: { garmentId: job.id } });
+  assert.equal((await queue.enqueue(job.id, false, true)).queued, true);
+  assert.equal((await queue.enqueue(job.id, false, true)).queued, false);
+  const semanticJob = await queue.claim();
+  assert.equal(semanticJob.recognitionOnly, true);
+  assert.equal(semanticJob.segmentation, "test");
+  await assert.rejects(queue.finish(job.id, semanticJob.lease, recognition, files), { status: 409 });
+  await queue.finish(job.id, semanticJob.lease, {
+    ...recognition, name: "Navy Camisole",
+    prediction: { ...recognition.prediction, category: "Tops", subcategory: "Camisole" },
+    models: { ...recognition.models, recognition: "millicent-3c.1" },
+  });
+  const reanalysed = await repo.get(job.id);
+  assert.equal(reanalysed.previousAnalysis.prediction.category, "Bottoms");
+  assert.equal(reanalysed.analysis.prediction.category, "Tops");
+  assert.equal(reanalysed.analysis.models.recognition, "millicent-3c.1");
+  assert.equal(reanalysed.name, "My silk top");
+  assert.equal(reanalysed.metadata.colour, "Indigo");
+  const pixelsAfter = await db.garment.findUniqueOrThrow({ where: { id: job.id } });
+  for (const key of ["originalKey", "processedKey", "maskKey", "thumbnailKey"]) assert.equal(pixelsAfter[key], pixelsBefore[key]);
+  assert.deepEqual(await fitting.asset(job.id, ready.revision), overlay);
   await queue.enqueue(job.id, false);
   const refreshed = await queue.claim();
   await queue.finish(job.id, refreshed.lease, recognition, files);
   await assert.rejects(fitting.asset(job.id, ready.revision), { status: 404 });
   assert.equal((await fitting.status(job.id)).status, "idle");
+  assert.equal((await db.garmentFitting.findUniqueOrThrow({ where: { garmentId: job.id } })).stale, true);
+  assert.deepEqual(await derived.read(activeFit.assetKey), overlay);
   await repo.delete(job.id);
+  await repo.list();
   assert.deepEqual(await readdir(wardrobePaths().derived), []);
 } finally {
   await db.$disconnect();

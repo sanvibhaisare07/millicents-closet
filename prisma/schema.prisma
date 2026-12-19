@@ -63,6 +63,8 @@ model Garment {
   palette           Json?
   attributes        Json?
   modelInfo         Json?
+  previousAnalysis  Json?
+  recognitionOnly   Boolean          @default(false)
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
   garmentFitting   GarmentFitting?
@@ -90,6 +92,7 @@ model GarmentFitting {
   correction      Json?
   result          Json?
   assetKey        String?
+  stale           Boolean @default(false)
   error           String?
   requestedAt     DateTime
   leaseToken      String?

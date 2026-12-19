@@ -69,8 +69,11 @@ export function parseVisionResult(value: unknown): VisionResult {
     if (!attributeKeys.has(key) || (attr.kind !== "observable" && attr.kind !== "inferred")) return invalid();
     attributes[key] = { value: shortText(attr.value, 100), kind: attr.kind, similarity: numbers(attr.similarity, -1, 1) };
   }
-  const models = Object.fromEntries(["segmentation", "classification", "attributePolicy", "colour"].map((key) =>
-    [key, shortText(object(fields.models)[key], 180)],
+  const modelFields = object(fields.models);
+  const modelKeys = ["segmentation", "classification", "attributePolicy", "colour"];
+  if (modelFields.recognition !== undefined) modelKeys.push("recognition");
+  const models = Object.fromEntries(modelKeys.map((key) =>
+    [key, shortText(modelFields[key], 180)],
   ));
   return { name: shortText(fields.name, 120), prediction, palette, attributes, models };
 }

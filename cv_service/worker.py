@@ -32,26 +32,37 @@ async def read_asset(client: httpx.AsyncClient, garment_id: str, variant: str) -
 async def process_job(client: httpx.AsyncClient, job: dict, pipeline: GarmentPipeline, inference_lock: asyncio.Lock):
     garment_id = str(UUID(job["id"]))
     lease = str(UUID(job["lease"]))
+    destination = f"{JOB_PATH}/{garment_id}"
     try:
         photo = await read_asset(client, garment_id, "original")
-        async with inference_lock:
-            processed = await asyncio.to_thread(pipeline.process, photo)
+        if job.get("recognitionOnly"):
+            cutout, mask = await asyncio.gather(read_asset(client, garment_id, "processed"), read_asset(client, garment_id, "mask"))
+            async with inference_lock:
+                analysis = await asyncio.to_thread(pipeline.reanalyze, photo, cutout, mask, job["segmentation"])
+            result = await client.post(destination, json={"lease": lease, "result": analysis})
+        else:
+            async with inference_lock:
+                processed = await asyncio.to_thread(pipeline.process, photo)
+            result = await client.post(destination, data={
+                "lease": lease, "result": json.dumps(processed.result, ensure_ascii=False),
+            }, files={
+                "processed": ("processed.png", processed.processed, "image/png"),
+                "thumbnail": ("thumbnail.png", processed.thumbnail, "image/png"),
+                "mask": ("mask.png", processed.mask, "image/png"),
+            })
     except (PhotoError, ExtractionError) as error:
-        result = await client.post(f"{JOB_PATH}/{garment_id}", json={"lease": lease, "error": str(error)})
+        result = await client.post(destination, json={"lease": lease, "error": str(error)})
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code != 404:
+            raise
+        result = await client.post(destination, json={"lease": lease,
+            "error": "A source image is unavailable. Reprocess the original photo if it still exists."})
     except httpx.HTTPError:
         raise
     except Exception:
         LOGGER.exception("Local model inference failed for a queued garment.")
-        result = await client.post(f"{JOB_PATH}/{garment_id}", json={
+        result = await client.post(destination, json={
             "lease": lease, "error": "Local inference failed. Check the vision service log and retry.",
-        })
-    else:
-        result = await client.post(f"{JOB_PATH}/{garment_id}", data={
-            "lease": lease, "result": json.dumps(processed.result, ensure_ascii=False),
-        }, files={
-            "processed": ("processed.png", processed.processed, "image/png"),
-            "thumbnail": ("thumbnail.png", processed.thumbnail, "image/png"),
-            "mask": ("mask.png", processed.mask, "image/png"),
         })
     if result.status_code not in {404, 409}:
         result.raise_for_status()

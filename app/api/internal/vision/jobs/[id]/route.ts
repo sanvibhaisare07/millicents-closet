@@ -9,12 +9,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { id } = await params;
     const repository = processing();
     if (request.headers.get("content-type")?.split(";")[0] === "application/json") {
-      const body = await requestBody(request, "application/json", 8_192).json()
+      const body = await requestBody(request, "application/json", 32_768).json()
         .catch((error: unknown) => { throw invalidBody(error); });
-      if (typeof body?.lease !== "string" || typeof body.error !== "string") {
-        throw new WardrobeError("The processing error requires a lease and message.");
+      if (typeof body?.lease !== "string" || Object.hasOwn(body, "result") === Object.hasOwn(body, "error")) {
+        throw new WardrobeError("The worker must return a lease and either metadata or an error.");
       }
-      await repository.fail(id, body.lease, body.error);
+      if (Object.hasOwn(body, "error")) {
+        if (typeof body.error !== "string") throw new WardrobeError("The processing error must be a message.");
+        await repository.fail(id, body.lease, body.error);
+      } else {
+        await repository.finish(id, body.lease, body.result);
+      }
     } else {
       const form = await requestBody(request, "multipart/form-data", 18 * 1024 * 1024).formData()
         .catch((error: unknown) => { throw invalidBody(error); });

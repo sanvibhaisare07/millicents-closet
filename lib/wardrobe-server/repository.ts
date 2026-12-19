@@ -62,6 +62,7 @@ function garmentResponse(row: GarmentRow): WardrobeGarment {
       attributes: attributes ?? undefined,
       models: models ?? undefined,
     } : undefined,
+    previousAnalysis: (row.previousAnalysis ?? undefined) as WardrobeGarment["previousAnalysis"],
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

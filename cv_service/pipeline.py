@@ -8,7 +8,7 @@ from .classification import CATEGORY_REVIEW, GarmentClassifier
 from .colour import dominant_palette
 from .config import CLIP_REVISION, THUMBNAIL_EDGE
 from .download_models import checked_models
-from .images import decode_photo, png_bytes
+from .images import PhotoError, decode_photo, png_bytes
 from .pattern import stripe_evidence
 from .segmentation import Segmenter, has_separate_foregrounds, shoulder_structure
 
@@ -49,7 +49,27 @@ class GarmentPipeline:
         intact = intact_bundled_source(data)
         photo = decode_photo(intact if intact is not None else data)
         cutout, mask, source = self.segmenter.extract(photo)
+        if intact is not None:
+            source += " from matched bundled source"
         subject = cutout.crop(mask.getbbox())
+        thumbnail = subject.copy()
+        thumbnail.thumbnail((THUMBNAIL_EDGE, THUMBNAIL_EDGE), Image.Resampling.LANCZOS)
+        return ProcessedGarment(
+            result=self.analyze(photo, cutout, mask, source, compare_views=compare_views),
+            processed=png_bytes(cutout), thumbnail=png_bytes(thumbnail), mask=png_bytes(mask),
+        )
+
+    def reanalyze(self, data: bytes, processed: bytes, segmentation: bytes, source: str) -> dict:
+        intact = intact_bundled_source(data)
+        photo = decode_photo(intact if intact is not None else data)
+        cutout = decode_photo(processed)
+        mask = decode_photo(segmentation).convert("L")
+        if cutout.size != mask.size or cutout.getchannel("A").tobytes() != mask.tobytes() or not mask.getbbox():
+            raise PhotoError("The stored cutout and mask do not match. Reprocess the original photo.")
+        return self.analyze(photo, cutout, mask, source)
+
+    def analyze(self, photo: Image.Image, cutout: Image.Image, mask: Image.Image, source: str,
+                *, compare_views: bool = False) -> dict:
         comparison = {} if compare_views else None
         prediction, attributes = self.classifier.classify(
             photo, cutout, has_separate_foregrounds(mask), comparison, shoulders=shoulder_structure(mask),
@@ -60,22 +80,18 @@ class GarmentPipeline:
                 attributes["pattern"] = {"value": "Striped", "kind": "observable", "similarity": stripes}
         palette = []
         if prediction["reviewReason"] in (None, CATEGORY_REVIEW):
-            palette = dominant_palette(cutout, check_background=source != "existing alpha")
-        thumbnail = subject.copy()
-        thumbnail.thumbnail((THUMBNAIL_EDGE, THUMBNAIL_EDGE), Image.Resampling.LANCZOS)
-        return ProcessedGarment(
-            result={
-                "name": garment_name(prediction, palette, attributes),
-                "prediction": prediction,
-                "palette": palette,
-                "attributes": attributes,
-                **({"viewComparison": comparison} if comparison is not None else {}),
-                "models": {
-                    "segmentation": f"{source} from matched bundled source" if intact is not None else source,
-                    "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
-                    "attributePolicy": "clip-multiview-v3",
-                    "colour": "foreground-weighted-lab-v3",
-                },
+            palette = dominant_palette(cutout, check_background=not source.startswith("existing alpha"))
+        return {
+            "name": garment_name(prediction, palette, attributes),
+            "prediction": prediction,
+            "palette": palette,
+            "attributes": attributes,
+            **({"viewComparison": comparison} if comparison is not None else {}),
+            "models": {
+                "segmentation": source,
+                "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
+                "attributePolicy": "clip-multiview-v3",
+                "colour": "foreground-weighted-lab-v3",
+                "recognition": "millicent-3c.1",
             },
-            processed=png_bytes(cutout), thumbnail=png_bytes(thumbnail), mask=png_bytes(mask),
-        )
+        }

@@ -118,7 +118,21 @@ The automated wardrobe tests create their own SQLite database and image files. R
 & .\.venv\Scripts\python.exe -m cv_service.evaluate path\to\manifest.json --output .millicent-data\evaluation
 ```
 
-An evaluation manifest is a JSON array with entries such as `{"file":"blue-jeans.jpg","category":"Bottoms","subcategory":"Jeans"}`. Paths are relative to the manifest. Use a null category for unsupported or multi-garment examples.
+An evaluation manifest is a JSON array with entries such as `{"file":"blue-jeans.jpg","category":"Bottoms","subcategory":"Jeans"}`. Paths are relative to the manifest. Use a null category for unsupported examples and `"expectedDecision":"review"` for ambiguous or multi-garment scenes. `--metrics-only` writes scores, average processing time, coverage and a confusion matrix without exporting intermediate photos. The evaluator sends image bytes to the model and uses manifest labels only for scoring.
+
+### Reanalyse recognition on a stored cutout
+
+Use **Wardrobe → garment → Reprocess photo** to redo background removal as well as recognition. Keep the replacement checkbox clear to preserve manual names and classifications. To update recognition while reusing the stored PNG and mask, send a recognised or reviewed garment's ID to the local endpoint after starting the app and worker.
+
+```powershell
+$garment = '<garment-id>'
+$item = "http://127.0.0.1:3000/api/garments/$garment"
+Invoke-RestMethod "$item/process" -Method Post -ContentType 'application/json' `
+  -Body '{"recognitionOnly":true,"replaceManual":false}'
+Invoke-RestMethod $item | Select-Object -ExpandProperty data
+```
+
+Refresh after processing completes to compare `analysis` and `previousAnalysis`. The previous snapshot includes the generated name, model versions, palette, attributes and prediction. Reanalysis keeps the original and derived PNGs. A change that invalidates a fitted preview marks it stale and keeps its stored file until a new fitting replaces it or the garment is deleted.
 
 ## Previous prototype notes
 

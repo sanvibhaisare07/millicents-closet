@@ -20,7 +20,7 @@ function fitIdentity(profile: FittingProfile, sourceKey: string, maskKey: string
 }
 
 function matches(fit: GarmentFitting | null, identity: Identity) {
-  return !!fit && fit.profile === identity.profile && fit.sourceKey === identity.sourceKey &&
+  return !!fit && !fit.stale && fit.profile === identity.profile && fit.sourceKey === identity.sourceKey &&
     fit.maskKey === identity.maskKey && fit.avatarVersion === identity.avatarVersion &&
     fit.algorithmVersion === identity.algorithmVersion;
 }
@@ -92,7 +92,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
         (matches(previous, identity) ? previous?.correction as Prisma.InputJsonValue | undefined : undefined) ?? Prisma.DbNull;
       const data = {
         ...identity, revision: randomUUID(), status: "queued" as const, requestedAt: new Date(), correction,
-        attempts: 0, assetKey: null, result: Prisma.DbNull, error: null, leaseUntil: null, leaseToken: null,
+        attempts: 0, stale: false, result: Prisma.DbNull, error: null, leaseUntil: null, leaseToken: null,
       };
       if (previous) {
         const { count } = await db.garmentFitting.updateMany({ where: { garmentId: id, revision: previous.revision, status: previous.status }, data });
@@ -117,7 +117,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       status: "failed", leaseToken: null, leaseUntil: null, error: "Fitting was interrupted repeatedly. Try again.",
     } });
     const where: Prisma.GarmentFittingWhereInput = {
-      attempts: { lt: maximumAttempts }, avatarVersion: avatar.version, algorithmVersion: algorithm.version,
+      attempts: { lt: maximumAttempts }, stale: false, avatarVersion: avatar.version, algorithmVersion: algorithm.version,
       OR: [{ status: "queued" }, expired(now)],
     };
     const job = await db.garmentFitting.findFirst({ where, orderBy: { requestedAt: "asc" } });
@@ -144,7 +144,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
 
   function attachable(id: string, lease: string): Prisma.GarmentFittingWhereInput {
     if (!isGarmentId(id) || !isGarmentId(lease)) throw new WardrobeError("Invalid fitting job.");
-    return { garmentId: id, status: "fitting", leaseToken: lease, leaseUntil: { gt: new Date() },
+    return { garmentId: id, stale: false, status: "fitting", leaseToken: lease, leaseUntil: { gt: new Date() },
       garment: { processingStatus: "completed" } };
   }
 

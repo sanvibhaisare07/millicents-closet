@@ -34,6 +34,7 @@ export interface WardrobeGarment extends Garment {
   processingStatus: "pending" | "processing" | "completed" | "needs_review" | "failed";
   queued: boolean;
   analysis?: GarmentAnalysis;
+  previousAnalysis?: GarmentAnalysis & { generatedName?: string; processedAt?: string };
   generatedName?: string;
   processingError?: string;
   processedAt?: string;
