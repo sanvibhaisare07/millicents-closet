@@ -6,12 +6,12 @@ import numpy as np
 from PIL import Image, ImageCms, ImageDraw
 
 from cv_service.bundled_sources import intact_bundled_source
-from cv_service.classification import decide_category
+from cv_service.classification import FOREGROUND_REVIEW, GarmentClassifier, decide_category
 from cv_service.colour import colour_name, dominant_palette, lab
 from cv_service.images import PhotoError, decode_photo, png_bytes
 from cv_service.pipeline import garment_name
 from cv_service.pattern import stripe_evidence
-from cv_service.segmentation import Segmenter, has_separate_foregrounds, refine_matte, shoulder_structure
+from cv_service.segmentation import Segmenter, has_separate_foregrounds, has_short_legs, refine_matte, shoulder_structure
 
 
 class VisionTests(unittest.TestCase):
@@ -151,6 +151,36 @@ class VisionTests(unittest.TestCase):
         close = [("Tops", 0.28), ("Outerwear", 0.27)]
         self.assertIn("ambiguous", decide_category(close)[1])
         self.assertEqual(decide_category(close, view_margin=.012), ("Tops", None))
+
+    def test_consistent_bottoms_can_be_catalogued_while_reporting_the_wearer(self):
+        classifier = GarmentClassifier.__new__(GarmentClassifier)
+
+        def rank(_view, labels):
+            values = {"Unsupported object": .15, "Multiple garments": .17, "Person in foreground": .29,
+                      "Garment alone": .22, "Visible body details": .30, "Isolated flat lay": .24}
+            return [(label, values[label]) for label in labels]
+
+        classifier.rank = rank
+        for category, agrees, expected in (("Bottoms", True, None), ("Bottoms", False, FOREGROUND_REVIEW),
+                                          ("Tops", True, FOREGROUND_REVIEW)):
+            with self.subTest(category=category, agrees=agrees):
+                views = dict.fromkeys(("original", "cutout", "paddedCrop"), None)
+                ranked = [(category, .30), ("Dresses", .27)]
+                view_ranks = dict.fromkeys(views, ranked)
+                if not agrees:
+                    view_ranks["cutout"] = [("Dresses", .28), (category, .27)]
+                _, reason, info = classifier.validate(views, view_ranks, dict.fromkeys(views, ("Jeans", .30)), ranked, None, agrees)
+                self.assertEqual(reason, expected)
+                self.assertTrue(info["containsWearer"])
+
+    def test_short_legs_require_a_waist_and_a_persistent_gap(self):
+        for height, split, expected in ((78, True, True), (78, False, False), (154, True, False)):
+            mask = Image.new("L", (120, height + 12))
+            draw = ImageDraw.Draw(mask)
+            draw.rectangle((12, 6, 107, height + 5), fill=255)
+            if split:
+                draw.rectangle((53, round(.58 * height), 66, height + 5), fill=0)
+            self.assertEqual(has_short_legs(mask), expected)
 
     def test_generated_name_uses_only_accepted_values(self):
         prediction = {"category": "Tops", "subcategory": "Tank Top", "reviewReason": None}

@@ -74,12 +74,13 @@ class GarmentPipeline:
         prediction, attributes = self.classifier.classify(
             photo, cutout, has_separate_foregrounds(mask), comparison, shoulders=shoulder_structure(mask),
         )
-        if not prediction["reviewReason"]:
+        contains_wearer = prediction.get("containsWearer", False)
+        if not prediction["reviewReason"] and not contains_wearer:
             stripes = stripe_evidence(cutout)
             if stripes and attributes.get("pattern", {}).get("value") in (None, "Solid", "Striped"):
                 attributes["pattern"] = {"value": "Striped", "kind": "observable", "similarity": stripes}
         palette = []
-        if prediction["reviewReason"] in (None, CATEGORY_REVIEW):
+        if not contains_wearer and prediction["reviewReason"] in (None, CATEGORY_REVIEW):
             palette = dominant_palette(cutout, check_background=not source.startswith("existing alpha"))
         return {
             "name": garment_name(prediction, palette, attributes),
@@ -90,8 +91,8 @@ class GarmentPipeline:
             "models": {
                 "segmentation": source,
                 "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
-                "attributePolicy": "clip-multiview-v3",
+                "attributePolicy": "clip-multiview-v4",
                 "colour": "foreground-weighted-lab-v3",
-                "recognition": "millicent-3c.1",
+                "recognition": "millicent-3c.2",
             },
         }

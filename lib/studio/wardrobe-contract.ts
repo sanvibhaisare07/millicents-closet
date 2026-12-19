@@ -47,6 +47,7 @@ export interface GarmentAnalysis {
     category: GarmentCategory | null;
     subcategory: string | null;
     reviewReason: string | null;
+    containsWearer?: boolean;
     scores: { label: string; similarity: number }[];
   };
   palette?: { name: string; family?: string; hex: string; proportion: number }[];

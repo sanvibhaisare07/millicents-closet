@@ -10,6 +10,7 @@ from .labels import (
     STRAP_PROMPTS, SUBCATEGORY_ALIASES, SUBCATEGORY_PROMPTS, TRIM_PROMPTS, UNKNOWN,
 )
 from .runtime import cpu_session
+from .segmentation import has_short_legs
 
 CATEGORY_MIN = 0.20
 CATEGORY_MARGIN = 0.016
@@ -23,6 +24,7 @@ FOREGROUND_REVIEW = "The cutout may include the person wearing the garment. Try 
 UNSUPPORTED_REVIEW = "This may be an unsupported object. Check the photo before assigning a category."
 MULTIPLE_REVIEW = "A photo may contain multiple garments. Review it or upload each piece separately."
 SLEEVELESS_TOPS = {"Camisole", "Tank Top", "Strapless Top", "Corset", "Crop Top"}
+PANTS_SUBTYPES = {"Jeans", "Trousers", "Shorts", "Leggings"}
 
 
 def unit(rows: np.ndarray) -> np.ndarray:
@@ -137,6 +139,7 @@ class GarmentClassifier:
         views_agree = all(order[0][0] == ranked[0][0] for order in view_ranks.values())
         category, reason, diagnostics = self.validate(views, view_ranks, view_subtypes, ranked,
                                                       shoulders if has_neckline_evidence else None, views_agree)
+        wearing = diagnostics["containsWearer"]
         if separate_foregrounds and reason in (None, CATEGORY_REVIEW):
             reason = "More than one distinct foreground was detected. Check that the photo contains one garment."
         subcategory, similarity = subtypes[0]
@@ -144,11 +147,17 @@ class GarmentClassifier:
         subtype_margin = .0045 if subtype_agrees else SUBCATEGORY_MARGIN
         if similarity < CATEGORY_MIN or similarity - subtypes[1][1] < subtype_margin:
             subcategory = None
-        if has_neckline_evidence:
+        if wearing:
+            subcategory = None
+        if has_neckline_evidence and not wearing:
             if shoulders == "Spaghetti Straps":
                 subcategory = "Camisole"
             elif shoulders == "Strapless" and subtypes[0][0] != "Corset":
                 subcategory = "Strapless Top"
+        if category == "Bottoms" and not reason and not wearing and subtypes[0][0] in PANTS_SUBTYPES:
+            shorts_score = dict(subtypes)["Shorts"]
+            if shorts_score >= CATEGORY_MIN and similarity - shorts_score <= .018 and has_short_legs(cutout.getchannel("A")):
+                subcategory = "Shorts"
         if category is None:
             subcategory = None
         fine_scores = subtypes[:3]
@@ -158,6 +167,7 @@ class GarmentClassifier:
             "category": category,
             "subcategory": subcategory,
             "reviewReason": reason,
+            **({"containsWearer": True} if wearing else {}),
             "scores": [{"label": label, "similarity": round(value, 5)}
                        for label, value in (*ranked, *fine_scores, *self.rank(coarse, REJECTION_PROMPTS))],
         }
@@ -175,7 +185,7 @@ class GarmentClassifier:
                 view_subcategory, subtype_score = self.rank(embedding, CATEGORIES[view_category])[0]
                 comparison[name] = {"category": view_category, "subcategory": view_subcategory,
                                     "categorySimilarity": round(view_score, 5), "subcategorySimilarity": round(subtype_score, 5)}
-        if reason:
+        if reason or wearing:
             return prediction, {}
         attributes = self.attributes(fine, category)
         if category in {"Tops", "Dresses"}:
@@ -211,10 +221,14 @@ class GarmentClassifier:
         subject = evidence["paddedCrop"]
         wearing = ((person_votes >= 2 and subject["bodyDetails"] >= PERSON_MARGIN) or
                    (context_votes >= 2 and subject["person"] >= .012 and subject["bodyDetails"] >= -.012))
-        if reason in (None, CATEGORY_REVIEW) and wearing:
+        consistent_worn_category = (reason is None and category in {"Bottoms", "Outerwear"} and views_agree
+                                    and not unsupported and not multiple)
+        if wearing and reason in (None, CATEGORY_REVIEW) and not consistent_worn_category:
             reason = FOREGROUND_REVIEW
-        return category, reason, {"viewEvidence": {name: {key: round(score, 5) for key, score in signals.items()}
-                                                   for name, signals in evidence.items()}}
+        return category, reason, {
+            "containsWearer": wearing,
+            "viewEvidence": {name: {key: round(score, 5) for key, score in signals.items()} for name, signals in evidence.items()},
+        }
 
     def attributes(self, embedding: np.ndarray, category: str) -> dict:
         result = {}

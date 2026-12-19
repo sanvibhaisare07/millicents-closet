@@ -4,7 +4,7 @@ import avatar from "../fitting/avatar.json" with { type: "json" };
 import algorithm from "../fitting/engine.json" with { type: "json" };
 import { fittingProfile, fittingRows, type FittingProfile, type FittingStatus } from "../fitting/contract.ts";
 import { Prisma, type GarmentFitting, type PrismaClient } from "../../generated/prisma/client.ts";
-import { WardrobeError } from "../studio/wardrobe-contract.ts";
+import { WardrobeError, type GarmentAnalysis } from "../studio/wardrobe-contract.ts";
 import { clearDuePhotos, clearPhoto, type WardrobePhotoStores } from "./asset-cleanup.ts";
 import { database } from "./database.ts";
 import { validateImage } from "./images.ts";
@@ -56,7 +56,8 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     if (!garment) throw new WardrobeError("Garment not found.", 404);
     const profile = fittingProfile(garment.category, garment.subcategory);
     const previous = garment.garmentFitting;
-    const message = (garment.prediction as { reviewReason?: string } | null)?.reviewReason;
+    const prediction = garment.prediction as GarmentAnalysis["prediction"] | null;
+    const message = prediction?.reviewReason;
     if (!profile) {
       const message = garment.category === "Tops" ?
         "Fitted previews support camisoles, tank tops, strapless tops, and short-sleeved T-shirts." :
@@ -69,7 +70,8 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     if (!garment.processedKey || !garment.maskKey || garment.processingStatus !== "completed") {
       return { state: { status: "unavailable", profile, message: "Finish processing this photo in Wardrobe before fitting." } as FittingStatus };
     }
-    if (message?.includes("person wearing") || message?.includes("distinct foreground") || message?.includes("multiple garments")) {
+    if (prediction?.containsWearer || message?.includes("person wearing") || message?.includes("distinct foreground") ||
+        message?.includes("multiple garments")) {
       return { state: { status: "unavailable", profile, message: "Try a front-facing photo of the garment by itself." } as FittingStatus };
     }
     const identity = fitIdentity(profile, garment.processedKey, garment.maskKey);

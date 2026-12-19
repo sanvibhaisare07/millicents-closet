@@ -43,9 +43,11 @@ export function parseVisionResult(value: unknown): VisionResult {
   const category = proposal.category;
   const reviewReason = proposal.reviewReason === null ? null : shortText(proposal.reviewReason, 220);
   if (!isGarmentCategory(category) && (category !== null || !reviewReason)) return invalid();
+  if (proposal.containsWearer !== undefined && typeof proposal.containsWearer !== "boolean") return invalid();
   const prediction = {
     category,
     reviewReason,
+    ...(proposal.containsWearer !== undefined ? { containsWearer: proposal.containsWearer } : {}),
     subcategory: proposal.subcategory === null ? null : shortText(proposal.subcategory, 100),
     scores: list(proposal.scores, 16).map((value) => {
       const score = object(value);

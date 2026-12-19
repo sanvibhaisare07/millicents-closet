@@ -72,6 +72,29 @@ def shoulder_structure(mask: Image.Image) -> str | None:
     return None
 
 
+def has_short_legs(mask: Image.Image) -> bool:
+    """Detect a connected waist above two short legs in a frontal cutout."""
+    solid = np.asarray(mask) >= 155
+    rows, columns = np.nonzero(solid)
+    if not rows.size:
+        return False
+    shape = solid[rows.min():rows.max() + 1, columns.min():columns.max() + 1]
+    height, width = shape.shape
+    if min(height, width) < 28 or height > 1.06 * width:
+        return False
+    waist = shape[round(.25 * (height - 1))]
+    if waist.sum() < .55 * width or not waist[width // 2]:
+        return False
+    split = 0
+    for fraction in (.78, .84, .89, .92, .95, .97):
+        row = shape[round(fraction * (height - 1))]
+        edges = np.flatnonzero(np.diff(np.r_[False, row, False]))
+        if len(edges) == 4:
+            a, b, c, d = edges
+            split += min(b - a, d - c) >= .16 * width and c - b >= .018 * width and b <= .60 * width and c >= .40 * width
+    return split >= 3
+
+
 def box_mean(values: np.ndarray, radius: int) -> np.ndarray:
     width = 2 * radius + 1
     extended = np.pad(values, radius, mode="edge")

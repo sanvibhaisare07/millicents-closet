@@ -166,6 +166,14 @@ try {
   assert.deepEqual(tankFit.correction, landmarks);
   await fitting.finish(job.id, tankFit.lease, { ...result, profile: "tank", algorithmVersion: algorithm.versions.tank }, photo(overlay));
   assert.equal((await fitting.status(job.id)).status, "ready");
+  await queue.enqueue(job.id, false, true);
+  const wornTop = await queue.claim();
+  await queue.finish(job.id, wornTop.lease, {
+    ...recognition, name: "Tank Top",
+    prediction: { ...recognition.prediction, category: "Tops", subcategory: "Tank Top", containsWearer: true },
+  });
+  assert.equal((await repo.get(job.id)).analysis.prediction.containsWearer, true);
+  assert.equal((await fitting.status(job.id)).status, "unavailable");
   await repo.delete(job.id);
   await repo.list();
   assert.deepEqual(await readdir(wardrobePaths().derived), []);
