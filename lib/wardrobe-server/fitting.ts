@@ -54,18 +54,20 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
   async function input(id: string) {
     const garment = isGarmentId(id) && await db.garment.findUnique({ where: { id }, include: { garmentFitting: true } });
     if (!garment) throw new WardrobeError("Garment not found.", 404);
-    const profile = fittingProfile(garment.category, garment.subcategory);
+    const attributes = garment.attributes as GarmentAnalysis["attributes"] | null;
+    const profile = fittingProfile(garment.category, garment.subcategory, {
+      neckline: garment.neckline ?? attributes?.neckline?.value,
+      sleeveLength: garment.sleeveLength ?? attributes?.sleeveLength?.value,
+      sleeveType: attributes?.sleeveType?.value, strapType: attributes?.strapType?.value,
+    });
     const previous = garment.garmentFitting;
     const prediction = garment.prediction as GarmentAnalysis["prediction"] | null;
     const message = prediction?.reviewReason;
     if (!profile) {
       const message = garment.category === "Tops" ?
-        "Fitted previews support camisoles, tank tops, strapless tops, and short-sleeved T-shirts." :
+        "Fitted previews need a supported top type or visible strap or sleeve details." :
         "This garment is available for outfit planning.";
       return { state: { status: "unsupported", message } as FittingStatus };
-    }
-    if (profile === "tee" && /\blong\b|three[ -]quarter|3\/4/i.test(garment.sleeveLength ?? "")) {
-      return { state: { status: "unsupported", message: "Only short-sleeved T-shirts have fitted previews." } as FittingStatus };
     }
     if (!garment.processedKey || !garment.maskKey || garment.processingStatus !== "completed") {
       return { state: { status: "unavailable", profile, message: "Finish processing this photo in Wardrobe before fitting." } as FittingStatus };
@@ -92,6 +94,9 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     for (let attempt = 0; attempt < 4; attempt++) {
       const { identity, previous, state } = await input(id);
       if (!identity) return state;
+      if (edit && edit.landmarks !== null && identity.profile === "off-shoulder") {
+        throw new WardrobeError("Off-shoulder fitting uses automatically detected sleeve landmarks.", 422);
+      }
       if (edit && edit.sourceVersion !== identity.sourceKey) throw new WardrobeError("The processed photo changed. Inspect its current mask.", 409);
       if (!edit && state.status !== "idle" && !(retry && state.status === "failed")) return state;
       const correction = edit ? (edit.landmarks === null ? Prisma.DbNull : landmarkRows(edit.landmarks, fittingRows[identity.profile])) :

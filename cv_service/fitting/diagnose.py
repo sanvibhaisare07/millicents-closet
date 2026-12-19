@@ -5,24 +5,37 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
 
-from .calibration import avatar_photo, calibration_preview
+from .calibration import AVATAR, avatar_photo, calibration_preview
 from .engine import fit_garment
 from .profiles import FitError, PROFILES
 
 
-def annotated(image, landmarks, mesh_nodes, triangles):
+def annotated(image, landmarks, mesh_nodes, triangles, regions=()):
     canvas = Image.new("RGBA", image.size, "#ddd3ca")
     canvas.alpha_composite(image.convert("RGBA"))
     draw = ImageDraw.Draw(canvas)
-    for triangle in triangles:
+    sleeve_end = sum(regions[:2])
+    for index, triangle in enumerate(triangles):
         points = [tuple(mesh_nodes[index]) for index in (*triangle, triangle[0])]
-        draw.line(points, fill="#a86880", width=1)
+        colour = "#287281" if regions and index < regions[0] else "#8b681c" if index < sleeve_end else "#a86880"
+        draw.line(points, fill=colour, width=1)
     for label, points in landmarks.items():
         for x, y in points:
             draw.ellipse((x - 3, y - 3, x + 3, y + 3), outline="#2c1835", fill="#ffedb0", width=1)
         x, y = points[0]
         draw.text((max(0, x - 10), y - 13), label, fill="#2c1835", stroke_width=1, stroke_fill="#f4ead8")
     return canvas
+
+
+def avatar_preview(layer: Image.Image) -> Image.Image:
+    """Match Studio's independent garment and calibrated foreground hair layers."""
+    base = avatar_photo()
+    preview = base.copy()
+    preview.alpha_composite(layer)
+    hair = Image.new("L", base.size)
+    ImageDraw.Draw(hair).polygon(AVATAR["frontHairOutlinePixels"], fill=255)
+    preview.paste(base, (0, 0), hair)
+    return preview
 
 
 def run(profile: str, original: Path | None, processed: Path, mask: Path, landmarks: Path | None, output: Path):
@@ -42,17 +55,17 @@ def run(profile: str, original: Path | None, processed: Path, mask: Path, landma
         (output / "result.json").write_text(json.dumps({"status": "failed", "message": str(error)}, indent=2), encoding="utf-8")
         raise
     (output / "result.json").write_text(json.dumps({"status": "ready", **result.metadata}, indent=2), encoding="utf-8")
-    required = PROFILES[profile].required
-    (output / "correction.json").write_text(json.dumps({name: result.metadata["sourceLandmarks"][name]
-                                                         for name in required}, indent=2), encoding="utf-8")
     mesh = result.mesh
+    if not mesh.region_lengths:
+        required = PROFILES[profile].required
+        (output / "correction.json").write_text(json.dumps({name: result.metadata["sourceLandmarks"][name]
+                                                             for name in required}, indent=2), encoding="utf-8")
     with Image.open(processed) as cutout:
-        annotated(cutout, mesh.source_landmarks, mesh.source, mesh.triangles).save(output / "source-mesh.png")
-    base = avatar_photo()
-    annotated(base, mesh.target_landmarks, mesh.target, mesh.triangles).save(output / "target-mesh.png")
+        annotated(cutout, mesh.source_landmarks, mesh.source, mesh.triangles, mesh.region_lengths).save(output / "source-mesh.png")
+    annotated(avatar_photo(), mesh.target_landmarks, mesh.target, mesh.triangles,
+              mesh.region_lengths).save(output / "target-mesh.png")
     result.image.save(output / "fitted.png")
-    base.alpha_composite(result.image)
-    base.save(output / "preview.png")
+    avatar_preview(result.image).save(output / "preview.png")
     print(f"Fitted {profile} in {result.metadata['elapsedMs']} ms.")
 
 

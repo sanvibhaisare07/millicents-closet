@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fittingProfile } from "../lib/fitting/contract.ts";
 import { filterGarments, removeGarment, selectGarment } from "../lib/studio/outfits.ts";
 
 const garment = (id, category) => ({ id, category, name: id, metadata: {} });
@@ -27,4 +28,17 @@ test("category and case-insensitive trimmed search combine", () => {
   const coat = garment("Cream coat", "Outerwear");
   assert.deepEqual(filterGarments([top, coat], "Outerwear", "  CREAM "), [coat]);
   assert.deepEqual(filterGarments([top, coat], "All", "absent"), []);
+});
+
+test("upper-body fitting uses a shared sleeve profile and requires structure for a generic top", () => {
+  for (const subtype of ["Fitted T-shirt", "Long-Sleeved Top", "Sweatshirt", "Button-Up Shirt", "Puff-Sleeved Blouse"]) {
+    assert.equal(fittingProfile("Tops", subtype), "tee");
+  }
+  assert.equal(fittingProfile("Tops", "Corset"), "strapless");
+  assert.equal(fittingProfile("Tops", "Sweater", { neckline: "Off the Shoulder" }), "off-shoulder");
+  assert.equal(fittingProfile("Tops", null, { sleeveLength: "Long Sleeves" }), "tee");
+  assert.equal(fittingProfile("Tops", null, { strapType: "Spaghetti Straps" }), "camisole");
+  assert.equal(fittingProfile("Tops", null), undefined);
+  assert.equal(fittingProfile("Outerwear", "Jacket", { sleeveLength: "Long Sleeves" }), undefined);
+  assert.equal(fittingProfile("Tops", "Jacket", { sleeveLength: "Long Sleeves" }), undefined);
 });

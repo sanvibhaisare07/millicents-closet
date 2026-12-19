@@ -166,6 +166,20 @@ try {
   assert.deepEqual(tankFit.correction, landmarks);
   await fitting.finish(job.id, tankFit.lease, { ...result, profile: "tank", algorithmVersion: algorithm.versions.tank }, photo(overlay));
   assert.equal((await fitting.status(job.id)).status, "ready");
+
+  await repo.update(job.id, { subcategory: "Sweater", sleeveLength: "Long Sleeves" });
+  assert.equal((await fitting.request(job.id)).status, "queued");
+  const sleevedFit = await fitting.claim();
+  assert.equal(sleevedFit.profile, "tee");
+  const sleeveLandmarks = Object.fromEntries(fittingRows.tee.map((name, i) => [name, [[.2, .1 + i * .1], [.8, .1 + i * .1]]]));
+  await fitting.finish(job.id, sleevedFit.lease, {
+    ...result, profile: "tee", algorithmVersion: algorithm.versions.tee,
+    sourceLandmarks: sleeveLandmarks, targetLandmarks: sleeveLandmarks, sleeveRegions: 2,
+  }, photo(overlay));
+  const sharedSleeve = await fitting.request(job.id);
+  assert.equal(sharedSleeve.status, "ready");
+  assert.equal(sharedSleeve.result.sleeveRegions, 2);
+  assert.deepEqual(await fitting.asset(job.id, sharedSleeve.revision), overlay);
   await queue.enqueue(job.id, false, true);
   const wornTop = await queue.claim();
   await queue.finish(job.id, wornTop.lease, {

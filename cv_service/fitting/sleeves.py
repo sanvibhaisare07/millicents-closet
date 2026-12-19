@@ -162,6 +162,8 @@ def extract_sleeves(alpha: Image.Image, *, off_shoulder: bool = False) -> Sleeve
         sleeves.append(Sleeve(tuple(section + offset for section in sleeve.sections), sleeve.stations,
                               sleeve.length, sleeve.cuff + offset, sleeve.short))
 
+    if sleeves[0].short != sleeves[1].short or abs(pits[0][1] - pits[1][1]) > .19 * hem:
+        raise FitError("One sleeve overlaps the torso or hides its underarm. Lay both sleeves clear of the body.")
     if abs(sleeves[0].length - sleeves[1].length) > .32 * max(sleeve.length for sleeve in sleeves):
         raise FitError("The two sleeves differ too much in length for a reliable frontal fit.")
 

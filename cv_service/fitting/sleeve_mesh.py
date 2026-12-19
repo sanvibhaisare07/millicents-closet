@@ -12,7 +12,7 @@ def unit(vector: np.ndarray) -> np.ndarray:
 
 
 def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, body: dict,
-                  garment_top: float, garment_height: float) -> list[np.ndarray]:
+                  garment_top: float, garment_height: float, *, keep_first_section: bool = False) -> list[np.ndarray]:
     name = "Left" if side < 0 else "Right"
     origin = root.mean(axis=0)
     elbow = np.array(body[f"elbow{name}"])
@@ -41,6 +41,7 @@ def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, bod
     cuff_distance = float(np.interp(reach, [.55, .97], [.54 * lengths[-1], lengths[-1] - 12]))
     extent = min(lengths[-1] - 4, cuff_distance + 11)
     stations = sleeve.stations / sleeve.stations[-1] * extent
+    bend_start = max(63, stations[1] + 8) if keep_first_section else 63
     initial = unit(root[0] - root[1])
     source_root = sleeve.sections[0]
     source_axis = unit(source_root[0] - source_root[1])
@@ -61,7 +62,7 @@ def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, bod
         width = max(width, minimum)
         bent = np.array((centre + normal * width / 2, centre - normal * width / 2))
         rest = origin + (section - source_root.mean(axis=0)) @ source_basis.T @ target_basis * rest_scale
-        blend = np.clip((station - 63) / 147, 0, 1)
+        blend = np.clip((station - bend_start) / 147, 0, 1)
         blend = blend * blend * (3 - 2 * blend)
         sections.append(rest * (1 - blend) + bent * blend)
     return sections
@@ -106,50 +107,64 @@ def build_sleeved_mesh(shape: SleevedShape, *, off_shoulder: bool = False) -> Me
     triangles = []
     region_lengths = []
 
-    def panel(before: list[np.ndarray], after: list[np.ndarray], columns: int, *, fan: bool = False):
+    def panel(before, choices, columns: int, *, fan: bool = False):
         start = len(src)
-        first_triangle = len(triangles)
-        for a, b in zip(before, after):
+        for a in before:
             src.extend(np.linspace(a[0], a[1], columns))
-            dst.extend(np.linspace(b[0], b[1], columns))
         def orient(triangle: tuple[int, int, int]) -> tuple[int, int, int]:
             p, q, r = (src[i] for i in triangle)
             u, v = q - p, r - p
             return triangle if u[0] * v[1] - u[1] * v[0] > 0 else (triangle[0], triangle[2], triangle[1])
 
-        def distortion(patch: list[tuple[int, int, int]]) -> float:
+        def distortion(patch: list[tuple[int, int, int]], target: list[np.ndarray]) -> float:
             worst = 0.0
             for p, q, r in patch:
                 a = np.array((src[q] - src[p], src[r] - src[p])).T
-                b = np.array((dst[q] - dst[p], dst[r] - dst[p])).T
+                b = np.array((target[q - start] - target[p - start], target[r - start] - target[p - start])).T
                 if min(np.linalg.det(a), np.linalg.det(b)) < 1:
                     return float("inf")
                 largest, smallest = np.linalg.svd(b @ np.linalg.inv(a), compute_uv=False)
-                worst = max(worst, largest / smallest, largest / scale, scale / smallest)
+                worst = max(worst, largest / (4.2 * smallest), largest / (3.6 * scale), .25 * scale / smallest)
             return worst
 
+        patches = []
         for row in range(len(before) - 1):
             for column in range(columns - 1):
                 a = start + row * columns + column
-                patch = [orient((a, a + 1, a + columns))]
+                first = [orient((a, a + 1, a + columns))]
+                options = [first]
                 if not fan:
-                    patch.append(orient((a + 1, a + columns + 1, a + columns)))
-                    alternate = [orient((a, a + 1, a + columns + 1)), orient((a, a + columns + 1, a + columns))]
-                    patch = min((patch, alternate), key=distortion)
-                triangles.extend(patch)
-        region_lengths.append(len(triangles) - first_triangle)
+                    first.append(orient((a + 1, a + columns + 1, a + columns)))
+                    options.append([orient((a, a + 1, a + columns + 1)), orient((a, a + columns + 1, a + columns))])
+                patches.append(options)
+
+        best = None
+        for after in choices:
+            target = [point for section in after for point in np.linspace(section[0], section[1], columns)]
+            winners = [min(((distortion(option, target), option) for option in options), key=lambda x: x[0])
+                       for options in patches]
+            score = max(item[0] for item in winners)
+            if best is None or score < best[0]:
+                best = score, target, [tri for _, patch in winners for tri in patch], after
+        _, target, chosen, after = best
+        dst.extend(target)
+        triangles.extend(chosen)
+        region_lengths.append(len(chosen))
+        return after
 
     # Draw sleeves first so the torso remains in front where a relaxed silhouette overlaps an arm.
     cuffs_source, cuffs_target = [], []
     for index, side in enumerate((-1, 1)):
         sleeve = shape.sleeves[index]
         upper = np.array((target_shoulder[index], target_armpit[index]))
-        targets = target_sleeve(sleeve, upper, side, scale, body, top, bottom - top)
-        panel(sleeve.sections, targets, 2, fan=sleeve.short)
+        chosen = [target_sleeve(sleeve, upper, side, scale, body, top, bottom - top)]
+        if not sleeve.short:
+            chosen.append(target_sleeve(sleeve, upper, side, scale, body, top, bottom - top, keep_first_section=True))
+        targets = panel(sleeve.sections, chosen, 2, fan=sleeve.short)
         cuffs_source.append(sleeve.cuff.mean(axis=0))
         cuffs_target.append(targets[-1 if sleeve.short else -2].mean(axis=0))
 
-    panel([cap_source, *source.values(), bottom_source], [cap_target, *torso_target.values(), bottom_target], 5)
+    panel([cap_source, *source.values(), bottom_source], [[cap_target, *torso_target.values(), bottom_target]], 5)
     src, dst = np.array(src), np.array(dst)
     original = {**source, "sleeve": np.array(cuffs_source)}
     fitted = {**torso_target, "sleeve": np.array(cuffs_target)}
