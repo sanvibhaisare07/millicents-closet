@@ -11,6 +11,7 @@ from .profiles import FitError, PROFILES
 class Shape:
     bounds: tuple[int, int, int, int]
     landmarks: dict[str, np.ndarray]
+    contour: tuple[np.ndarray, ...] = ()
 
 
 class Silhouette:
@@ -37,6 +38,15 @@ class Silhouette:
         if len(xs) < 2:
             raise FitError("A continuous garment outline could not be read at a fitting row.")
         return np.array(((xs[0] - .5, y), (xs[-1] + .5, y)), dtype=float)
+
+    def tank_contour(self, rows: list[float]) -> tuple[np.ndarray, ...]:
+        extra = []
+        for fraction in (.32, .43, .55, .65, .80, .88, .975):
+            y = self.row(fraction)
+            if min(abs(y - row) for row in rows) >= max(3, .026 * self.height):
+                if self.solid[y].sum() >= .56 * self.width:
+                    extra.append(self.span(y))
+        return tuple(extra)
 
     def paired_straps(self, profile: str) -> np.ndarray:
         candidates = []
@@ -149,7 +159,8 @@ def extract(alpha: Image.Image, profile_name: str, correction: dict | None = Non
     bounds = (silhouette.x0, silhouette.y0, silhouette.x1, silhouette.y1)
     if rows[0] < silhouette.y0 - silhouette.height * .06 or rows[-1] > silhouette.y1 + silhouette.height * .06:
         raise FitError("The fitting landmarks sit outside the visible garment.")
-    return Shape(bounds, landmarks)
+    contour = silhouette.tank_contour(rows) if profile_name == "tank" and correction is None else ()
+    return Shape(bounds, landmarks, contour)
 
 
 def corrected_landmarks(correction: dict, size: tuple[int, int], required: tuple[str, ...]) -> dict[str, np.ndarray]:

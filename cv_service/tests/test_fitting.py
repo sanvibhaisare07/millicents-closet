@@ -59,6 +59,21 @@ class FittingTests(unittest.TestCase):
         with self.assertRaisesRegex(FitError, "overlap"):
             fit_garment(source(alpha), png_bytes(alpha), "strapless", correction)
 
+    def test_tank_uses_torso_controls_for_armhole_and_hem(self):
+        alpha = top_mask("tank")
+        fitted = fit_garment(source(alpha), png_bytes(alpha), "tank")
+        manual = fit_garment(source(alpha), png_bytes(alpha), "tank", {
+            name: fitted.metadata["sourceLandmarks"][name]
+            for name in ("shoulder", "neckline", "bust", "waist", "hem")
+        })
+        self.assertGreater(len(fitted.mesh.triangles), len(manual.mesh.triangles))
+        for row in ("bust", "hem"):
+            with self.subTest(row=row):
+                left, right = fitted.mesh.target_landmarks[row][:, 0]
+                manual_left, manual_right = manual.mesh.target_landmarks[row][:, 0]
+                self.assertLess(right - left, manual_right - manual_left)
+                np.testing.assert_allclose(fitted.mesh.target_landmarks[row][:, 1], manual.mesh.target_landmarks[row][:, 1], atol=.002)
+
     def test_rejects_missing_straps_bad_masks_and_out_of_scope_profiles(self):
         alpha = top_mask("strapless")
         with self.assertRaisesRegex(FitError, "shoulder straps"):

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image
 
-from .calibration import AVATAR_SIZE, body_landmarks
+from .calibration import AVATAR, AVATAR_SIZE, body_landmarks
 from .landmarks import Shape
 from .profiles import FitError, PROFILES
 
@@ -21,6 +21,21 @@ class Mesh:
 
 def pair(left: float, right: float, y: float) -> np.ndarray:
     return np.array(((left, y), (right, y)), dtype=float)
+
+
+def fit_tank_contour(section: np.ndarray, source: dict[str, np.ndarray]) -> np.ndarray:
+    y = section[:, 1].mean()
+    levels, left_edge, right_edge = np.array(AVATAR["tankTorsoOutlinePixels"]).T
+    if y < levels[0]:
+        return section
+    left = np.interp(y, levels, left_edge)
+    right = np.interp(y, levels, right_edge)
+    # Hold the armhole close to the torso, then retain extra ease on wider styles.
+    bust_width = np.diff(source["bust"][:, 0])[0]
+    hem_width = np.diff(source["hem"][:, 0])[0]
+    flare = np.clip((hem_width / bust_width - .99) * 55, 0, 15)
+    ease = 3 + flare * np.interp(y, [490, 692], [0, 1])
+    return pair(max(section[0, 0], left - ease), min(section[1, 0], right + ease), y)
 
 
 def row_targets(shape: Shape, profile_name: str) -> tuple[dict, float]:
@@ -41,7 +56,7 @@ def row_targets(shape: Shape, profile_name: str) -> tuple[dict, float]:
     elif profile_name == "tee":
         visible_top = body["neckCenter"][1] - 8
     else:
-        visible_top = first_target[:, 1].mean() - 9
+        visible_top = first_target[:, 1].mean() - (15 if shape.contour else 9)
     upper_y = visible_top + (first_y - source_top) / (source_bust_y - source_top) * (bust_y - visible_top)
     centre = (bust_left + bust_right) / 2
     targets = {}
@@ -95,6 +110,21 @@ def build_mesh(shape: Shape, profile_name: str) -> Mesh:
         target_cap = pair(*destinations[edge][:, 0], target_y)
         sources.insert(at, source_cap)
         destinations.insert(at, target_cap)
+
+    if shape.contour:
+        source_y = [section[0, 1] for section in sources]
+        target_rows = np.array(destinations)
+        for contour in shape.contour:
+            y = contour[0, 1]
+            left = np.interp(y, source_y, target_rows[:, 0, 0])
+            right = np.interp(y, source_y, target_rows[:, 1, 0])
+            target_y = np.interp(y, source_y, target_rows[:, 0, 1])
+            sources.append(contour)
+            destinations.append(pair(left, right, target_y))
+        fitted_rows = [fit_tank_contour(section, shape.landmarks) for section in destinations]
+        for index, name in enumerate(required, start=1):
+            targets[name] = fitted_rows[index]
+        sources, destinations = zip(*sorted(zip(sources, fitted_rows), key=lambda row: row[0][0, 1]))
 
     def expand(section: np.ndarray, padding: float) -> list[np.ndarray]:
         left, right = section
