@@ -28,8 +28,14 @@ COLOUR_CENTRES = lab(np.array([list(rgb) for _, _, rgb in SHADE_REFERENCES]))
 def colour_name(centre: np.ndarray) -> tuple[str, str]:
     lightness, a, b = centre
     chroma = np.hypot(a, b)
-    if lightness < 23 and chroma < 15:
-        return "Black", "Neutral"
+    if lightness < 28:
+        # Dark dyes retain reproducible hue. Only nearly achromatic dark pixels count as black.
+        if lightness >= 12 and a >= 5.5 and b >= 7 and chroma >= 10:
+            return "Chocolate", "Brown"
+        if lightness >= 10 and b <= -8 and -b >= abs(a):
+            return "Navy", "Blue"
+        if lightness < 23 and chroma < 11:
+            return "Black", "Neutral"
     if chroma < 8:
         if lightness >= 87:
             return "White", "Neutral"

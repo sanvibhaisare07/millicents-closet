@@ -33,10 +33,18 @@ CATEGORY_EXEMPLARS = {
 }
 FOREGROUND_PROMPTS = {
     "Person in foreground": (
+        "a photograph of a person wearing clothes, with their skin, face or arms visible",
+        "a photo of a fashion model wearing clothes, with their head or body visible",
+    ),
+    "Visible body details": (
         "a photo showing a real human fashion model with visible facial features, hands, arms or legs",
         "a person wearing an outfit, with parts of their human body clearly visible around the clothing",
     ),
     "Garment alone": (
+        "a catalogue photo of the garment alone without a person",
+        "a flat lay or product photograph showing a single piece of clothing on its own",
+    ),
+    "Isolated flat lay": (
         "a catalogue photo of the garment alone without a person",
         "a frontal flat lay of an isolated clothing product on a plain background with no visible human body",
     ),
@@ -96,6 +104,7 @@ REJECTION_PROMPTS = {
 OBSERVED = {
     "pattern": ("Solid", "Striped", "Checked", "Polka Dot", "Floral", "Argyle", "Animal Print", "Camouflage"),
     "print": ("Plain Without a Graphic", "Graphic Print", "Printed Text or Logo"),
+    "trim": ("Lace Trim", "Plain Edge", "Ribbed Edge"),
     "neckline": ("Crew Neck", "V-Neck", "Square Neck", "Scoop Neck", "Halter Neck", "Off the Shoulder", "Turtleneck"),
     "sleeveType": ("Set-in Sleeve", "Raglan Sleeve", "Puff Sleeve", "Bell Sleeve", "Sleeveless"),
     "sleeveLength": ("Sleeveless", "Short Sleeves", "Three-quarter Sleeves", "Long Sleeves"),
@@ -115,6 +124,7 @@ UNKNOWN = "Unknown"
 ATTRIBUTE_CONTEXT = {
     "pattern": "fabric pattern",
     "print": "printed detail",
+    "trim": "neckline or hem trim",
     "neckline": "neckline",
     "sleeveType": "type of sleeve",
     "sleeveLength": "sleeve length",
@@ -132,4 +142,10 @@ STRAP_PROMPTS = {
     "Spaghetti Straps": "a sleeveless garment with thin cord-like spaghetti shoulder straps",
     "Wide Shoulder Straps": "a sleeveless garment with wide fabric shoulder straps",
     "Strapless": "a sleeveless garment with a bare neckline and no shoulder straps",
+}
+
+TRIM_PROMPTS = {
+    "Lace Trim": "a garment with a decorative scalloped floral lace border along the neckline or hem",
+    "Plain Edge": "a garment with a simple plain-fabric neckline and hem without decorative trim",
+    "Ribbed Edge": "a garment with knit ribbing or a plain fabric binding around the neckline",
 }

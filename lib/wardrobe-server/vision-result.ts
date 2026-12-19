@@ -9,7 +9,7 @@ type VisionResult = {
 };
 
 const attributeKeys = new Set([
-  "pattern", "print", "neckline", "sleeveType", "sleeveLength", "strapType", "garmentLength", "silhouette", "fit",
+  "pattern", "print", "trim", "neckline", "sleeveType", "sleeveLength", "strapType", "garmentLength", "silhouette", "fit",
   "style", "occasion", "season", "outerwearType", "outerwearClosure",
 ]);
 

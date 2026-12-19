@@ -7,7 +7,7 @@ from tokenizers import Tokenizer
 
 from .labels import (
     ATTRIBUTE_CONTEXT, CATEGORIES, CATEGORY_EXEMPLARS, CATEGORY_PROMPTS, FOREGROUND_PROMPTS, INFERRED, OBSERVED, REJECTION_PROMPTS,
-    STRAP_PROMPTS, SUBCATEGORY_ALIASES, SUBCATEGORY_PROMPTS, UNKNOWN,
+    STRAP_PROMPTS, SUBCATEGORY_ALIASES, SUBCATEGORY_PROMPTS, TRIM_PROMPTS, UNKNOWN,
 )
 from .runtime import cpu_session
 
@@ -68,6 +68,7 @@ class GarmentClassifier:
                 groups[(key, label)] = [
                     f"a clothing photograph with unclear {ATTRIBUTE_CONTEXT[key]}" if label == UNKNOWN else
                     f"a clothing photograph of {STRAP_PROMPTS[label]}" if key == "strapType" else
+                    f"a product photograph of {TRIM_PROMPTS[label]}" if key == "trim" else
                     f"a fashion product photo showing {label.lower()}"
                 ]
         flat_prompts = [prompt for prompts in groups.values() for prompt in prompts]
@@ -177,6 +178,11 @@ class GarmentClassifier:
         if reason:
             return prediction, {}
         attributes = self.attributes(fine, category)
+        if category in {"Tops", "Dresses"}:
+            trim_scores = [self.rank(view, [("trim", label) for label in (*OBSERVED["trim"], UNKNOWN)])
+                           for view in (fine, subject)]
+            if all(order[0][0][1] == "Lace Trim" and order[0][1] - order[1][1] >= .011 for order in trim_scores):
+                attributes["trim"] = {"value": "Lace Trim", "kind": "observable", "similarity": round(trim_scores[0][0][1], 5)}
         if shoulders and (has_neckline_evidence or (category == "Dresses" and shoulders != "Strapless")):
             score = float(np.max(self.vectors[("strapType", shoulders)] @ fine))
             attributes["strapType"] = {"value": shoulders, "kind": "observable", "similarity": round(score, 5)}
@@ -193,14 +199,19 @@ class GarmentClassifier:
                 "unsupported": negatives["Unsupported object"] - max(category_score, subtype_score),
                 "multiple": negatives["Multiple garments"] - category_score,
                 "person": foreground["Person in foreground"] - foreground["Garment alone"],
+                "bodyDetails": foreground["Visible body details"] - foreground["Isolated flat lay"],
             }
         unsupported = sum(item["unsupported"] >= (.009 if shoulders else .004) for item in evidence.values())
         multiple = sum(item["multiple"] >= .010 for item in evidence.values())
         view_margin = min(rank[0][1] - rank[1][1] for rank in view_ranks.values()) if views_agree else 0
         category, reason = decide_category(ranked, unsupported_votes=unsupported, multiple_votes=multiple,
                                            shoulders=shoulders, view_margin=view_margin)
-        person_votes = sum(item["person"] >= PERSON_MARGIN for item in evidence.values())
-        if reason in (None, CATEGORY_REVIEW) and person_votes >= 2 and evidence["paddedCrop"]["person"] >= PERSON_MARGIN:
+        person_votes = sum(item["bodyDetails"] >= PERSON_MARGIN for item in evidence.values())
+        context_votes = sum(item["person"] >= .009 for item in evidence.values())
+        subject = evidence["paddedCrop"]
+        wearing = ((person_votes >= 2 and subject["bodyDetails"] >= PERSON_MARGIN) or
+                   (context_votes >= 2 and subject["person"] >= .012 and subject["bodyDetails"] >= -.012))
+        if reason in (None, CATEGORY_REVIEW) and wearing:
             reason = FOREGROUND_REVIEW
         return category, reason, {"viewEvidence": {name: {key: round(score, 5) for key, score in signals.items()}
                                                    for name, signals in evidence.items()}}
@@ -208,6 +219,8 @@ class GarmentClassifier:
     def attributes(self, embedding: np.ndarray, category: str) -> dict:
         result = {}
         for key, labels in (OBSERVED | INFERRED).items():
+            if key == "trim":
+                continue
             if key in {"neckline", "sleeveType", "sleeveLength"} and category == "Bottoms":
                 continue
             if key == "strapType" and category not in {"Tops", "Dresses"}:

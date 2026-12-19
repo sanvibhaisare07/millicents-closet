@@ -10,10 +10,26 @@ from cv_service.classification import decide_category
 from cv_service.colour import colour_name, dominant_palette, lab
 from cv_service.images import PhotoError, decode_photo, png_bytes
 from cv_service.pipeline import garment_name
+from cv_service.pattern import stripe_evidence
 from cv_service.segmentation import Segmenter, has_separate_foregrounds, refine_matte, shoulder_structure
 
 
 class VisionTests(unittest.TestCase):
+    def test_dark_shades_keep_chromatic_dyes(self):
+        for rgb, name in [((69, 47, 39), "Chocolate"), ((27, 37, 56), "Navy"),
+                          ((36, 34, 35), "Black"), ((61, 60, 61), "Charcoal")]:
+            self.assertEqual(colour_name(lab(np.array(rgb)))[0], name)
+
+    def test_foreground_stripes_use_repetition_across_the_garment(self):
+        image = Image.new("RGBA", (120, 132), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(image)
+        for y in range(10, 110, 10):
+            draw.rectangle((15, y, 104, y + 9), fill="#f0dfc7" if (y // 10) % 2 else "#412d24")
+        self.assertGreater(stripe_evidence(image), .43)
+        draw.rectangle((15, 10, 104, 109), fill="#412d24")
+        draw.line((15, 60, 104, 60), fill="#f0dfc7", width=3)
+        self.assertEqual(stripe_evidence(image), 0)
+
     def test_bundled_sources_require_exact_matches(self):
         folder = Path(__file__).resolve().parents[2] / "assets/millicents-closet-assets/clothing"
         for cutout in (folder / "cutouts").glob("*.png"):

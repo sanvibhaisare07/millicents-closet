@@ -9,6 +9,7 @@ from .colour import dominant_palette
 from .config import CLIP_REVISION, THUMBNAIL_EDGE
 from .download_models import checked_models
 from .images import decode_photo, png_bytes
+from .pattern import stripe_evidence
 from .segmentation import Segmenter, has_separate_foregrounds, shoulder_structure
 
 
@@ -17,8 +18,16 @@ def garment_name(prediction: dict, palette: list[dict], attributes: dict) -> str
     if prediction["reviewReason"]:
         return "Garment to review"
     base = prediction["subcategory"] or category_names[prediction["category"]]
+    if base == "Top" and attributes.get("sleeveLength", {}).get("value") == "Sleeveless":
+        base = "Sleeveless Top"
     colour = palette[0]["name"] if palette and palette[0]["proportion"] >= 0.35 else None
     pattern = attributes.get("pattern", {}).get("value")
+    if colour and pattern in {"Striped", "Checked", "Argyle"} and len(palette) > 1 and palette[1]["proportion"] >= .17:
+        secondary = palette[1]["name"]
+        if secondary != colour:
+            colour = f"{colour} and {secondary}"
+    if attributes.get("trim", {}).get("value") == "Lace Trim":
+        base = f"Lace-Trim {base}"
     return " ".join(value for value in (colour, pattern if pattern != "Solid" else None, base) if value)
 
 
@@ -45,6 +54,10 @@ class GarmentPipeline:
         prediction, attributes = self.classifier.classify(
             photo, cutout, has_separate_foregrounds(mask), comparison, shoulders=shoulder_structure(mask),
         )
+        if not prediction["reviewReason"]:
+            stripes = stripe_evidence(cutout)
+            if stripes and attributes.get("pattern", {}).get("value") in (None, "Solid", "Striped"):
+                attributes["pattern"] = {"value": "Striped", "kind": "observable", "similarity": stripes}
         palette = []
         if prediction["reviewReason"] in (None, CATEGORY_REVIEW):
             palette = dominant_palette(cutout, check_background=source != "existing alpha")
@@ -61,7 +74,7 @@ class GarmentPipeline:
                     "segmentation": f"{source} from matched bundled source" if intact is not None else source,
                     "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
                     "attributePolicy": "clip-multiview-v3",
-                    "colour": "foreground-weighted-lab-v2",
+                    "colour": "foreground-weighted-lab-v3",
                 },
             },
             processed=png_bytes(cutout), thumbnail=png_bytes(thumbnail), mask=png_bytes(mask),
