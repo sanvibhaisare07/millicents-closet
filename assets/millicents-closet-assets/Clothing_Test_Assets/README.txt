@@ -1,0 +1,1 @@
+42 synthetic garment product images, six per category. Backgrounds intentionally retained for scanning and background-removal tests. Cropped from generated contact sheet; not real photographs or fitted overlays.
