@@ -1,5 +1,7 @@
 import Image from "next/image";
 import base from "@/assets/millicents-closet-assets/doll/base.png";
+import frontHair from "@/assets/millicents-closet-assets/doll/front-hair-mask.png";
+import frontBody from "@/assets/millicents-closet-assets/doll/front-body-mask.png";
 import calibration from "@/lib/fitting/avatar.json";
 import type { AvatarAppearance, AvatarLayer, GarmentCategory, SelectedGarmentLayers } from "@/lib/studio/outfits";
 
@@ -19,8 +21,6 @@ export const stageAvatarPlacement = {
 };
 
 const garmentOrder: GarmentCategory[] = ["Bottoms", "Tops", "Dresses", "Outerwear"];
-const frontHairClip = `polygon(${calibration.frontHairOutlinePixels.map(([x, y]) =>
-  `${100 * x / calibration.width}% ${100 * y / calibration.height}%`).join(", ")})`;
 
 export default function Avatar({
   appearance = defaultAppearance,
@@ -35,29 +35,31 @@ export default function Avatar({
     const id = layers[category];
     return [category, id ? resolveFitting?.(id) : undefined] as const;
   });
-  const showFrontHair = appearance === defaultAppearance && fittedLayers.some(([, layer]) => layer);
+  const showFixedOcclusion = appearance === defaultAppearance && fittedLayers.some(([, layer]) => layer);
   const orderedLayers = [
     ["shadow", appearance.shadow],
     ["base", appearance.base],
     ...fittedLayers,
     ["foreground", appearance.foreground],
-    ["hair", showFrontHair ? appearance.base : appearance.hair],
+    ["hair", showFixedOcclusion ? appearance.base : appearance.hair],
+    ["body", showFixedOcclusion ? appearance.base : undefined],
   ] as const;
 
   return (
     <div className="fashion-avatar" role="img" aria-label="Millicent avatar"
       style={{ aspectRatio: appearance.width + " / " + appearance.height }}>
-      {orderedLayers.map(([name, layer]) => layer && (
-        <Image key={name} alt="" src={layer.src} width={layer.width} height={layer.height}
+      {orderedLayers.map(([name, layer]) => {
+        const mask = showFixedOcclusion ? (name === "hair" ? frontHair.src : name === "body" ? frontBody.src : undefined) : undefined;
+        return layer && <Image key={name} alt="" src={layer.src} width={layer.width} height={layer.height}
           unoptimized loading={name === "base" ? "eager" : undefined} data-avatar-layer={name}
           style={{
             left: 100 * layer.x / appearance.width + "%",
             top: 100 * layer.y / appearance.height + "%",
             width: 100 * layer.width / appearance.width + "%",
             height: 100 * layer.height / appearance.height + "%",
-            clipPath: name === "hair" && showFrontHair ? frontHairClip : undefined,
+            ...(mask ? { maskImage: `url(${mask})`, maskMode: "alpha", maskSize: "100% 100%", maskRepeat: "no-repeat" } : {}),
           }} />
-      ))}
+      })}
     </div>
   );
 }

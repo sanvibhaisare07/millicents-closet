@@ -25,6 +25,25 @@ def avatar_photo() -> Image.Image:
         return photo.convert("RGBA")
 
 
+def occlusion_masks() -> dict[str, Image.Image]:
+    """Rasterize traced regions on the original canvas with a subpixel edge."""
+    regions = {
+        "front-hair-mask.png": [AVATAR["frontHairOutlinePixels"]],
+        "front-body-mask.png": AVATAR["foregroundBodyOutlinesPixels"],
+    }
+    masks = {}
+    sampling = 3
+    for name, outlines in regions.items():
+        canvas = Image.new("L", tuple(size * sampling for size in AVATAR_SIZE))
+        draw = ImageDraw.Draw(canvas)
+        for outline in outlines:
+            draw.polygon([(x * sampling, y * sampling) for x, y in outline], fill=255)
+        mask = Image.new("RGBA", AVATAR_SIZE, "white")
+        mask.putalpha(canvas.resize(AVATAR_SIZE, Image.Resampling.LANCZOS))
+        masks[name] = mask
+    return masks
+
+
 def calibration_preview() -> Image.Image:
     image = Image.new("RGBA", AVATAR_SIZE, "#eee6de")
     base = avatar_photo()
@@ -51,5 +70,9 @@ def calibration_preview() -> Image.Image:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="Write an annotated calibration PNG for development.")
+    parser.add_argument("--occlusion-directory", type=Path, help="Also write the calibrated foreground mask PNGs.")
     args = parser.parse_args()
     calibration_preview().save(args.output)
+    if args.occlusion_directory:
+        for name, mask in occlusion_masks().items():
+            mask.save(args.occlusion_directory / name)

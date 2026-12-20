@@ -1,7 +1,7 @@
 """Build a shared-seam torso and two independently articulated sleeve panels."""
 import numpy as np
 
-from .calibration import body_landmarks
+from .calibration import AVATAR, body_landmarks
 from .mesh import Mesh, pair, project_node
 from .profiles import FitError
 from .sleeves import Sleeve, SleevedShape
@@ -80,11 +80,19 @@ def build_sleeved_mesh(shape: SleevedShape, *, off_shoulder: bool = False) -> Me
     scale = (bust_right - bust_left) * ease / bust_width
     target_shoulder = np.array([body["shoulderLeft"], body["shoulderRight"]])
     target_armpit = np.array([body["armpitLeft"], body["armpitRight"]])
+    _, top, _, bottom = shape.bounds
     if off_shoulder:
         target_shoulder[:, 1] += 66
         target_armpit[:, 1] += 20
+    elif all(sleeve.short for sleeve in shape.sleeves):
+        target_shoulder = np.array(AVATAR["teeShoulderSeamsPixels"], dtype=float)
+        underarm_depth = (source["armpit"][:, 1].mean() - top) / (bottom - top)
+        # A loose block can have a low arm opening. Carry that depth into the
+        # torso as well so its hem does not rise when the sleeve is fitted.
+        drape = float(np.interp(underarm_depth, [.66, .79], [0, 25]))
+        target_armpit[:, 1] += drape
+        bust_y += drape
     # Different widths and hem positions continue to come from the photographed torso.
-    _, top, _, bottom = shape.bounds
     bust_source_y = source["bust"][0, 1]
     vertical = min(scale, (829 - bust_y) / (bottom - bust_source_y))
     torso_target = {"shoulder": target_shoulder, "armpit": target_armpit}

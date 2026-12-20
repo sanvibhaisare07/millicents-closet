@@ -3,9 +3,9 @@ import argparse
 import json
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
-from .calibration import AVATAR, avatar_photo, calibration_preview
+from .calibration import ROOT, avatar_photo, calibration_preview
 from .engine import fit_garment
 from .profiles import FitError, PROFILES
 
@@ -32,9 +32,12 @@ def avatar_preview(layer: Image.Image) -> Image.Image:
     base = avatar_photo()
     preview = base.copy()
     preview.alpha_composite(layer)
-    hair = Image.new("L", base.size)
-    ImageDraw.Draw(hair).polygon(AVATAR["frontHairOutlinePixels"], fill=255)
-    preview.paste(base, (0, 0), hair)
+    for name in ("front-hair-mask.png", "front-body-mask.png"):
+        path = ROOT / "assets/millicents-closet-assets/doll" / name
+        with Image.open(path) as mask:
+            foreground = base.copy()
+            foreground.putalpha(ImageChops.multiply(base.getchannel("A"), mask.getchannel("A")))
+        preview.alpha_composite(foreground)
     return preview
 
 

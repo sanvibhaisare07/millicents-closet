@@ -3,7 +3,8 @@ import unittest
 import numpy as np
 from PIL import Image, ImageDraw
 
-from cv_service.fitting.calibration import AVATAR_SIZE, ROOT
+from cv_service.fitting.calibration import AVATAR_SIZE, ROOT, avatar_photo, occlusion_masks
+from cv_service.fitting.diagnose import avatar_preview
 from cv_service.fitting.engine import fit_garment
 from cv_service.fitting.mesh import Mesh, fitting_image
 from cv_service.fitting.profiles import FitError
@@ -144,6 +145,22 @@ class FittingTests(unittest.TestCase):
         self.assertGreater(result.metadata["validation"]["sourceCoverage"], .98)
         self.assertGreater(min(result.mesh.target_landmarks["sleeve"][:, 1]), 690)
         self.assertLess(max(result.mesh.target_landmarks["sleeve"][:, 1]), 880)
+
+    def test_fixed_foreground_masks_leave_rear_hair_and_upper_arms_behind_clothes(self):
+        folder = ROOT / "assets/millicents-closet-assets/doll"
+        for name, calibrated in occlusion_masks().items():
+            with Image.open(folder / name) as shipped:
+                self.assertEqual(shipped.size, AVATAR_SIZE)
+                self.assertEqual(shipped.getchannel("A").tobytes(), calibrated.getchannel("A").tobytes())
+
+        layer = Image.new("RGBA", AVATAR_SIZE, "#ff00ff")
+        base = avatar_photo()
+        rendered = avatar_preview(layer)
+        original_over_layer = Image.alpha_composite(layer, base)
+        for point in [(217, 428), (350, 240), (151, 942), (574, 990)]:
+            self.assertEqual(rendered.getpixel(point), original_over_layer.getpixel(point))
+        for point in [(576, 425), (525, 450), (379, 440)]:
+            self.assertEqual(rendered.getpixel(point), layer.getpixel(point))
 
     def test_missing_straps_are_not_mistaken_for_a_tank(self):
         path = ROOT / "assets/millicents-closet-assets/clothing/cutouts/cream-camisole.png"
