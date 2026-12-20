@@ -10,6 +10,8 @@ export const fittingRows = {
 
 export type GarmentFitProfile = keyof typeof fittingRows;
 export type FittingProfile = GarmentFitProfile | "auto";
+export const fittingWorkerFailures = ["segmentation", "structure", "landmarks", "transformation", "asset", "worker"] as const;
+export type FittingWorkerFailure = (typeof fittingWorkerFailures)[number];
 export type FittingStatus = {
   status: "unsupported" | "unavailable" | "idle" | "queued" | "fitting" | "ready" | "failed";
   profile?: FittingProfile;
@@ -17,6 +19,7 @@ export type FittingStatus = {
   sourceVersion?: string;
   asset?: string;
   message?: string;
+  failureKind?: FittingWorkerFailure | "metadata" | "processing" | "rendering";
   result?: unknown;
 };
 

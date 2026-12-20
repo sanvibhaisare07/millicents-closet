@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import avatar from "../fitting/avatar.json" with { type: "json" };
 import algorithm from "../fitting/engine.json" with { type: "json" };
-import { fittingProfile, fittingRows, type FittingProfile, type FittingStatus, type GarmentFitProfile } from "../fitting/contract.ts";
+import { fittingProfile, fittingRows, type FittingProfile, type FittingStatus, type FittingWorkerFailure,
+  type GarmentFitProfile } from "../fitting/contract.ts";
 import { Prisma, type GarmentFitting, type PrismaClient } from "../../generated/prisma/client.ts";
 import { WardrobeError, type GarmentAnalysis } from "../studio/wardrobe-contract.ts";
 import { clearDuePhotos, clearPhoto, type WardrobePhotoStores } from "./asset-cleanup.ts";
@@ -54,8 +55,13 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
   async function input(id: string) {
     const garment = isGarmentId(id) && await db.garment.findUnique({ where: { id }, include: { garmentFitting: true } });
     if (!garment) throw new WardrobeError("Garment not found.", 404);
+    if (garment.processingStatus === "failed") {
+      return { state: { status: "unavailable", failureKind: "processing",
+        message: "Photo processing failed. Retry processing in Wardrobe before fitting." } as FittingStatus };
+    }
     if (!garment.category) {
-      return { state: { status: "unavailable", message: "Confirm this garment’s category in Wardrobe before fitting." } as FittingStatus };
+      return { state: { status: "unavailable", failureKind: "metadata",
+        message: "Confirm this garment’s category in Wardrobe before fitting." } as FittingStatus };
     }
     const attributes = garment.attributes as GarmentAnalysis["attributes"] | null;
     const profile = fittingProfile(garment.category, garment.subcategory, {
@@ -70,35 +76,49 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       const message = garment.category === "Tops" ?
         "This top type has no compatible fitting profile." :
         "This garment is available for outfit planning.";
-      return { state: { status: "unsupported", message } as FittingStatus };
+      return { state: { status: "unsupported", failureKind: "structure", message } as FittingStatus };
     }
-    if (!garment.processedKey || !garment.maskKey || garment.processingStatus !== "completed") {
-      return { state: { status: "unavailable", profile, message: "Finish processing this photo in Wardrobe before fitting." } as FittingStatus };
+    if (garment.processingStatus !== "completed") {
+      const review = garment.processingStatus === "needs_review";
+      const message = review ? "Confirm this garment’s category in Wardrobe before fitting." :
+        "Finish processing this photo in Wardrobe before fitting.";
+      return { state: { status: "unavailable", profile, failureKind: review ? "metadata" : "processing", message } as FittingStatus };
+    }
+    if (!garment.processedKey || !garment.maskKey) {
+      return { state: { status: "unavailable", profile, failureKind: "segmentation",
+        message: "The cutout or mask is missing. Reprocess this photo in Wardrobe." } as FittingStatus };
     }
     if (prediction?.containsWearer || message?.includes("person wearing") || message?.includes("distinct foreground") ||
-        message?.includes("multiple garments")) {
-      return { state: { status: "unavailable", profile, message: "Try a front-facing photo of the garment by itself." } as FittingStatus };
+        message?.includes("multiple garments") || message?.includes("unsupported object")) {
+      return { state: { status: "unavailable", profile, failureKind: "structure",
+        message: "Try a front-facing photo of one supported top by itself." } as FittingStatus };
     }
     const identity = fitIdentity(profile, garment.processedKey, garment.maskKey);
     const sourceVersion = identity.sourceKey;
     if (!previous || !matches(previous, identity)) {
       return { identity, previous, state: { status: "idle", profile, sourceVersion } as FittingStatus };
     }
+    if (previous.status === "ready" && (!previous.assetKey || !await photos.derived.exists(previous.assetKey))) {
+      return { identity, previous, state: { status: "failed", profile, sourceVersion, revision: previous.revision,
+        failureKind: "asset", message: "The fitted image is missing. Retry fitting to rebuild it." } as FittingStatus };
+    }
     const state: FittingStatus = {
       status: previous.status, profile, sourceVersion, revision: previous.revision,
       message: previous.error ?? undefined,
+      failureKind: previous.status === "failed" ? (previous.result as { failureKind?: FittingWorkerFailure } | null)?.failureKind : undefined,
       result: previous.status === "ready" ? previous.result : undefined,
       asset: previous.status === "ready" && previous.assetKey ? `/api/garments/${id}/fitting?asset=${previous.revision}` : undefined,
     };
     return { identity, previous, state };
   }
 
-  async function request(id: string, retry = false, edit?: { sourceVersion: string; landmarks: unknown }): Promise<FittingStatus> {
+  async function request(id: string, retry = false, edit?: { sourceVersion: string; landmarks: unknown }, failedRevision?: string): Promise<FittingStatus> {
     for (let attempt = 0; attempt < 4; attempt++) {
       const { identity, previous, state } = await input(id);
       if (!identity) return state;
       if (edit && edit.sourceVersion !== identity.sourceKey) throw new WardrobeError("The processed photo changed. Inspect its current mask.", 409);
-      if (!edit && state.status !== "idle" && !(retry && state.status === "failed")) return state;
+      const retryReady = retry && state.status === "ready" && failedRevision === state.revision;
+      if (!edit && state.status !== "idle" && !(retry && state.status === "failed") && !retryReady) return state;
       const profile = identity.profile;
       let correction = (matchesInput(previous, identity) ? previous?.correction as Prisma.InputJsonValue | undefined : undefined) ?? Prisma.DbNull;
       if (edit) {
@@ -135,6 +155,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     const now = new Date();
     await db.garmentFitting.updateMany({ where: { ...expired(now), attempts: { gte: maximumAttempts } }, data: {
       status: "failed", leaseToken: null, leaseUntil: null, error: "Fitting was interrupted repeatedly. Try again.",
+      result: { failureKind: "worker" },
     } });
     const where: Prisma.GarmentFittingWhereInput = {
       attempts: { lt: maximumAttempts }, stale: false, avatarVersion: avatar.version,
@@ -152,6 +173,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       if (active?.state.status !== "unavailable") await db.garmentFitting.deleteMany({ where: { garmentId: id, revision: job.revision } });
       else await db.garmentFitting.updateMany({ where: { garmentId: id, revision: job.revision, ...where }, data: {
         status: "failed", error: "The source photo needs processing before fitting.", leaseToken: null, leaseUntil: null,
+        result: { failureKind: "segmentation" },
       } });
       return null;
     }
@@ -169,10 +191,11 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       garment: { processingStatus: "completed" } };
   }
 
-  async function fail(id: string, lease: string, message: string) {
+  async function fail(id: string, lease: string, message: string, failureKind?: FittingWorkerFailure) {
     if (!message.trim() || message.length > 400) throw new WardrobeError("Invalid fitting error.");
     const { count } = await db.garmentFitting.updateMany({ where: attachable(id, lease), data: {
       status: "failed", error: message.trim(), leaseToken: null, leaseUntil: null,
+      result: failureKind ? { failureKind } : Prisma.DbNull,
     } });
     if (!count) throw new WardrobeError("The fitting lease has expired.", 409);
   }

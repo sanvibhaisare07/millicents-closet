@@ -26,10 +26,12 @@ export default function Avatar({
   appearance = defaultAppearance,
   layers = {},
   resolveFitting,
+  onFittingError,
 }: {
   appearance?: AvatarAppearance;
   layers?: SelectedGarmentLayers;
   resolveFitting?: (id: string) => AvatarLayer | undefined;
+  onFittingError?: (asset: string) => void;
 }) {
   const fittedLayers = garmentOrder.map((category) => {
     const id = layers[category];
@@ -50,8 +52,11 @@ export default function Avatar({
       style={{ aspectRatio: appearance.width + " / " + appearance.height }}>
       {orderedLayers.map(([name, layer]) => {
         const mask = showFixedOcclusion ? (name === "hair" ? frontHair.src : name === "body" ? frontBody.src : undefined) : undefined;
-        return layer && <Image key={name} alt="" src={layer.src} width={layer.width} height={layer.height}
+        const fitted = fittedLayers.some(([slot]) => slot === name);
+        return layer && <Image key={fitted ? `${name}:${layer.src}` : name} alt="" src={layer.src}
+          width={layer.width} height={layer.height}
           unoptimized loading={name === "base" ? "eager" : undefined} data-avatar-layer={name}
+          onError={fitted && onFittingError ? () => onFittingError(layer.src) : undefined}
           style={{
             left: 100 * layer.x / appearance.width + "%",
             top: 100 * layer.y / appearance.height + "%",

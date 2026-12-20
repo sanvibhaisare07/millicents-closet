@@ -5,9 +5,10 @@ import type { WardrobeGarment } from "@/lib/studio/wardrobe-contract";
 
 export default function useFitting(garment: WardrobeGarment | undefined) {
   const id = garment?.id;
-  const source = JSON.stringify([id, garment?.metadata.processedImage, garment?.metadata.subcategory, garment?.processingStatus]);
-  const [retry, setRetry] = useState<{ source: string; attempt: number }>();
+  const source = JSON.stringify([id, garment?.updatedAt, garment?.metadata.processedImage, garment?.processingStatus]);
+  const [retry, setRetry] = useState<{ source: string; attempt: number; failedRevision?: string }>();
   const attempt = retry?.source === source ? retry.attempt : 0;
+  const failedRevision = retry?.source === source ? retry.failedRevision : undefined;
   const key = source + ":" + attempt;
   const [update, setUpdate] = useState<{ key: string; result: FittingStatus }>();
 
@@ -18,7 +19,7 @@ export default function useFitting(garment: WardrobeGarment | undefined) {
     let timer: number | undefined;
     async function check(garmentId: string, first: boolean) {
       try {
-        const result = await fetchFitting(garmentId, controller.signal, first ? { retry: attempt > 0 } : undefined);
+        const result = await fetchFitting(garmentId, controller.signal, first ? { retry: attempt > 0, failedRevision } : undefined);
         if (controller.signal.aborted) return;
         if (["queued", "fitting"].includes(result.status)) {
           if (Date.now() - started > 60_000) {
@@ -36,10 +37,18 @@ export default function useFitting(garment: WardrobeGarment | undefined) {
     }
     void check(id, true);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [id, key, attempt]);
+  }, [id, key, attempt, failedRevision]);
 
+  const result = id && update?.key === key ? update.result : undefined;
   return {
-    result: id && update?.key === key ? update.result : undefined,
-    retry: () => setRetry({ source, attempt: attempt + 1 }),
+    result,
+    retry: () => setRetry({ source, attempt: attempt + 1,
+      failedRevision: result?.failureKind === "rendering" ? result.revision : undefined }),
+    reportRenderFailure: (asset: string) => setUpdate(previous => (
+      previous?.key === key && previous.result.status === "ready" && previous.result.asset === asset ? {
+        key, result: { ...previous.result, status: "failed", failureKind: "rendering",
+          message: "Studio couldn’t display the fitted image. Retry fitting to rebuild it." },
+      } : previous
+    )),
   };
 }

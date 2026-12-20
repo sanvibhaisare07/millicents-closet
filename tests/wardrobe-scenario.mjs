@@ -110,8 +110,9 @@ try {
   assert.equal(fittingClaims.length, 1);
   const fittingJob = fittingClaims[0];
   assert.equal(fittingJob.profile, "camisole");
-  await fitting.fail(job.id, fittingJob.lease, "The mask could not be fitted");
+  await fitting.fail(job.id, fittingJob.lease, "The mask could not be fitted", "landmarks");
   assert.equal((await fitting.request(job.id)).status, "failed");
+  assert.equal((await fitting.status(job.id)).failureKind, "landmarks");
   assert.equal((await fitting.request(job.id, true)).status, "queued");
   const secondFit = await fitting.claim();
   const landmarks = Object.fromEntries(fittingRows.camisole.map((name, i) => [name, [[.2, .1 + i * .1], [.8, .1 + i * .1]]]));
@@ -189,6 +190,20 @@ try {
   await assert.rejects(fitting.finish(job.id, untypedFit.lease, { ...inferredFit, resolvedProfile: "dress" }, photo(overlay)), { status: 422 });
   await fitting.finish(job.id, untypedFit.lease, inferredFit, photo(overlay));
   assert.equal((await fitting.status(job.id)).result.resolvedProfile, "tee");
+
+  const missing = await db.garmentFitting.findUniqueOrThrow({ where: { garmentId: job.id } });
+  await derived.remove(missing.assetKey);
+  assert.equal((await fitting.status(job.id)).failureKind, "asset");
+  await assert.rejects(fitting.asset(job.id, missing.revision), { status: 404 });
+  assert.equal((await fitting.request(job.id, true)).status, "queued");
+  const restored = await fitting.claim();
+  await fitting.finish(job.id, restored.lease, inferredFit, photo(overlay));
+  const readyAgain = await fitting.status(job.id);
+  assert.notEqual(readyAgain.revision, missing.revision);
+  assert.equal((await fitting.request(job.id, true, undefined, missing.revision)).revision, readyAgain.revision);
+  assert.equal((await fitting.request(job.id, true, undefined, readyAgain.revision)).status, "queued");
+  const retryAfterDecodeError = await fitting.claim();
+  await fitting.finish(job.id, retryAfterDecodeError.lease, inferredFit, photo(overlay));
   await queue.enqueue(job.id, false, true);
   const wornTop = await queue.claim();
   await queue.finish(job.id, wornTop.lease, {

@@ -37,12 +37,12 @@ def read_png(data: bytes, mode: str) -> Image.Image:
     try:
         with Image.open(BytesIO(data), formats=["PNG"]) as image:
             if max(image.size) > OUTPUT_EDGE or getattr(image, "n_frames", 1) != 1:
-                raise FitError("The processed image has an unsupported size or frame count.")
+                raise FitError("The processed image has an unsupported size or frame count.", "segmentation")
             if mode == "RGBA" and "A" not in image.getbands() and "transparency" not in image.info:
-                raise FitError("The processed garment has no transparency channel.")
+                raise FitError("The processed garment has no transparency channel. Reprocess the photo in Wardrobe.", "segmentation")
             return image.convert(mode)
     except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as error:
-        raise FitError("The processed garment or mask could not be read as a PNG.") from error
+        raise FitError("The cutout or mask could not be read. Reprocess the photo in Wardrobe.", "segmentation") from error
 
 
 def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None) -> tuple[str, Mesh]:
@@ -82,16 +82,19 @@ def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None) -> t
 def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction: dict | None = None) -> FittedGarment:
     start = perf_counter()
     if profile != "auto" and profile not in PROFILES:
-        raise FitError("This garment type does not have a fitting profile.")
+        raise FitError("This garment type does not have a fitting profile.", "structure")
     cutout = read_png(processed, "RGBA")
     alpha = read_png(segmentation, "L")
     if cutout.size != alpha.size or cutout.getchannel("A").tobytes() != alpha.tobytes():
-        raise FitError("The processed image and mask do not match. Reprocess the garment photo first.")
+        raise FitError("The processed image and mask do not match. Reprocess the garment photo first.", "segmentation")
     coverage = (np.asarray(alpha) >= 128).mean()
     if not .015 < coverage < .995:
-        raise FitError("The mask does not isolate a garment from its background.")
+        raise FitError("The mask does not isolate a garment from its background. Reprocess the photo in Wardrobe.", "segmentation")
     resolved, mesh = garment_mesh(alpha, profile, correction)
-    fitted, validation = fitting_image(cutout, mesh)
+    try:
+        fitted, validation = fitting_image(cutout, mesh)
+    except FitError as error:
+        raise FitError(str(error), "transformation") from error
     metadata = {
         "profile": profile,
         **({"resolvedProfile": resolved} if resolved != profile else {}),

@@ -76,21 +76,25 @@ async def fit_job(client: httpx.AsyncClient, job: dict):
         cutout, mask = await asyncio.gather(read_asset(client, garment_id, "processed"), read_asset(client, garment_id, "mask"))
         result = await asyncio.to_thread(fit_garment, cutout, mask, job["profile"], job.get("correction"))
     except (PhotoError, FitError) as error:
-        response = await client.post(path, json={"lease": lease, "error": str(error)})
+        response = await client.post(path, json={"lease": lease, "error": str(error),
+                                                "failureKind": error.kind if isinstance(error, FitError) else "segmentation"})
     except httpx.HTTPStatusError as error:
         if error.response.status_code != 404:
             raise
-        response = await client.post(path, json={"lease": lease, "error": "The source photo changed or was removed."})
+        response = await client.post(path, json={"lease": lease, "failureKind": "segmentation",
+                                                "error": "The cutout or mask is unavailable. Reprocess the photo in Wardrobe."})
     except httpx.HTTPError:
         raise
     except Exception:
         LOGGER.exception("Local fitting failed for a queued garment.")
-        response = await client.post(path, json={"lease": lease, "error": "Local fitting failed. Check the vision service log."})
+        response = await client.post(path, json={"lease": lease, "failureKind": "worker", "error": "Local fitting failed. Retry fitting."})
     else:
         response = await client.post(path, data={"lease": lease, "result": json.dumps(result.metadata)},
                                      files={"image": ("fitted.png", result.png, "image/png")})
         if response.status_code in {400, 413, 422}:
-            response = await client.post(path, json={"lease": lease, "error": "The generated fitting output failed validation."})
+            LOGGER.warning("Fitting output was rejected for %s: HTTP %d %s", garment_id, response.status_code, response.text[:500])
+            response = await client.post(path, json={"lease": lease, "failureKind": "asset",
+                                                    "error": "The fitted image could not be saved. Retry fitting."})
     if response.status_code not in {404, 409}:
         response.raise_for_status()
 

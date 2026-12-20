@@ -1,3 +1,4 @@
+import { fittingWorkerFailures } from "@/lib/fitting/contract";
 import { WardrobeError } from "@/lib/studio/wardrobe-contract";
 import { fitting } from "@/lib/wardrobe-server/fitting";
 import { apiError, invalidBody, json, requestBody } from "@/lib/wardrobe-server/http";
@@ -11,8 +12,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (request.headers.get("content-type")?.split(";")[0] === "application/json") {
       const body = await requestBody(request, "application/json", 8_192).json()
         .catch((error: unknown) => { throw invalidBody(error); });
-      if (typeof body?.lease !== "string" || typeof body.error !== "string") throw new WardrobeError("Invalid fitting error.");
-      await repo.fail(id, body.lease, body.error);
+      if (typeof body?.lease !== "string" || typeof body.error !== "string" ||
+          (body.failureKind !== undefined && !fittingWorkerFailures.includes(body.failureKind))) {
+        throw new WardrobeError("Invalid fitting error.");
+      }
+      await repo.fail(id, body.lease, body.error, body.failureKind);
     } else {
       const form = await requestBody(request, "multipart/form-data", 10 * 1024 * 1024 + 32_768).formData()
         .catch((error: unknown) => { throw invalidBody(error); });

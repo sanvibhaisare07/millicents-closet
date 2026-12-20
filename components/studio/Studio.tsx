@@ -118,6 +118,7 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
   return (
     <div className="fashion-studio">
       <Stage layers={layers} zoom={zoomLevels[zoom]} onReset={() => { setLayers({}); setStatus("Outfit reset."); }}
+        onFittingError={fitting.reportRenderFailure}
         resolveFitting={(id) => id === top?.id && result?.status === "ready" && result.asset ?
           { src: result.asset, x: 0, y: 0, width: avatar.width, height: avatar.height } : undefined} />
       <section className="fashion-dressing" aria-label="Create a look">

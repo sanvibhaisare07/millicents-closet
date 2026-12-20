@@ -91,8 +91,9 @@ class FittingTests(unittest.TestCase):
         alpha = top_mask("strapless")
         with self.assertRaisesRegex(FitError, "shoulder straps"):
             fit_garment(source(alpha), png_bytes(alpha), "camisole")
-        with self.assertRaisesRegex(FitError, "mask do not match"):
+        with self.assertRaisesRegex(FitError, "mask do not match") as invalid_mask:
             fit_garment(source(alpha), png_bytes(top_mask("tee")), "strapless")
+        self.assertEqual(invalid_mask.exception.kind, "segmentation")
         with self.assertRaisesRegex(FitError, "fitting profile"):
             fit_garment(source(alpha), png_bytes(alpha), "jacket")
 

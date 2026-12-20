@@ -49,7 +49,7 @@ export async function queueGarment(id: string, replaceManual: boolean) {
   }));
 }
 
-export async function fetchFitting(id: string, signal: AbortSignal, request?: { retry: boolean }) {
+export async function fetchFitting(id: string, signal: AbortSignal, request?: { retry: boolean; failedRevision?: string }) {
   const options: RequestInit = { cache: "no-store", signal };
   if (request) {
     options.method = "POST";

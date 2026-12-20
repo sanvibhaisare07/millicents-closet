@@ -1,6 +1,7 @@
 import { WardrobeError } from "@/lib/studio/wardrobe-contract";
 import { fitting } from "@/lib/wardrobe-server/fitting";
 import { apiError, invalidBody, json, requestBody, verifyMutationOrigin } from "@/lib/wardrobe-server/http";
+import { isGarmentId } from "@/lib/wardrobe-server/photo-storage";
 import { verifyVisionToken } from "@/lib/wardrobe-server/vision-auth";
 
 type Context = { params: Promise<{ id: string }> };
@@ -26,9 +27,13 @@ export async function POST(request: Request, { params }: Context) {
     const value = await requestBody(request, "application/json", 256).json()
       .catch((error: unknown) => { throw invalidBody(error); });
     if (!value || typeof value !== "object" || Array.isArray(value) ||
-        Object.keys(value).some((key) => key !== "retry") ||
-        (Object.hasOwn(value, "retry") && typeof value.retry !== "boolean")) throw new WardrobeError("Invalid fitting request.");
-    const result = await fitting().request(id, value.retry === true);
+        Object.keys(value).some((key) => key !== "retry" && key !== "failedRevision") ||
+        (Object.hasOwn(value, "retry") && typeof value.retry !== "boolean") ||
+        (Object.hasOwn(value, "failedRevision") &&
+          (value.retry !== true || typeof value.failedRevision !== "string" || !isGarmentId(value.failedRevision)))) {
+      throw new WardrobeError("Invalid fitting request.");
+    }
+    const result = await fitting().request(id, value.retry === true, undefined, value.failedRevision);
     return json({ data: result }, ["queued", "fitting"].includes(result.status) ? 202 : 200);
   } catch (error) { return apiError(error); }
 }

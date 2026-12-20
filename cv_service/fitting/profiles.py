@@ -30,3 +30,7 @@ PROFILES["off-shoulder"] = PROFILES["tee"]
 
 class FitError(ValueError):
     """The input or requested deformation cannot produce a reliable preview."""
+
+    def __init__(self, message: str, kind: str = "landmarks"):
+        super().__init__(message)
+        self.kind = kind
