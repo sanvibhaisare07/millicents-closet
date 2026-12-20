@@ -31,14 +31,16 @@ test("category and case-insensitive trimmed search combine", () => {
 });
 
 test("upper-body fitting uses a shared sleeve profile and requires structure for a generic top", () => {
-  for (const subtype of ["Fitted T-shirt", "Long-Sleeved Top", "Sweatshirt", "Button-Up Shirt", "Puff-Sleeved Blouse"]) {
+  for (const subtype of ["Fitted T-shirt", "loose Tshirt", "Oversized T‑Shirt", "Cropped T-shirt", "raglan_t_shirt",
+    "Long-Sleeved Top", "Sweatshirt", "Button-Up Shirt", "Puff-Sleeved Blouse"]) {
     assert.equal(fittingProfile("Tops", subtype), "tee");
   }
   assert.equal(fittingProfile("Tops", "Corset"), "strapless");
   assert.equal(fittingProfile("Tops", "Sweater", { neckline: "Off the Shoulder" }), "off-shoulder");
   assert.equal(fittingProfile("Tops", null, { sleeveLength: "Long Sleeves" }), "tee");
   assert.equal(fittingProfile("Tops", null, { strapType: "Spaghetti Straps" }), "camisole");
-  assert.equal(fittingProfile("Tops", null), undefined);
+  assert.equal(fittingProfile("Tops", null), "auto");
+  assert.equal(fittingProfile("Tops", "Sleeveless Top"), "auto");
   assert.equal(fittingProfile("Outerwear", "Jacket", { sleeveLength: "Long Sleeves" }), undefined);
   assert.equal(fittingProfile("Tops", "Jacket", { sleeveLength: "Long Sleeves" }), undefined);
 });

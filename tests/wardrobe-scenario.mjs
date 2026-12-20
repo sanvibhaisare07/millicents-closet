@@ -180,6 +180,15 @@ try {
   assert.equal(sharedSleeve.status, "ready");
   assert.equal(sharedSleeve.result.sleeveRegions, 2);
   assert.deepEqual(await fitting.asset(job.id, sharedSleeve.revision), overlay);
+
+  await repo.update(job.id, { subcategory: null, sleeveLength: null });
+  assert.equal((await fitting.request(job.id)).profile, "auto");
+  const untypedFit = await fitting.claim();
+  const inferredFit = { ...result, profile: "auto", resolvedProfile: "tee", algorithmVersion: algorithm.versions.auto,
+    sourceLandmarks: sleeveLandmarks, targetLandmarks: sleeveLandmarks, sleeveRegions: 2 };
+  await assert.rejects(fitting.finish(job.id, untypedFit.lease, { ...inferredFit, resolvedProfile: "dress" }, photo(overlay)), { status: 422 });
+  await fitting.finish(job.id, untypedFit.lease, inferredFit, photo(overlay));
+  assert.equal((await fitting.status(job.id)).result.resolvedProfile, "tee");
   await queue.enqueue(job.id, false, true);
   const wornTop = await queue.claim();
   await queue.finish(job.id, wornTop.lease, {

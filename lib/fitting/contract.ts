@@ -8,7 +8,8 @@ export const fittingRows = {
   "off-shoulder": sleeveRows,
 } as const;
 
-export type FittingProfile = keyof typeof fittingRows;
+export type GarmentFitProfile = keyof typeof fittingRows;
+export type FittingProfile = GarmentFitProfile | "auto";
 export type FittingStatus = {
   status: "unsupported" | "unavailable" | "idle" | "queued" | "fitting" | "ready" | "failed";
   profile?: FittingProfile;
@@ -19,13 +20,15 @@ export type FittingStatus = {
   result?: unknown;
 };
 
-const profiles = new Map<string, FittingProfile>([
+const profiles = new Map<string, GarmentFitProfile>([
   ["camisole", "camisole"], ["cami", "camisole"], ["cami top", "camisole"], ["camisole top", "camisole"],
   ["spaghetti strap top", "camisole"], ["tank top", "tank"], ["tank", "tank"],
   ["strapless top", "strapless"], ["bandeau top", "strapless"], ["strapless", "strapless"],
   ["corset", "strapless"], ["corset top", "strapless"], ["corset style top", "strapless"],
-  ["t shirt", "tee"], ["tee", "tee"], ["short sleeved t shirt", "tee"], ["cropped t shirt", "tee"],
-  ["fitted t shirt", "tee"], ["loose t shirt", "tee"], ["long sleeve top", "tee"], ["long sleeved top", "tee"],
+  ["t shirt", "tee"], ["tee", "tee"], ["short sleeve t shirt", "tee"], ["short sleeved t shirt", "tee"],
+  ["crop t shirt", "tee"], ["cropped t shirt", "tee"], ["fitted t shirt", "tee"], ["loose t shirt", "tee"],
+  ["oversized t shirt", "tee"], ["raglan t shirt", "tee"], ["raglan sleeve t shirt", "tee"],
+  ["long sleeve top", "tee"], ["long sleeved top", "tee"],
   ["long sleeve t shirt", "tee"], ["long sleeved t shirt", "tee"],
   ["sweater", "tee"], ["sweatshirt", "tee"], ["pullover", "tee"], ["shirt", "tee"],
   ["button up shirt", "tee"], ["button down shirt", "tee"], ["blouse", "tee"], ["puff sleeve top", "tee"],
@@ -34,7 +37,8 @@ const profiles = new Map<string, FittingProfile>([
 ]);
 
 function normalise(value?: string | null) {
-  return value?.trim().toLowerCase().replace(/[-–—]+/g, " ").replace(/\s+/g, " ") ?? "";
+  return value?.normalize("NFKC").trim().toLowerCase().replace(/[-_‐‑–—]+/g, " ")
+    .replace(/\s+/g, " ").replace(/\bt\s?shirts?\b/g, "t shirt") ?? "";
 }
 
 export function fittingProfile(category: string | null, subtype: string | null, structure?: {
@@ -43,17 +47,18 @@ export function fittingProfile(category: string | null, subtype: string | null, 
   sleeveType?: string;
   strapType?: string;
 }): FittingProfile | undefined {
-  if (category !== "Tops") return undefined;
+  if (normalise(category) !== "tops") return undefined;
   const type = normalise(subtype);
   const known = profiles.get(type);
   if (known === "camisole" || known === "tank" || known === "strapless") return known;
+  if (!known && type && type !== "crop top" && type !== "top" && type !== "sleeveless top") return undefined;
   if (["off shoulder", "off the shoulder"].includes(normalise(structure?.neckline))) return "off-shoulder";
   if (known) return known;
-  if (type && type !== "crop top" && type !== "top" && type !== "sleeveless top") return undefined;
   const strap = normalise(structure?.strapType);
   if (strap === "spaghetti straps") return "camisole";
   if (strap === "wide shoulder straps") return "tank";
   if (strap === "strapless") return "strapless";
   if (/^(short|three quarter|long) sleeves?$/.test(normalise(structure?.sleeveLength)) ||
       ["set in sleeve", "raglan sleeve", "puff sleeve", "bell sleeve"].includes(normalise(structure?.sleeveType))) return "tee";
+  return "auto";
 }

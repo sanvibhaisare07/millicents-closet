@@ -118,6 +118,19 @@ class FittingTests(unittest.TestCase):
         with self.assertRaisesRegex(FitError, "sleeves"):
             extract_sleeves(top_mask("strapless"))
 
+    def test_sleeve_evidence_routes_untyped_tops_and_recovers_mislabelled_tanks(self):
+        alpha = top_mask("tee")
+        for request_profile in ("auto", "tank"):
+            with self.subTest(request_profile=request_profile):
+                result = fit_garment(source(alpha), png_bytes(alpha), request_profile)
+                self.assertEqual(result.metadata["resolvedProfile"], "tee")
+                self.assertEqual(result.metadata["sleeveRegions"], 2)
+        alpha = Image.new("L", (200, 220))
+        ImageDraw.Draw(alpha).rectangle((43, 50, 155, 183), fill=255)
+        result = fit_garment(source(alpha), png_bytes(alpha), "auto")
+        self.assertEqual(result.metadata["resolvedProfile"], "strapless")
+        self.assertNotIn("sleeveRegions", result.metadata)
+
     def test_long_sleeves_bend_down_past_the_elbows(self):
         alpha = Image.new("L", (385, 260))
         ImageDraw.Draw(alpha).polygon([

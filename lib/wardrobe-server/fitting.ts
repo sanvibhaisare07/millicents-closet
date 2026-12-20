@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import avatar from "../fitting/avatar.json" with { type: "json" };
 import algorithm from "../fitting/engine.json" with { type: "json" };
-import { fittingProfile, fittingRows, type FittingProfile, type FittingStatus } from "../fitting/contract.ts";
+import { fittingProfile, fittingRows, type FittingProfile, type FittingStatus, type GarmentFitProfile } from "../fitting/contract.ts";
 import { Prisma, type GarmentFitting, type PrismaClient } from "../../generated/prisma/client.ts";
 import { WardrobeError, type GarmentAnalysis } from "../studio/wardrobe-contract.ts";
 import { clearDuePhotos, clearPhoto, type WardrobePhotoStores } from "./asset-cleanup.ts";
@@ -54,6 +54,9 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
   async function input(id: string) {
     const garment = isGarmentId(id) && await db.garment.findUnique({ where: { id }, include: { garmentFitting: true } });
     if (!garment) throw new WardrobeError("Garment not found.", 404);
+    if (!garment.category) {
+      return { state: { status: "unavailable", message: "Confirm this garment’s category in Wardrobe before fitting." } as FittingStatus };
+    }
     const attributes = garment.attributes as GarmentAnalysis["attributes"] | null;
     const profile = fittingProfile(garment.category, garment.subcategory, {
       neckline: garment.neckline ?? attributes?.neckline?.value,
@@ -65,7 +68,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     const message = prediction?.reviewReason;
     if (!profile) {
       const message = garment.category === "Tops" ?
-        "Fitted previews need a supported top type or visible strap or sleeve details." :
+        "This top type has no compatible fitting profile." :
         "This garment is available for outfit planning.";
       return { state: { status: "unsupported", message } as FittingStatus };
     }
@@ -94,13 +97,19 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     for (let attempt = 0; attempt < 4; attempt++) {
       const { identity, previous, state } = await input(id);
       if (!identity) return state;
-      if (edit && edit.landmarks !== null && identity.profile === "off-shoulder") {
-        throw new WardrobeError("Off-shoulder fitting uses automatically detected sleeve landmarks.", 422);
-      }
       if (edit && edit.sourceVersion !== identity.sourceKey) throw new WardrobeError("The processed photo changed. Inspect its current mask.", 409);
       if (!edit && state.status !== "idle" && !(retry && state.status === "failed")) return state;
-      const correction = edit ? (edit.landmarks === null ? Prisma.DbNull : landmarkRows(edit.landmarks, fittingRows[identity.profile])) :
-        (matchesInput(previous, identity) ? previous?.correction as Prisma.InputJsonValue | undefined : undefined) ?? Prisma.DbNull;
+      const profile = identity.profile;
+      let correction = (matchesInput(previous, identity) ? previous?.correction as Prisma.InputJsonValue | undefined : undefined) ?? Prisma.DbNull;
+      if (edit) {
+        correction = Prisma.DbNull;
+        if (edit.landmarks !== null) {
+          if (profile === "auto" || profile === "off-shoulder") {
+            throw new WardrobeError("This profile uses automatically detected garment landmarks.", 422);
+          }
+          correction = landmarkRows(edit.landmarks, fittingRows[profile]);
+        }
+      }
       const data = {
         ...identity, revision: randomUUID(), status: "queued" as const, requestedAt: new Date(), correction,
         attempts: 0, stale: false, result: Prisma.DbNull, error: null, leaseUntil: null, leaseToken: null,
@@ -177,7 +186,12 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
         !Number.isFinite(Date.parse(result.processedAt)) || !["manual", "silhouette"].includes(String(result.landmarkMethod))) {
       throw new WardrobeError("The fitting result does not match this job.", 422);
     }
-    const required = fittingRows[job.profile as FittingProfile];
+    const resolved = result.resolvedProfile ?? job.profile;
+    if (typeof resolved !== "string" || !Object.hasOwn(fittingRows, resolved) ||
+        (resolved !== job.profile && job.profile !== "auto" && !(job.profile === "tank" && resolved === "tee"))) {
+      throw new WardrobeError("The resolved garment structure does not match this fitting job.", 422);
+    }
+    const required = fittingRows[resolved as GarmentFitProfile];
     landmarkRows(result.sourceLandmarks, required, true);
     landmarkRows(result.targetLandmarks, required, true);
     const { bytes, format, width, height } = await validateImage(file);

@@ -57,7 +57,7 @@ def run(profile: str, original: Path | None, processed: Path, mask: Path, landma
     (output / "result.json").write_text(json.dumps({"status": "ready", **result.metadata}, indent=2), encoding="utf-8")
     mesh = result.mesh
     if not mesh.region_lengths:
-        required = PROFILES[profile].required
+        required = PROFILES[result.metadata.get("resolvedProfile", profile)].required
         (output / "correction.json").write_text(json.dumps({name: result.metadata["sourceLandmarks"][name]
                                                              for name in required}, indent=2), encoding="utf-8")
     with Image.open(processed) as cutout:
@@ -71,7 +71,7 @@ def run(profile: str, original: Path | None, processed: Path, mask: Path, landma
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=PROFILES)
+    parser.add_argument("profile", choices=("auto", *PROFILES))
     parser.add_argument("processed", type=Path)
     parser.add_argument("mask", type=Path)
     parser.add_argument("output", type=Path)
