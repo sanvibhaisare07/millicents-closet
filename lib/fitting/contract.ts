@@ -36,6 +36,15 @@ export const fittingRows = {
 
 export type GarmentFitProfile = keyof typeof fittingRows;
 export type FittingProfile = GarmentFitProfile | "auto";
+
+export function underlayerClip(result: unknown): string | undefined {
+  if (!result || typeof result !== "object" || !("underlayerOutline" in result)) return;
+  const points = result.underlayerOutline;
+  if (!Array.isArray(points) || points.length < 3 || points.length > 128 ||
+      !points.every(pair => Array.isArray(pair) && pair.length === 2 &&
+        pair.every(value => typeof value === "number" && value >= 0 && value <= 1))) return;
+  return "polygon(" + points.map(([x, y]) => (x * 100) + "% " + (y * 100) + "%").join(", ") + ")";
+}
 export const fittingWorkerFailures = ["segmentation", "structure", "landmarks", "transformation", "asset", "worker"] as const;
 export type FittingWorkerFailure = (typeof fittingWorkerFailures)[number];
 export type FittingStatus = {

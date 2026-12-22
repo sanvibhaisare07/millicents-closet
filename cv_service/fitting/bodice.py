@@ -13,6 +13,26 @@ OUTER = {"outer", "coat", "open", "vest", "cropped-outer"}
 BODICES = DRESSES | OUTER | {"asymmetric"}
 
 
+def underlayer_outline(fitted, mesh):
+    """Clip inner sleeves to the coat sides, keeping its front opening and hem clear."""
+    if "shoulder" not in mesh.target_landmarks:
+        return None
+    width, height = fitted.size
+    visible = np.asarray(fitted.getchannel("A")) >= 150
+    left, right = [], []
+    end = min(round(mesh.target_landmarks["hem"][0, 1]) - 12, round(body_landmarks()["wristLeft"][1]))
+    for y in range(round(body_landmarks()["neckBase"][1]), end, 12):
+        xs = np.flatnonzero(visible[y])
+        if len(xs) < 2 or xs[-1] - xs[0] < 150:
+            continue
+        left.append([round(float(xs[0] + 6) / width, 5), round(y / height, 5)])
+        right.append([round(float(xs[-1] - 6) / width, 5), round(y / height, 5)])
+    if len(left) < 3:
+        return None
+    return [[0, 0], [1, 0], [1, right[0][1]], *right, [1, right[-1][1]], [1, 1], [0, 1],
+            [0, left[-1][1]], *reversed(left), [0, left[0][1]]]
+
+
 def attachment(shape, profile):
     """Distinguish a continuous bodice edge, narrow neck and single strap."""
     top = shape.span(shape.row(.08))[:, 0]

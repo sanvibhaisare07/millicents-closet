@@ -8,6 +8,7 @@ import noneIcon from "@/assets/millicents-closet-assets/icons/reference-crops/no
 import refreshIcon from "@/assets/millicents-closet-assets/icons/reference-crops/refresh.png";
 import searchIcon from "@/assets/millicents-closet-assets/icons/reference-crops/search.png";
 import avatar from "@/lib/fitting/avatar.json";
+import { underlayerClip } from "@/lib/fitting/contract";
 import Advice from "./Advice";
 import GarmentCard from "./GarmentCard";
 import GarmentFilters, { type GarmentFilter } from "./GarmentFilters";
@@ -129,7 +130,8 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
         resolveFitting={(id) => {
           const layer = fittings.find(item => item.id === id)?.result;
           return layer?.status === "ready" && layer.asset ?
-            { src: layer.asset, x: 0, y: 0, width: avatar.width, height: avatar.height } : undefined;
+            { src: layer.asset, x: 0, y: 0, width: avatar.width, height: avatar.height,
+              underlayerClip: underlayerClip(layer.result) } : undefined;
         }} />
       <section className="fashion-dressing" aria-label="Create a look">
         <div className="studio-workspace">

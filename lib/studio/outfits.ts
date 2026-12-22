@@ -3,6 +3,7 @@ export type GarmentCategory = (typeof garmentCategories)[number];
 
 export interface AvatarLayer {
   src: string;
+  underlayerClip?: string;
   x: number;
   y: number;
   width: number;

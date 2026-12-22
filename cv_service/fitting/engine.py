@@ -16,7 +16,7 @@ from .landmarks import extract
 from .lower import PANTS, SKIRTS, lower_mesh
 from .mesh import Mesh, build_mesh, fitting_image
 from .profiles import FitError, SLEEVED_PROFILES
-from .bodice import BODICES, bodice_mesh
+from .bodice import BODICES, OUTER, bodice_mesh, underlayer_outline
 from .sleeve_mesh import build_sleeved_mesh
 from .sleeves import extract_sleeves
 
@@ -117,4 +117,8 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         "elapsedMs": round((perf_counter() - start) * 1000),
         "processedAt": datetime.now(timezone.utc).isoformat(),
     }
+    if profile in OUTER:
+        outline = underlayer_outline(fitted, mesh)
+        if outline:
+            metadata["underlayerOutline"] = outline
     return FittedGarment(fitted, mesh, metadata)

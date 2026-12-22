@@ -38,6 +38,7 @@ export default function Avatar({
     return [category, id ? resolveFitting?.(id) : undefined] as const;
   });
   const showFixedOcclusion = appearance === defaultAppearance && fittedLayers.some(([, layer]) => layer);
+  const outerClip = fittedLayers.find(([slot]) => slot === "Outerwear")?.[1]?.underlayerClip;
   const orderedLayers = [
     ["shadow", appearance.shadow],
     ["base", appearance.base],
@@ -62,6 +63,7 @@ export default function Avatar({
             top: 100 * layer.y / appearance.height + "%",
             width: 100 * layer.width / appearance.width + "%",
             height: 100 * layer.height / appearance.height + "%",
+            clipPath: name === "Tops" || name === "Dresses" ? outerClip : undefined,
             ...(mask ? { maskImage: `url(${mask})`, maskMode: "alpha", maskSize: "100% 100%", maskRepeat: "no-repeat" } : {}),
           }} />
       })}
