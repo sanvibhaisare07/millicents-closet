@@ -37,8 +37,9 @@ function landmarkRows(value: unknown, required: readonly string[], allowDetails 
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new WardrobeError("Invalid fitting landmarks.");
   const rows = value as Record<string, unknown>;
   const names = Object.keys(rows);
-  if (!required.every((name) => Object.hasOwn(rows, name)) || names.length > required.length + (allowDetails ? 2 : 0) ||
-      names.some((name) => !required.includes(name) && !(allowDetails && ["neckline", "strapAttachment"].includes(name)))) {
+  const details = required.includes("waistband") ? ["crotch", "knee", "openings"] : ["neckline", "strapAttachment"];
+  if (!required.every((name) => Object.hasOwn(rows, name)) ||
+      names.some((name) => !required.includes(name) && !(allowDetails && details.includes(name)))) {
     throw new WardrobeError("The fitting landmarks do not match the profile.");
   }
   for (const pair of Object.values(rows)) {
@@ -91,7 +92,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     if (prediction?.containsWearer || message?.includes("person wearing") || message?.includes("distinct foreground") ||
         message?.includes("multiple garments") || message?.includes("unsupported object")) {
       return { state: { status: "unavailable", profile, failureKind: "structure",
-        message: "Try a front-facing photo of one supported top by itself." } as FittingStatus };
+        message: "Try a front-facing photo of one garment by itself." } as FittingStatus };
     }
     const identity = fitIdentity(profile, garment.processedKey, garment.maskKey);
     const sourceVersion = identity.sourceKey;
@@ -124,7 +125,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       if (edit) {
         correction = Prisma.DbNull;
         if (edit.landmarks !== null) {
-          if (profile === "auto" || profile === "off-shoulder") {
+          if (profile !== "tee" && profile !== "camisole" && profile !== "tank" && profile !== "strapless") {
             throw new WardrobeError("This profile uses automatically detected garment landmarks.", 422);
           }
           correction = landmarkRows(edit.landmarks, fittingRows[profile]);
@@ -211,7 +212,8 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     }
     const resolved = result.resolvedProfile ?? job.profile;
     if (typeof resolved !== "string" || !Object.hasOwn(fittingRows, resolved) ||
-        (resolved !== job.profile && job.profile !== "auto" && !(job.profile === "tank" && resolved === "tee"))) {
+        (resolved !== job.profile && !(job.profile === "auto" && ["tee", "camisole", "tank", "strapless"].includes(resolved))
+          && !(job.profile === "tank" && resolved === "tee"))) {
       throw new WardrobeError("The resolved garment structure does not match this fitting job.", 422);
     }
     const required = fittingRows[resolved as GarmentFitProfile];

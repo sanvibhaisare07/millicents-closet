@@ -36,6 +36,22 @@ def source(alpha):
 
 
 class FittingTests(unittest.TestCase):
+    def test_lower_mesh_requires_two_legs_only_for_trousers(self):
+        mask = Image.new("L", (200, 420))
+        draw = ImageDraw.Draw(mask)
+        draw.polygon([(47, 12), (152, 12), (178, 400), (22, 400)], fill=255)
+        with self.assertRaisesRegex(FitError, "leg openings"):
+            fit_garment(source(mask), png_bytes(mask), "pants")
+        skirt = fit_garment(source(mask), png_bytes(mask), "maxi")
+        self.assertNotIn("crotch", skirt.mesh.target_landmarks)
+        draw.polygon([(100, 120), (114, 401), (86, 401)], fill=0)
+        pants = fit_garment(source(mask), png_bytes(mask), "pants")
+        self.assertGreater(pants.metadata["validation"]["sourceCoverage"], .98)
+        self.assertGreater(pants.mesh.target_landmarks["hem"][0, 1], 1600)
+        self.assertLess(pants.mesh.target_landmarks["crotch"][0, 1], 970)
+        self.assertGreater(pants.image.getpixel((320, 1320))[3], 240)
+        self.assertGreater(pants.image.getpixel((420, 1320))[3], 240)
+
     def test_supported_profiles_export_independent_rgba_layers(self):
         for profile in ("camisole", "tank", "strapless", "tee"):
             with self.subTest(profile=profile):

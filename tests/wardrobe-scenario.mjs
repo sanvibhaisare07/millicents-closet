@@ -102,7 +102,7 @@ try {
   assert.equal((await repo.get(job.id)).name, "Blue Jeans");
   assert.equal((await repo.get(job.id)).metadata.subcategory, "Jeans");
   const fitting = fittingRepository(db, { originals: storage, derived });
-  assert.equal((await fitting.request(job.id)).status, "unsupported");
+  assert.equal((await fitting.request(job.id)).profile, "pants");
   await repo.update(job.id, { category: "Tops", subcategory: "Camisole" });
   const requests = await Promise.all([fitting.request(job.id), fitting.request(job.id)]);
   assert.equal(requests[0].revision, requests[1].revision);

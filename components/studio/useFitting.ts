@@ -41,6 +41,7 @@ export default function useFitting(garment: WardrobeGarment | undefined) {
 
   const result = id && update?.key === key ? update.result : undefined;
   return {
+    id,
     result,
     retry: () => setRetry({ source, attempt: attempt + 1,
       failedRevision: result?.failureKind === "rendering" ? result.revision : undefined }),

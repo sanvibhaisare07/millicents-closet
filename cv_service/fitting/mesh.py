@@ -18,6 +18,7 @@ class Mesh:
     target_landmarks: dict[str, np.ndarray]
     scale: float
     region_lengths: tuple[int, ...] = ()
+    coverage: str = "upper"
 
 
 def pair(left: float, right: float, y: float) -> np.ndarray:
@@ -183,7 +184,7 @@ def bilinear(pixels: np.ndarray, xy: np.ndarray) -> np.ndarray:
 def fitting_image(cutout: Image.Image, mesh: Mesh) -> tuple[Image.Image, dict]:
     width, height = AVATAR_SIZE
     coverage = {}
-    if mesh.region_lengths:
+    if mesh.region_lengths or mesh.coverage != "upper":
         sampled = Image.new("1", cutout.size)
         draw = ImageDraw.Draw(sampled)
         for triangle in mesh.triangles:
@@ -191,7 +192,7 @@ def fitting_image(cutout: Image.Image, mesh: Mesh) -> tuple[Image.Image, dict]:
         visible = np.asarray(cutout.getchannel("A")) >= 128
         retained = np.count_nonzero(visible & np.asarray(sampled)) / max(1, np.count_nonzero(visible))
         if retained < .96:
-            raise FitError("The mesh could not retain enough of the sleeve and torso outline.")
+            raise FitError("The mesh could not retain enough of the garment outline.")
         coverage["sourceCoverage"] = round(float(retained), 4)
     rgba = np.asarray(cutout, dtype=np.float32) / 255
     rgba[:, :, :3] *= rgba[:, :, 3:4]
@@ -228,7 +229,8 @@ def fitting_image(cutout: Image.Image, mesh: Mesh) -> tuple[Image.Image, dict]:
     np.divide(output[:, :, :3], alpha, out=output[:, :, :3], where=alpha > 0)
     result = Image.fromarray(np.rint(np.clip(output, 0, 1) * 255).astype(np.uint8))
     bounds = result.getchannel("A").point(lambda value: 255 if value >= 128 else 0).getbbox()
-    if bounds is None or bounds[0] < 75 or bounds[2] > width - 55 or bounds[1] < 278 or bounds[3] > 900:
-        raise FitError("The warped garment falls outside the calibrated upper body.")
+    left, top, right, bottom = AVATAR["coveragePixels"][mesh.coverage]
+    if bounds is None or bounds[0] < left or bounds[2] > right or bounds[1] < top or bounds[3] > bottom:
+        raise FitError("The warped garment falls outside its calibrated body region.")
     return result, {"maxAnisotropy": round(max(distortions), 3), "triangles": len(mesh.triangles),
                     "alphaBounds": bounds, "scale": round(float(mesh.scale), 4), **coverage}

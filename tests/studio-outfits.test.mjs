@@ -23,6 +23,14 @@ test("either separate replaces a dress and leaves outerwear independent", () => 
   });
 });
 
+test("bottom families distinguish leg shapes, skirts and shorts", () => {
+  assert.equal(fittingProfile("Bottoms", "Wide_leg jeans"), "wide");
+  assert.equal(fittingProfile("Bottoms", "Flared Jeans"), "flare");
+  assert.equal(fittingProfile("Bottoms", "Bermuda Shorts"), "shorts");
+  assert.equal(fittingProfile("Bottoms", "Pleated Skirt"), "flared-skirt");
+  assert.equal(fittingProfile("Bottoms", "Camisole"), undefined);
+});
+
 test("category and case-insensitive trimmed search combine", () => {
   const top = garment("Cream top", "Tops");
   const coat = garment("Cream coat", "Outerwear");

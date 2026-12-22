@@ -77,17 +77,24 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
   const selected = garmentCategories.filter((slot) => layers[slot]);
   const removable = category === "All" ? selected : selected.filter((slot) => slot === category);
   const missing = (samples || wardrobe) && Object.keys(selection).length !== selected.length;
-  const top = !samples ? wardrobe?.find((garment) => garment.id === layers.Tops) : undefined;
-  const fitting = useFitting(top);
-  const result = fitting.result;
+  const selectedGarment = (id?: string) => !samples && id ? wardrobe?.find(item => item.id === id) : undefined;
+  const fittings = [
+    useFitting(selectedGarment(layers.Tops)),
+    useFitting(selectedGarment(layers.Bottoms)),
+    useFitting(selectedGarment(layers.Dresses)),
+    useFitting(selectedGarment(layers.Outerwear)),
+  ];
+  const fitting = fittings.find(item => item.result?.status === "failed") ??
+    fittings.find(item => item.id && item.result?.status !== "ready");
+  const result = fitting?.result;
   let fittingNotice = "";
-  if (top) {
+  if (fitting) {
     if (!result || result.status === "idle") fittingNotice = "Checking fitted preview…";
     else if (result.status === "queued") fittingNotice = "Fitting queued…";
-    else if (result.status === "fitting") fittingNotice = "Fitting this top…";
+    else if (result.status === "fitting") fittingNotice = "Fitting this garment…";
     else if (result.status !== "ready") fittingNotice = result.message || "Fitted preview unavailable.";
-  } else if (selected.length) {
-    fittingNotice = samples ? "Sample garments are available for outfit planning." : "These garments are available for outfit planning.";
+  } else if (selected.length && samples) {
+    fittingNotice = "Sample garments are available for outfit planning.";
   }
 
   function persist() {
@@ -118,9 +125,12 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
   return (
     <div className="fashion-studio">
       <Stage layers={layers} zoom={zoomLevels[zoom]} onReset={() => { setLayers({}); setStatus("Outfit reset."); }}
-        onFittingError={fitting.reportRenderFailure}
-        resolveFitting={(id) => id === top?.id && result?.status === "ready" && result.asset ?
-          { src: result.asset, x: 0, y: 0, width: avatar.width, height: avatar.height } : undefined} />
+        onFittingError={asset => fittings.find(item => item.result?.asset === asset)?.reportRenderFailure(asset)}
+        resolveFitting={(id) => {
+          const layer = fittings.find(item => item.id === id)?.result;
+          return layer?.status === "ready" && layer.asset ?
+            { src: layer.asset, x: 0, y: 0, width: avatar.width, height: avatar.height } : undefined;
+        }} />
       <section className="fashion-dressing" aria-label="Create a look">
         <div className="studio-workspace">
           <div className="studio-styling-actions">
@@ -194,7 +204,7 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
           </button>
           <div className="studio-notice" role="status">
             {status || fittingNotice || (missing ? "Some saved garments are unavailable in their original categories." : "")}
-            {!status && result?.status === "failed" && <button type="button" onClick={fitting.retry}>Retry fitting</button>}
+            {!status && fitting && result?.status === "failed" && <button type="button" onClick={fitting.retry}>Retry fitting</button>}
           </div>
           <div className="studio-view-controls" role="group" aria-label="Avatar zoom">
             <button type="button" className="fashion-button studio-icon-button" aria-label="Reset zoom" title="Reset zoom"

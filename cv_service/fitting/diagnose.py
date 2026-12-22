@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 from .calibration import AVATAR, ROOT, avatar_photo, calibration_preview
-from .engine import fit_garment
+from .engine import ALGORITHM, fit_garment
 from .profiles import FitError, PROFILES
 
 
@@ -59,7 +59,7 @@ def run(profile: str, original: Path | None, processed: Path, mask: Path, landma
         raise
     (output / "result.json").write_text(json.dumps({"status": "ready", **result.metadata}, indent=2), encoding="utf-8")
     mesh = result.mesh
-    if not mesh.region_lengths:
+    if not mesh.region_lengths and profile in PROFILES:
         required = PROFILES[result.metadata.get("resolvedProfile", profile)].required
         (output / "correction.json").write_text(json.dumps({name: result.metadata["sourceLandmarks"][name]
                                                              for name in required}, indent=2), encoding="utf-8")
@@ -74,7 +74,7 @@ def run(profile: str, original: Path | None, processed: Path, mask: Path, landma
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=("auto", *PROFILES))
+    parser.add_argument("profile", choices=tuple(ALGORITHM["versions"]))
     parser.add_argument("processed", type=Path)
     parser.add_argument("mask", type=Path)
     parser.add_argument("output", type=Path)

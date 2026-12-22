@@ -1,5 +1,15 @@
 {
   "versions": {
+    "bottom": "lower-v1",
+    "pants": "lower-v1",
+    "wide": "lower-v1",
+    "flare": "lower-v1",
+    "shorts": "lower-v1",
+    "skirt": "lower-v1",
+    "mini": "lower-v1",
+    "midi": "lower-v1",
+    "maxi": "lower-v1",
+    "flared-skirt": "lower-v1",
     "auto": "top-silhouette-v3",
     "camisole": "section-mesh-camisole-v3",
     "tank": "section-mesh-tank-v6",

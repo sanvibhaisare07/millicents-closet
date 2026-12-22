@@ -13,6 +13,7 @@ from ..images import png_bytes
 from ..segmentation import shoulder_structure
 from .calibration import AVATAR, AVATAR_SIZE, ROOT
 from .landmarks import extract
+from .lower import PANTS, SKIRTS, lower_mesh
 from .mesh import Mesh, build_mesh, fitting_image
 from .profiles import FitError, PROFILES, SLEEVED_PROFILES
 from .sleeve_mesh import build_sleeved_mesh
@@ -46,6 +47,10 @@ def read_png(data: bytes, mode: str) -> Image.Image:
 
 
 def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None) -> tuple[str, Mesh]:
+    if profile in PANTS | SKIRTS | {"bottom"}:
+        if correction is not None:
+            raise FitError("This profile requires automatic garment landmarks.")
+        return profile, lower_mesh(alpha, profile)
     if correction is not None:
         if profile in {"auto", "off-shoulder"}:
             raise FitError("This profile requires automatic garment landmarks.")
@@ -81,7 +86,7 @@ def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None) -> t
 
 def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction: dict | None = None) -> FittedGarment:
     start = perf_counter()
-    if profile != "auto" and profile not in PROFILES:
+    if profile not in ALGORITHM["versions"]:
         raise FitError("This garment type does not have a fitting profile.", "structure")
     cutout = read_png(processed, "RGBA")
     alpha = read_png(segmentation, "L")

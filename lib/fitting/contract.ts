@@ -1,6 +1,20 @@
+import taxonomy from "./taxonomy.json" with { type: "json" };
+
 const sleeveRows = ["shoulder", "sleeve", "armpit", "bust", "waist", "hem"] as const;
+const skirtRows = ["waistband", "hip", "hem"] as const;
+const legRows = ["waistband", "hip", "crotch", "openings", "hem"] as const;
 
 export const fittingRows = {
+  bottom: skirtRows,
+  pants: legRows,
+  wide: legRows,
+  flare: legRows,
+  shorts: legRows,
+  skirt: skirtRows,
+  mini: skirtRows,
+  midi: skirtRows,
+  maxi: skirtRows,
+  "flared-skirt": skirtRows,
   camisole: ["shoulder", "neckline", "bust", "waist", "hem"],
   tank: ["shoulder", "neckline", "bust", "waist", "hem"],
   strapless: ["neckline", "bust", "waist", "hem"],
@@ -44,15 +58,26 @@ function normalise(value?: string | null) {
     .replace(/\s+/g, " ").replace(/\bt\s?shirts?\b/g, "t shirt") ?? "";
 }
 
+const families = new Map<string, GarmentFitProfile>();
+for (const [category, groups] of Object.entries(taxonomy)) {
+  for (const [family, names] of Object.entries(groups)) {
+    if (!Object.hasOwn(fittingRows, family)) continue;
+    for (const label of names) families.set(normalise(category + " " + label), family as GarmentFitProfile);
+  }
+}
+
 export function fittingProfile(category: string | null, subtype: string | null, structure?: {
   neckline?: string | null;
   sleeveLength?: string | null;
   sleeveType?: string;
   strapType?: string;
 }): FittingProfile | undefined {
-  if (normalise(category) !== "tops") return undefined;
   const type = normalise(subtype);
-  const known = profiles.get(type);
+  const group = normalise(category);
+  const family = families.get(normalise(group + " " + type));
+  if (group === "bottoms" && (!type || type === "bottoms" || type === "pants")) return "bottom";
+  if (group !== "tops") return family;
+  const known = family ?? profiles.get(type);
   if (known === "camisole" || known === "tank" || known === "strapless") return known;
   if (!known && type && type !== "crop top" && type !== "top" && type !== "sleeveless top") return undefined;
   if (["off shoulder", "off the shoulder"].includes(normalise(structure?.neckline))) return "off-shoulder";
