@@ -36,6 +36,14 @@ def source(alpha):
 
 
 class FittingTests(unittest.TestCase):
+    def test_dress_skirt_covers_the_hips_below_the_cuffs(self):
+        mask = Image.new("L", (440, 960))
+        ImageDraw.Draw(mask).polygon([(96, 20), (344, 20), (420, 439), (322, 443), (350, 920),
+                                      (90, 920), (118, 443), (20, 439)], fill=255)
+        fitted = fit_garment(source(mask), png_bytes(mask), "dress")
+        for point in [(196, 962), (539, 962)]:
+            self.assertGreater(fitted.image.getpixel(point)[3], 220)
+
     def test_angled_shorts_require_a_real_notch_between_cuffs(self):
         mask = Image.new("L", (340, 240))
         draw = ImageDraw.Draw(mask)

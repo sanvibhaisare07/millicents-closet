@@ -129,6 +129,13 @@ def bodice_mesh(alpha, profile):
         stations["hem"] = .955
     if sleeves and profile != "jumpsuit" and all(abs(cuff - f) > .045 for f in stations.values()):
         stations["cuff"] = cuff
+    skirt_start = None
+    if sleeves and is_dress and profile != "jumpsuit" and cuff < .7:
+        # Below the cuff the apparent width drops from two sleeves plus
+        # the bodice to just the skirt. Give the skirt its own seam rails.
+        skirt_start = cuff + .055
+        if all(abs(skirt_start - f) > .028 for f in stations.values()):
+            stations["skirt"] = skirt_start
     for key, fraction in sorted(stations.items(), key=lambda item: item[1]):
         y = shape.row(fraction)
         ty = y0 + fraction * span
@@ -162,8 +169,20 @@ def bodice_mesh(alpha, profile):
         if has_sleeve:
             half_body = np.interp(ty, [315, 490, 632, 830], [135, 140, 134, 171])
             tx[1:-1] = np.linspace(centre - half_body, centre + half_body, columns - 2)
-        source[key] = pair(*outer, y)
-        target[key] = pair(*np.interp(outer, sx, tx), ty)
+        if skirt_start and fraction >= cuff - .045:
+            core = shape.span(shape.row(max(fraction, skirt_start)))[:, 0]
+            skirt_width = max(np.ptp(core) * scale, np.interp(ty, [640, 745, 830, 945, 1210],
+                                                              [215, 299, 383, 387, 369]))
+            allowance = .15 * shape.width
+            sx[0] = min(shape.x0, core[0] - allowance)
+            sx[-1] = max(shape.x1, core[1] + allowance)
+            sx[1:-1] = np.linspace(*core, 5)
+            tx[1:-1] = np.linspace(centre - skirt_width / 2, centre + skirt_width / 2, 5)
+            extent = max(width / 2, skirt_width / 2 + 74)
+            tx[0], tx[-1] = centre - extent, centre + extent
+        if key != "skirt":
+            source[key] = pair(*outer, y)
+            target[key] = pair(*np.interp(outer, sx, tx), ty)
         pad = .21 * shape.width
         grid.append((rail([sx[0] - pad, *sx, sx[-1] + pad], y),
                      rail([tx[0] - pad * scale, *tx, tx[-1] + pad * scale], ty)))
