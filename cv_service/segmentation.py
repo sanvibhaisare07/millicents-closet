@@ -115,7 +115,10 @@ def refine_matte(photo: Image.Image, saliency: np.ndarray) -> np.ndarray:
     intercept = mean_mask - slope * mean_guide
     guided = box_mean(slope, radius) * guide + box_mean(intercept, radius)
     guided = np.clip(guided, saliency - .18, saliency + .18)
-    refined = np.where(saliency < .06, 0, np.where(saliency > .90, saliency, guided))
+    # Protect narrow ridges (ties, lace and straps) that a local mean would
+    # erode. Only retain opacity already supported by the model at this pixel.
+    narrow = (saliency > mean_mask + .12) & (saliency > .25)
+    refined = np.where(saliency < .06, 0, np.where((saliency > .90) | narrow, saliency, guided))
     return np.rint(np.clip((refined - .075) / .855, 0, 1) * 255).astype(np.uint8)
 
 
@@ -132,7 +135,7 @@ class Segmenter:
             source = "existing alpha"
         else:
             matte = self.predict(photo.convert("RGB"))
-            source = "U²-Net-p with guided alpha refinement"
+            source = "U²-Net-p with guided alpha refinement v2"
 
         coverage = np.mean(matte > 127)
         if not 0.015 <= coverage <= 0.995:

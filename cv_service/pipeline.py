@@ -9,8 +9,29 @@ from .colour import dominant_palette
 from .config import CLIP_REVISION, THUMBNAIL_EDGE
 from .download_models import checked_models
 from .images import PhotoError, decode_photo, png_bytes
+from .fitting.profiles import FitError
+from .fitting.sleeves import extract_sleeves
 from .pattern import stripe_evidence
 from .segmentation import Segmenter, has_separate_foregrounds, shoulder_structure
+
+
+def confirm_short_sleeves(prediction: dict, mask: Image.Image) -> None:
+    if (prediction["category"] != "Tops" or prediction.get("containsWearer")
+            or prediction["reviewReason"] not in (None, CATEGORY_REVIEW)
+            or prediction["subcategory"] not in (None, "T-shirt", "Tank Top", "Blouse", "Crop Top")):
+        return
+    try:
+        shape = extract_sleeves(mask)
+    except FitError:
+        return
+    if not all(sleeve.short for sleeve in shape.sleeves):
+        return
+    scores = prediction["scores"]
+    if scores[0]["similarity"] < .24 or scores[0]["similarity"] - scores[1]["similarity"] < .003:
+        return
+    prediction["reviewReason"] = None
+    if prediction["subcategory"] in (None, "Tank Top", "Crop Top"):
+        prediction["subcategory"] = "T-shirt"
 
 
 def garment_name(prediction: dict, palette: list[dict], attributes: dict) -> str:
@@ -75,6 +96,7 @@ class GarmentPipeline:
             photo, cutout, has_separate_foregrounds(mask), comparison, shoulders=shoulder_structure(mask),
         )
         contains_wearer = prediction.get("containsWearer", False)
+        confirm_short_sleeves(prediction, mask)
         if not prediction["reviewReason"] and not contains_wearer:
             stripes = stripe_evidence(cutout)
             if stripes and attributes.get("pattern", {}).get("value") in (None, "Solid", "Striped"):
@@ -93,6 +115,6 @@ class GarmentPipeline:
                 "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
                 "attributePolicy": "clip-multiview-v4",
                 "colour": "foreground-weighted-lab-v3",
-                "recognition": "millicent-3c.2",
+                "recognition": "millicent-4.0",
             },
         }

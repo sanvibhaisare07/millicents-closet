@@ -7,7 +7,7 @@ from tokenizers import Tokenizer
 
 from .labels import (
     ATTRIBUTE_CONTEXT, CATEGORIES, CATEGORY_EXEMPLARS, CATEGORY_PROMPTS, FOREGROUND_PROMPTS, INFERRED, OBSERVED, REJECTION_PROMPTS,
-    STRAP_PROMPTS, SUBCATEGORY_ALIASES, SUBCATEGORY_PROMPTS, TRIM_PROMPTS, UNKNOWN,
+    STRAP_PROMPTS, SUBCATEGORY_ALIASES, SUBCATEGORY_PROMPTS, TAXONOMY, TRIM_PROMPTS, UNKNOWN,
 )
 from .runtime import cpu_session
 from .segmentation import has_short_legs
@@ -158,6 +158,16 @@ class GarmentClassifier:
             shorts_score = dict(subtypes)["Shorts"]
             if shorts_score >= CATEGORY_MIN and similarity - shorts_score <= .018 and has_short_legs(cutout.getchannel("A")):
                 subcategory = "Shorts"
+        # Compare fine labels independently so nearby synonyms cannot erase a
+        # confident broad result. Require agreement across the input views.
+        if category and not reason and not wearing and not has_neckline_evidence:
+            labels = [label for family in TAXONOMY[category].values() for label in family]
+            detail = self.rank(fine, labels)
+            label, score = detail[0]
+            if (score >= CATEGORY_MIN and score - detail[1][1] >= SUBCATEGORY_MARGIN
+                    and all(self.rank(view, labels)[0][0] == label for view in views.values())):
+                subcategory = label
+                subtypes = detail
         if category is None:
             subcategory = None
         fine_scores = subtypes[:3]

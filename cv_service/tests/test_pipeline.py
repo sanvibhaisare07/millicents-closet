@@ -9,12 +9,22 @@ from cv_service.bundled_sources import intact_bundled_source
 from cv_service.classification import FOREGROUND_REVIEW, GarmentClassifier, decide_category
 from cv_service.colour import colour_name, dominant_palette, lab
 from cv_service.images import PhotoError, decode_photo, png_bytes
-from cv_service.pipeline import garment_name
+from cv_service.pipeline import confirm_short_sleeves, garment_name
 from cv_service.pattern import stripe_evidence
 from cv_service.segmentation import Segmenter, has_separate_foregrounds, has_short_legs, refine_matte, shoulder_structure
 
 
 class VisionTests(unittest.TestCase):
+    def test_sleeve_evidence_only_resolves_category_ambiguity_on_isolated_tops(self):
+        mask = Image.new("L", (200, 220))
+        ImageDraw.Draw(mask).polygon([(50, 35), (150, 35), (189, 77), (162, 99), (151, 85),
+                                      (150, 172), (52, 172), (51, 85), (38, 99), (11, 77)], fill=255)
+        for wearer in (False, True):
+            prediction = {"category": "Tops", "subcategory": "Tank Top", "reviewReason": None,
+                          "scores": [{"similarity": .28}, {"similarity": .26}], "containsWearer": wearer}
+            confirm_short_sleeves(prediction, mask)
+            self.assertEqual(prediction["subcategory"], "Tank Top" if wearer else "T-shirt")
+
     def test_dark_shades_keep_chromatic_dyes(self):
         for rgb, name in [((69, 47, 39), "Chocolate"), ((27, 37, 56), "Navy"),
                           ((36, 34, 35), "Black"), ((61, 60, 61), "Charcoal")]:

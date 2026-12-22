@@ -1,4 +1,8 @@
 """Editable zero-shot vocabulary. Keys match the wardrobe category identifiers."""
+import json
+from pathlib import Path
+
+TAXONOMY = json.loads((Path(__file__).resolve().parents[1] / "lib/fitting/taxonomy.json").read_text(encoding="utf-8"))
 CATEGORIES = {
     "Tops": ("T-shirt", "Shirt", "Blouse", "Camisole", "Tank Top", "Strapless Top", "Crop Top", "Corset", "Sweater", "Sweatshirt"),
     "Bottoms": ("Jeans", "Trousers", "Shorts", "Skirt", "Leggings"),
@@ -78,6 +82,11 @@ SUBCATEGORY_PROMPTS = {
     "Shrug": "a short cropped bolero or shrug",
     "Vest": "a sleeveless waistcoat or outdoor vest",
 }
+for families in TAXONOMY.values():
+    for labels in families.values():
+        for label in labels:
+            SUBCATEGORY_PROMPTS.setdefault(label, f"a single {label.lower()}")
+
 SUBCATEGORY_ALIASES = {
     "Camisole": (
         "a fitted cami top with two thin straps", "a spaghetti-strap top ending near the waist",
@@ -106,14 +115,14 @@ OBSERVED = {
     "print": ("Plain Without a Graphic", "Graphic Print", "Printed Text or Logo"),
     "trim": ("Lace Trim", "Plain Edge", "Ribbed Edge"),
     "neckline": ("Crew Neck", "V-Neck", "Square Neck", "Scoop Neck", "Halter Neck", "Off the Shoulder", "Turtleneck"),
-    "sleeveType": ("Set-in Sleeve", "Raglan Sleeve", "Puff Sleeve", "Bell Sleeve", "Sleeveless"),
+    "sleeveType": ("Set-in Sleeve", "Raglan Sleeve", "Cap Sleeve", "Puff Sleeve", "Bell Sleeve", "Batwing Sleeve", "Sleeveless"),
     "sleeveLength": ("Sleeveless", "Short Sleeves", "Three-quarter Sleeves", "Long Sleeves"),
     "strapType": ("Spaghetti Straps", "Wide Shoulder Straps", "Strapless"),
     "garmentLength": ("Cropped", "Hip Length", "Knee Length", "Midi Length", "Ankle Length"),
     "silhouette": ("Straight Silhouette", "A-Line Silhouette", "Fitted Silhouette", "Flared Silhouette"),
     "fit": ("Slim Fit", "Regular Fit", "Relaxed Fit", "Oversized Fit"),
     "outerwearType": CATEGORIES["Outerwear"],
-    "outerwearClosure": ("Open Front", "Closed Front"),
+    "outerwearClosure": ("Open Front", "Closed Front", "Partially Open", "Buttoned", "Zipped", "Wrap"),
 }
 INFERRED = {
     "style": ("Casual", "Classic", "Sporty", "Formal", "Bohemian", "Minimalist"),
