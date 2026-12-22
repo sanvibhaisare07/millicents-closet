@@ -131,7 +131,7 @@ def extract_sleeves(alpha: Image.Image, *, off_shoulder: bool = False) -> Sleeve
         reaches = np.array([span is not None and span[0] <= probe <= span[1] for span in spans])
         span_window = max(3, round(.035 * hem))
         join = None
-        for y in range(row(.17), min(row(.86), hem - span_window)):
+        for y in range(row(.17), min(row(.89), hem - span_window)):
             if (spans[y] is not None and not reaches[y] and not np.any(reaches[y:y + span_window])
                     and reaches[max(0, y - span_window):y].mean() >= .65):
                 join = y
@@ -174,10 +174,11 @@ def extract_sleeves(alpha: Image.Image, *, off_shoulder: bool = False) -> Sleeve
         return np.array(((span[0] - 1.5, y), (span[1] + 1.5, y)))
 
     last_pit = max(pit[1] for pit in pits)
-    gap = min(.055 * hem, .36 * (row(.94) - last_pit))
+    lower_edge = row(.965) if last_pit > row(.80) else row(.94)
+    gap = min(.055 * hem, .30 * (lower_edge - last_pit))
     bust = max(row(.44), round(last_pit + gap))
-    waist, lower_edge = max(row(.76), round((bust + row(.94)) / 2)), row(.94)
-    if bust >= waist - max(3, .015 * hem):
+    waist = max(row(.76), round((bust + lower_edge) / 2))
+    if min(waist - bust, lower_edge - waist) < max(3, .015 * hem):
         raise FitError("There is too little visible torso below the underarms.")
     rows = {"shoulder": np.array(shoulders), "armpit": np.array(pits), "bust": torso_band(bust),
             "waist": torso_band(waist), "hem": torso_band(lower_edge)}

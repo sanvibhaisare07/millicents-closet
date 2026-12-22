@@ -120,6 +120,17 @@ class FittingTests(unittest.TestCase):
         with self.assertRaisesRegex(FitError, "sleeves"):
             extract_sleeves(top_mask("strapless"))
 
+    def test_dropped_sleeves_preserve_a_longer_torso_than_a_crop(self):
+        def hem(depth, length):
+            mask = Image.new("L", (220, 180))
+            ImageDraw.Draw(mask).polygon([(53, 20), (166, 20), (211, depth - 20), (171, depth),
+                                          (165, depth - 6), (165, length), (54, length), (54, depth - 6),
+                                          (48, depth), (8, depth - 20)], fill=255)
+            result = fit_garment(source(mask), png_bytes(mask), "tee")
+            return result.metadata["validation"]["alphaBounds"][3]
+
+        self.assertGreater(hem(129, 149), hem(95, 120) + 55)
+
     def test_sleeve_evidence_routes_untyped_tops_and_recovers_mislabelled_tanks(self):
         alpha = top_mask("tee")
         for request_profile in ("auto", "tank"):

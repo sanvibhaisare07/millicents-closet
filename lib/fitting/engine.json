@@ -1,10 +1,10 @@
 {
   "versions": {
-    "auto": "top-silhouette-v2",
+    "auto": "top-silhouette-v3",
     "camisole": "section-mesh-camisole-v3",
-    "tank": "section-mesh-tank-v5",
+    "tank": "section-mesh-tank-v6",
     "strapless": "section-mesh-v2",
-    "tee": "articulated-top-v2",
-    "off-shoulder": "articulated-top-v1"
+    "tee": "articulated-top-v3",
+    "off-shoulder": "articulated-top-v2"
   }
 }

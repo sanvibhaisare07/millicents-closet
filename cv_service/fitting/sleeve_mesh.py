@@ -87,11 +87,22 @@ def build_sleeved_mesh(shape: SleevedShape, *, off_shoulder: bool = False) -> Me
     elif all(sleeve.short for sleeve in shape.sleeves):
         target_shoulder = np.array(AVATAR["teeShoulderSeamsPixels"], dtype=float)
         underarm_depth = (source["armpit"][:, 1].mean() - top) / (bottom - top)
-        # A loose block can have a low arm opening. Carry that depth into the
-        # torso as well so its hem does not rise when the sleeve is fitted.
-        drape = float(np.interp(underarm_depth, [.66, .79], [0, 25]))
-        target_armpit[:, 1] += drape
-        bust_y += drape
+        # Anchor length to the whole torso. Anchoring every observed underarm
+        # at the avatar armpit turns dropped sleeves into shortened shirts.
+        aspect = (bottom - top) / bust_width
+        relaxed = np.interp(underarm_depth, [.68, .80], [0, 1]) * np.interp(aspect, [.95, 1.1], [0, 1])
+        scale *= 1 + .10 * relaxed
+        target_armpit[:, 0] += np.array([-1, 1]) * (6 + 19 * relaxed)
+        shoulder_y = target_shoulder[:, 1].mean()
+        length = np.clip((bottom - top) * scale, 223, 415)
+        bust_y = shoulder_y + length - (bottom - source["bust"][0, 1]) * scale
+        # Retain the measured seam-to-bust interval even on very low armholes.
+        gap = (source["bust"][0, 1] - source["armpit"][:, 1]) * scale
+        target_armpit[:, 1] = np.maximum(target_armpit[:, 1], bust_y - gap)
+        # On a shallow seam, bound lateral shear relative to the available depth.
+        seam_x = centre + (source["armpit"][:, 0] - source["bust"][:, 0].mean()) * scale
+        target_armpit[:, 0] = np.clip(target_armpit[:, 0], seam_x - gap, seam_x + gap)
+        bust_y = max(bust_y, target_armpit[:, 1].max() + 11)
     # Different widths and hem positions continue to come from the photographed torso.
     bust_source_y = source["bust"][0, 1]
     vertical = min(scale, (829 - bust_y) / (bottom - bust_source_y))
