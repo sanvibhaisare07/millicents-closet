@@ -67,7 +67,7 @@ def shoulder_structure(mask: Image.Image) -> str | None:
         return "Spaghetti Straps"
     if broad_pairs >= 5:
         return "Wide Shoulder Straps"
-    if uninterrupted == 6 and .74 <= height / width <= 1.6:
+    if uninterrupted >= 5 and .62 <= height / width <= 1.6 and shape[round(.06 * (height - 1))].mean() >= .75:
         return "Strapless"
     return None
 

@@ -9,7 +9,7 @@ from cv_service.bundled_sources import intact_bundled_source
 from cv_service.classification import FOREGROUND_REVIEW, GarmentClassifier, decide_category
 from cv_service.colour import colour_name, dominant_palette, lab
 from cv_service.images import PhotoError, decode_photo, png_bytes
-from cv_service.pipeline import confirm_short_sleeves, garment_name
+from cv_service.pipeline import confirm_top_structure, garment_name
 from cv_service.pattern import stripe_evidence
 from cv_service.segmentation import Segmenter, has_separate_foregrounds, has_short_legs, refine_matte, shoulder_structure
 
@@ -22,7 +22,7 @@ class VisionTests(unittest.TestCase):
         for wearer in (False, True):
             prediction = {"category": "Tops", "subcategory": "Tank Top", "reviewReason": None,
                           "scores": [{"similarity": .28}, {"similarity": .26}], "containsWearer": wearer}
-            confirm_short_sleeves(prediction, mask)
+            confirm_top_structure(prediction, mask)
             self.assertEqual(prediction["subcategory"], "Tank Top" if wearer else "T-shirt")
 
     def test_dark_shades_keep_chromatic_dyes(self):
