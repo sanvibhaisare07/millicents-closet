@@ -44,6 +44,15 @@ def joined_one_piece(alpha, waist_seam, top_mesh):
 
 def bodice_mesh(alpha, profile):
     shape = Silhouette(alpha)
+    # A detached speck below an otherwise complete hem must not stretch
+    # the measurement canvas. Retain the original mask for sampling.
+    occupied = np.flatnonzero(shape.solid.any(axis=1))
+    gaps = np.flatnonzero(np.diff(occupied) > max(5, shape.height * .035))
+    if gaps.size:
+        edge = int(occupied[gaps[-1]])
+        if edge > shape.row(.80) and shape.solid[edge + 1:].sum() <= 4:
+            shape.y1 = edge
+            shape.height = edge - shape.y0 + 1
     body = body_landmarks()
     ratio = shape.height / shape.width
     is_dress = profile in DRESSES

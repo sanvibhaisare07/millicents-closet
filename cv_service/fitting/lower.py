@@ -34,6 +34,24 @@ def split_row(shape):
         if (present[index:index + window].sum() >= .8 * window
                 and present[index:].sum() >= .36 * len(present[index:])):
             return int(start + index)
+    # Angled short cuffs can converge almost to the hem. Require a
+    # widening notch between two independently visible inner corners.
+    if shape.height < shape.width and shape.height >= 100:
+        candidates = []
+        for y in range(shape.row(.90), shape.y1 + 1):
+            row = shape.solid[y, shape.x0:shape.x1 + 1]
+            edges = np.flatnonzero(np.diff(np.r_[False, row, False]))
+            if len(edges) != 4:
+                candidates.clear()
+                continue
+            a, b, c, d = edges
+            if abs((b + c) / 2 - shape.width / 2) > .05 * shape.width or min(b - a, d - c) < .02 * shape.width:
+                break
+            candidates.append((y, c - b))
+        if len(candidates) >= 4:
+            widths = np.array([gap for _, gap in candidates])
+            if np.all(np.diff(widths) >= 0) and widths[-1] - widths[0] > .02 * shape.width:
+                return candidates[0][0]
     return None
 
 
@@ -97,16 +115,16 @@ def lower_mesh(alpha, profile, waist_seam=None):
     short = pants and (profile == "shorts" or ratio < 1.47)
     if pants:
         fraction = (split - shape.y0) / shape.height
-        if not .16 < fraction < (.97 if short else .54):
+        if not .16 < fraction < (.995 if short else .54):
             raise FitError("The crotch and both inner seams could not be separated reliably.")
         # Low-rise shorts use a lower waistband. Avoid inferring a named rise from a single view.
         if short:
             waist_y += float(np.clip(120 - fraction * ratio * 102, 0, 76))
         leg_length = (shape.y1 - split) / waist_width
-        end_y = crotch_y + (np.clip(leg_length * 375, 60, 366) if short else
+        end_y = crotch_y + (np.clip(leg_length * 375, 8, 366) if short else
                              np.clip(leg_length * 440, 680, 861))
         hip_row = round(shape.y0 + .62 * (split - shape.y0))
-        scale = 355 / np.ptp(shape.span(split - 2)[:, 0])
+        scale = 355 / np.ptp(shape.span(min(split - 2, shape.row(.75)))[:, 0])
     else:
         end_y = {"mini": 1090, "midi": 1490, "maxi": 1770}.get(profile, waist_y + np.clip(ratio * 360, 380, 1160))
         hip_row = shape.row(175 / (end_y - waist_y))

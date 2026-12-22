@@ -36,6 +36,27 @@ def source(alpha):
 
 
 class FittingTests(unittest.TestCase):
+    def test_angled_shorts_require_a_real_notch_between_cuffs(self):
+        mask = Image.new("L", (340, 240))
+        draw = ImageDraw.Draw(mask)
+        draw.polygon([(55, 15), (285, 15), (320, 186), (185, 220),
+                      (155, 220), (20, 186)], fill=255)
+        with self.assertRaisesRegex(FitError, "skirt or shorts"):
+            fit_garment(source(mask), png_bytes(mask), "bottom")
+        draw.polygon([(170, 214), (179, 220), (161, 220)], fill=0)
+        shorts = fit_garment(source(mask), png_bytes(mask), "bottom")
+        self.assertIn("openings", shorts.mesh.target_landmarks)
+        self.assertLess(shorts.metadata["validation"]["alphaBounds"][3], 1050)
+
+    def test_detached_speck_below_coat_does_not_move_the_hem(self):
+        mask = Image.new("L", (260, 540))
+        draw = ImageDraw.Draw(mask)
+        draw.polygon([(60, 20), (200, 20), (235, 460), (25, 460)], fill=255)
+        first = fit_garment(source(mask), png_bytes(mask), "coat")
+        draw.point((129, 509), fill=255)
+        second = fit_garment(source(mask), png_bytes(mask), "coat")
+        self.assertEqual(first.metadata["targetLandmarks"], second.metadata["targetLandmarks"])
+
     def test_open_front_and_single_shoulder_use_source_transparency(self):
         mask = Image.new("L", (260, 320))
         draw = ImageDraw.Draw(mask)
