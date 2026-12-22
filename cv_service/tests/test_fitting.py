@@ -36,6 +36,30 @@ def source(alpha):
 
 
 class FittingTests(unittest.TestCase):
+    def test_open_front_and_single_shoulder_use_source_transparency(self):
+        mask = Image.new("L", (260, 320))
+        draw = ImageDraw.Draw(mask)
+        draw.rectangle((25, 20, 230, 280), fill=255)
+        with self.assertRaisesRegex(FitError, "opening"):
+            fit_garment(source(mask), png_bytes(mask), "open")
+        draw.rectangle((110, 50, 150, 280), fill=0)
+        opened = fit_garment(source(mask), png_bytes(mask), "open")
+        self.assertEqual(opened.image.getpixel((366, 540))[3], 0)
+        draw.rectangle((110, 50, 150, 280), fill=255)
+        draw.polygon([(75, 20), (230, 20), (230, 115)], fill=0)
+        single = fit_garment(source(mask), png_bytes(mask), "asymmetric")
+        self.assertEqual(single.image.getpixel((465, 373))[3], 0)
+        self.assertGreater(single.image.getpixel((260, 373))[3], 230)
+
+    def test_jumpsuit_requires_a_connected_waist_above_two_legs(self):
+        mask = Image.new("L", (220, 600))
+        draw = ImageDraw.Draw(mask)
+        draw.polygon([(40, 10), (180, 10), (164, 160), (190, 270), (183, 570),
+                      (127, 570), (110, 280), (94, 570), (37, 570), (30, 270), (56, 160)], fill=255)
+        result = fit_garment(source(mask), png_bytes(mask), "jumpsuit")
+        self.assertTrue(all(result.image.getpixel((366, y))[3] > 240 for y in range(620, 645)))
+        self.assertIn("openings", result.mesh.source_landmarks)
+
     def test_lower_mesh_requires_two_legs_only_for_trousers(self):
         mask = Image.new("L", (200, 420))
         draw = ImageDraw.Draw(mask)

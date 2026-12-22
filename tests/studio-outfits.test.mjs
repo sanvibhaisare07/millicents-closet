@@ -49,6 +49,9 @@ test("upper-body fitting uses a shared sleeve profile and requires structure for
   assert.equal(fittingProfile("Tops", null, { strapType: "Spaghetti Straps" }), "camisole");
   assert.equal(fittingProfile("Tops", null), "auto");
   assert.equal(fittingProfile("Tops", "Sleeveless Top"), "auto");
-  assert.equal(fittingProfile("Outerwear", "Jacket", { sleeveLength: "Long Sleeves" }), undefined);
+  assert.equal(fittingProfile("Outerwear", "Jacket", { sleeveLength: "Long Sleeves" }), "outer");
+  assert.equal(fittingProfile("Outerwear", "Open Cardigan"), "open");
+  assert.equal(fittingProfile("Dresses", "Wrap Dress"), "dress");
+  assert.equal(fittingProfile("Tops", "One-Shoulder Top"), "asymmetric");
   assert.equal(fittingProfile("Tops", "Jacket", { sleeveLength: "Long Sleeves" }), undefined);
 });

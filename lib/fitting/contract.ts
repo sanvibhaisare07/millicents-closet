@@ -3,8 +3,20 @@ import taxonomy from "./taxonomy.json" with { type: "json" };
 const sleeveRows = ["shoulder", "sleeve", "armpit", "bust", "waist", "hem"] as const;
 const skirtRows = ["waistband", "hip", "hem"] as const;
 const legRows = ["waistband", "hip", "crotch", "openings", "hem"] as const;
+const bodiceRows = ["neckline", "bust", "waist", "hem"] as const;
 
 export const fittingRows = {
+  asymmetric: bodiceRows,
+  outer: bodiceRows,
+  open: bodiceRows,
+  vest: bodiceRows,
+  coat: bodiceRows,
+  "cropped-outer": bodiceRows,
+  dress: bodiceRows,
+  "mini-dress": bodiceRows,
+  "midi-dress": bodiceRows,
+  "maxi-dress": bodiceRows,
+  jumpsuit: ["neckline", "bust", "waist", ...legRows],
   bottom: skirtRows,
   pants: legRows,
   wide: legRows,
@@ -76,10 +88,13 @@ export function fittingProfile(category: string | null, subtype: string | null, 
   const group = normalise(category);
   const family = families.get(normalise(group + " " + type));
   if (group === "bottoms" && (!type || type === "bottoms" || type === "pants")) return "bottom";
+  if (group === "outerwear" && !type) return "outer";
+  if (group === "dresses" && !type) return "dress";
   if (group !== "tops") return family;
+  if (family === "asymmetric") return family;
   const known = family ?? profiles.get(type);
   if (known === "camisole" || known === "tank" || known === "strapless") return known;
-  if (!known && type && type !== "crop top" && type !== "top" && type !== "sleeveless top") return undefined;
+  if (!known && type && type !== "top" && !taxonomy.Tops.auto.some(label => normalise(label) === type)) return undefined;
   if (["off shoulder", "off the shoulder"].includes(normalise(structure?.neckline))) return "off-shoulder";
   if (known) return known;
   const strap = normalise(structure?.strapType);

@@ -74,7 +74,7 @@ def join_legs(rows, sections, src, dst, scale):
                 triangles, src, dst, float(scale), coverage="lower")
 
 
-def lower_mesh(alpha, profile):
+def lower_mesh(alpha, profile, waist_seam=None):
     shape = Silhouette(alpha)
     waist = shape.span(shape.row(.085))
     waist_width = np.ptp(waist[:, 0])
@@ -128,7 +128,11 @@ def lower_mesh(alpha, profile):
 
     start = shape.row(.025)
     start_width = np.interp(waist_y, [632, 710], [202, 255])
-    band("waistband", start, waist_y + 9, start_width)
+    if waist_seam is None:
+        band("waistband", start, waist_y + 9, start_width)
+    else:
+        rows.append(waist_seam)
+        src["waistband"], dst["waistband"] = (points[[1, -2]] for points in waist_seam)
     band("hip", hip_row, 812, 341)
     if pants:
         if short:
@@ -184,7 +188,8 @@ def lower_mesh(alpha, profile):
         source, target = rows[index]
         cap = (rail(source[:, 0], y), rail(target[:, 0], ty))
         if index == 0:
-            rows.insert(0, cap)
+            if waist_seam is None:
+                rows.insert(0, cap)
             if pants and not short:
                 return join_legs(rows, sections, src, dst, scale)
         else:

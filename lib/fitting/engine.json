@@ -1,5 +1,16 @@
 {
   "versions": {
+    "asymmetric": "bodice-v1",
+    "outer": "bodice-v1",
+    "open": "bodice-v1",
+    "vest": "bodice-v1",
+    "coat": "bodice-v1",
+    "cropped-outer": "bodice-v1",
+    "dress": "bodice-v1",
+    "mini-dress": "bodice-v1",
+    "midi-dress": "bodice-v1",
+    "maxi-dress": "bodice-v1",
+    "jumpsuit": "bodice-v1",
     "bottom": "lower-v1",
     "pants": "lower-v1",
     "wide": "lower-v1",

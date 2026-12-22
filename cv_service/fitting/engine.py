@@ -15,7 +15,8 @@ from .calibration import AVATAR, AVATAR_SIZE, ROOT
 from .landmarks import extract
 from .lower import PANTS, SKIRTS, lower_mesh
 from .mesh import Mesh, build_mesh, fitting_image
-from .profiles import FitError, PROFILES, SLEEVED_PROFILES
+from .profiles import FitError, SLEEVED_PROFILES
+from .bodice import BODICES, bodice_mesh
 from .sleeve_mesh import build_sleeved_mesh
 from .sleeves import extract_sleeves
 
@@ -47,9 +48,11 @@ def read_png(data: bytes, mode: str) -> Image.Image:
 
 
 def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None) -> tuple[str, Mesh]:
-    if profile in PANTS | SKIRTS | {"bottom"}:
+    if profile in BODICES | PANTS | SKIRTS | {"bottom"}:
         if correction is not None:
             raise FitError("This profile requires automatic garment landmarks.")
+        if profile in BODICES:
+            return profile, bodice_mesh(alpha, profile)
         return profile, lower_mesh(alpha, profile)
     if correction is not None:
         if profile in {"auto", "off-shoulder"}:

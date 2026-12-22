@@ -37,7 +37,7 @@ function landmarkRows(value: unknown, required: readonly string[], allowDetails 
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new WardrobeError("Invalid fitting landmarks.");
   const rows = value as Record<string, unknown>;
   const names = Object.keys(rows);
-  const details = required.includes("waistband") ? ["crotch", "knee", "openings"] : ["neckline", "strapAttachment"];
+  const details = required.includes("waistband") ? ["crotch", "knee", "openings"] : ["neckline", "strapAttachment", "hip", "cuff", "shoulder"];
   if (!required.every((name) => Object.hasOwn(rows, name)) ||
       names.some((name) => !required.includes(name) && !(allowDetails && details.includes(name)))) {
     throw new WardrobeError("The fitting landmarks do not match the profile.");
