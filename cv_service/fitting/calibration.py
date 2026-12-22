@@ -53,11 +53,13 @@ def calibration_preview() -> Image.Image:
     image.alpha_composite(base)
     draw = ImageDraw.Draw(image)
     draw.rectangle(bounds, outline="#78556a", width=2)
+    for column in range(1, 5):
+        draw.line([(row[column], row[0]) for row in AVATAR["legContoursPixels"]], fill="#367879", width=2)
     landmarks = sorted(body_landmarks().items(), key=lambda item: item[1][1])
     for left in (True, False):
         label_y = 0
         for name, (x, y) in landmarks:
-            if name.endswith("Left") != left:
+            if (x < AVATAR["bootCenterX"]) != left:
                 continue
             label_y = max(y, label_y + 19)
             colour = "#f4b84a" if name in AVATAR["occludedLandmarks"] else "#fff4e6"

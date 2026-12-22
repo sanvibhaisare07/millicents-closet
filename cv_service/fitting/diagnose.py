@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
-from .calibration import ROOT, avatar_photo, calibration_preview
+from .calibration import AVATAR, ROOT, avatar_photo, calibration_preview
 from .engine import fit_garment
 from .profiles import FitError, PROFILES
 
@@ -32,8 +32,8 @@ def avatar_preview(layer: Image.Image) -> Image.Image:
     base = avatar_photo()
     preview = base.copy()
     preview.alpha_composite(layer)
-    for name in ("front-hair-mask.png", "front-body-mask.png"):
-        path = ROOT / "assets/millicents-closet-assets/doll" / name
+    for name in AVATAR["occlusionMasks"]:
+        path = (ROOT / AVATAR["assetPath"]).parent / name
         with Image.open(path) as mask:
             foreground = base.copy()
             foreground.putalpha(ImageChops.multiply(base.getchannel("A"), mask.getchannel("A")))
