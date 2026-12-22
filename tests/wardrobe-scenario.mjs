@@ -77,6 +77,7 @@ try {
   };
   await queue.finish(job.id, reclaimed.lease, recognition, files);
   const recognized = await repo.get(job.id);
+  const initial = await db.garment.findUniqueOrThrow({ where: { id: job.id } });
   assert.equal(recognized.category, "Bottoms");
   assert.equal(recognized.name, "Blue Jeans");
   assert.equal(recognized.metadata.colour, "Blue");
@@ -94,11 +95,17 @@ try {
   assert.equal(reprocessed.metadata.subcategory, "Trousers");
   assert.equal(reprocessed.metadata.colour, "Indigo");
   assert.deepEqual(reprocessed.analysis.palette, updatedAnalysis.palette);
-  assert.equal((await readdir(wardrobePaths().derived)).length, 3);
+  const archive = await db.originalSegmentation.findUniqueOrThrow({ where: { garmentId: job.id } });
+  assert.equal(archive.maskKey, initial.maskKey);
+  assert.equal(archive.processedKey, initial.processedKey);
+  assert.deepEqual(await derived.read(archive.maskKey), bytes);
+  assert.equal((await readdir(wardrobePaths().derived)).length, 5);
 
   await queue.enqueue(job.id, true);
   const replacement = await queue.claim();
   await queue.finish(job.id, replacement.lease, recognition, files);
+  assert.equal((await readdir(wardrobePaths().derived)).length, 5);
+  assert.deepEqual(await derived.read(archive.processedKey), bytes);
   assert.equal((await repo.get(job.id)).name, "Blue Jeans");
   assert.equal((await repo.get(job.id)).metadata.subcategory, "Jeans");
   const fitting = fittingRepository(db, { originals: storage, derived });

@@ -68,8 +68,18 @@ model Garment {
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
   garmentFitting   GarmentFitting?
+  originalSegmentation OriginalSegmentation?
 
   @@index([processingStatus, queuedAt])
+}
+
+model OriginalSegmentation {
+  garmentId    String   @id
+  garment      Garment  @relation(fields: [garmentId], references: [id], onDelete: Cascade)
+  processedKey String
+  maskKey      String
+  modelInfo    Json?
+  processedAt  DateTime?
 }
 
 enum FittingState {
