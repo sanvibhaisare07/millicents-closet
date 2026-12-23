@@ -65,11 +65,17 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
         message: "Confirm this garment’s category in Wardrobe before fitting." } as FittingStatus };
     }
     const attributes = garment.attributes as GarmentAnalysis["attributes"] | null;
-    const profile = fittingProfile(garment.category, garment.subcategory, {
+    const hints = {
+      category: garment.category, subcategory: garment.subcategory,
+      garmentLength: garment.garmentLength ?? attributes?.garmentLength?.value,
+      manualLength: Boolean(garment.garmentLength),
+      fit: garment.fit ?? attributes?.fit?.value,
+      silhouette: garment.silhouette ?? attributes?.silhouette?.value,
       neckline: garment.neckline ?? attributes?.neckline?.value,
       sleeveLength: garment.sleeveLength ?? attributes?.sleeveLength?.value,
       sleeveType: attributes?.sleeveType?.value, strapType: attributes?.strapType?.value,
-    });
+    };
+    const profile = fittingProfile(garment.category, garment.subcategory, hints);
     const previous = garment.garmentFitting;
     const prediction = garment.prediction as GarmentAnalysis["prediction"] | null;
     const message = prediction?.reviewReason;
@@ -97,10 +103,10 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     const identity = fitIdentity(profile, garment.processedKey, garment.maskKey);
     const sourceVersion = identity.sourceKey;
     if (!previous || !matches(previous, identity)) {
-      return { identity, previous, state: { status: "idle", profile, sourceVersion } as FittingStatus };
+      return { identity, previous, hints, state: { status: "idle", profile, sourceVersion } as FittingStatus };
     }
     if (previous.status === "ready" && (!previous.assetKey || !await photos.derived.exists(previous.assetKey))) {
-      return { identity, previous, state: { status: "failed", profile, sourceVersion, revision: previous.revision,
+      return { identity, previous, hints, state: { status: "failed", profile, sourceVersion, revision: previous.revision,
         failureKind: "asset", message: "The fitted image is missing. Retry fitting to rebuild it." } as FittingStatus };
     }
     const state: FittingStatus = {
@@ -110,7 +116,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       result: previous.status === "ready" ? previous.result : undefined,
       asset: previous.status === "ready" && previous.assetKey ? `/api/garments/${id}/fitting?asset=${previous.revision}` : undefined,
     };
-    return { identity, previous, state };
+    return { identity, previous, hints, state };
   }
 
   async function request(id: string, retry = false, edit?: { sourceVersion: string; landmarks: unknown }, failedRevision?: string): Promise<FittingStatus> {
@@ -121,7 +127,10 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       const retryReady = retry && state.status === "ready" && failedRevision === state.revision;
       if (!edit && state.status !== "idle" && !(retry && state.status === "failed") && !retryReady) return state;
       const profile = identity.profile;
-      let correction = (matchesInput(previous, identity) ? previous?.correction as Prisma.InputJsonValue | undefined : undefined) ?? Prisma.DbNull;
+      // Source corrections survive a new target length, avatar or algorithm.
+      const sameSource = previous?.profile === profile && previous.sourceKey === identity.sourceKey &&
+        previous.maskKey === identity.maskKey;
+      let correction = (sameSource ? previous.correction as Prisma.InputJsonValue | null : null) ?? Prisma.DbNull;
       if (edit) {
         correction = Prisma.DbNull;
         if (edit.landmarks !== null) {
@@ -171,7 +180,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     });
     const id = job.garmentId;
     if (!active?.identity || !matches(job, active.identity)) {
-      if (active?.state.status !== "unavailable") await db.garmentFitting.deleteMany({ where: { garmentId: id, revision: job.revision } });
+      if (active?.state.status !== "unavailable") await db.garmentFitting.deleteMany({ where: { garmentId: id, revision: job.revision, stale: false } });
       else await db.garmentFitting.updateMany({ where: { garmentId: id, revision: job.revision, ...where }, data: {
         status: "failed", error: "The source photo needs processing before fitting.", leaseToken: null, leaseUntil: null,
         result: { failureKind: "segmentation" },
@@ -183,7 +192,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       where: { ...where, garmentId: id, revision: job.revision },
       data: { status: "fitting", leaseToken: lease, leaseUntil: new Date(now.getTime() + leaseLength), attempts: { increment: 1 } },
     });
-    return count ? { id, lease, profile: job.profile, correction: job.correction } : null;
+    return count ? { id, lease, profile: job.profile, correction: job.correction, hints: active.hints } : null;
   }
 
   function attachable(id: string, lease: string): Prisma.GarmentFittingWhereInput {

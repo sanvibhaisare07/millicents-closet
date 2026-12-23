@@ -74,7 +74,8 @@ async def fit_job(client: httpx.AsyncClient, job: dict):
     path = f"{FITTING_PATH}/{garment_id}"
     try:
         cutout, mask = await asyncio.gather(read_asset(client, garment_id, "processed"), read_asset(client, garment_id, "mask"))
-        result = await asyncio.to_thread(fit_garment, cutout, mask, job["profile"], job.get("correction"))
+        result = await asyncio.to_thread(fit_garment, cutout, mask, job["profile"], job.get("correction"),
+                                         job.get("hints"))
     except (PhotoError, FitError) as error:
         response = await client.post(path, json={"lease": lease, "error": str(error),
                                                 "failureKind": error.kind if isinstance(error, FitError) else "segmentation"})

@@ -42,6 +42,13 @@ def torso_extent(y):
     return np.array([np.interp(y, levels, side) for side in (left, right)])
 
 
+def fitting_hints(row):
+    attributes = row.get("attributes") or {}
+    fields = ("garmentLength", "fit", "silhouette", "sleeveLength", "neckline", "category", "subcategory")
+    return {**{k: row.get(k) or (attributes.get(k) or {}).get("value") for k in fields},
+            "manualLength": bool(row.get("garmentLength"))}
+
+
 def measure(alpha, profile, rows, *, sleeves=(), hints=None):
     hints = hints or {}
     mask = np.asarray(alpha) >= 128
@@ -132,6 +139,7 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
         "hemTilt": tilt, "hemCurve": curve, "lengthRatio": round(float(ratio), 4),
     }
     structure = {
+        "category": hints.get("category"), "subcategory": hints.get("subcategory"), "family": profile,
         "garmentLength": None if ambiguous and evidence == "outline" else name,
         "targetRange": name, "targetHemY": round(target, 2), "rangePixels": ranges[name],
         "lengthEvidence": evidence, "structuralConfidence": "low" if ambiguous else "moderate",

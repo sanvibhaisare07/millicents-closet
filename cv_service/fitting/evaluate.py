@@ -13,6 +13,7 @@ from ..segmentation import ExtractionError
 from .diagnose import avatar_preview
 from .engine import fit_garment
 from .profiles import FitError
+from .proportions import fitting_hints
 
 
 def wardrobe(data):
@@ -92,7 +93,8 @@ def evaluate(data, output, photos):
                 raise FitError(row.get("error") or prediction.get("reviewReason") or "Review required", "processing")
             if not profile:
                 raise FitError("No matching profile", "structure")
-            result = fit_garment((directory / "processed.png").read_bytes(), (directory / "mask.png").read_bytes(), profile)
+            result = fit_garment((directory / "processed.png").read_bytes(), (directory / "mask.png").read_bytes(),
+                                 profile, hints=fitting_hints(row))
             result.image.save(directory / "fitted.png")
             avatar_preview(result.image).save(directory / "preview.png")
             row.update(status="ready", fit=result.metadata)

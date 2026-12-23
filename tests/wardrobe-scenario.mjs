@@ -175,6 +175,17 @@ try {
   await fitting.finish(job.id, tankFit.lease, { ...result, profile: "tank", algorithmVersion: algorithm.versions.tank }, photo(overlay));
   assert.equal((await fitting.status(job.id)).status, "ready");
 
+  const oldRevision = (await fitting.status(job.id)).revision;
+  await repo.update(job.id, { garmentLength: "Regular" });
+  assert.equal((await fitting.status(job.id)).status, "idle");
+  await assert.rejects(fitting.asset(job.id, oldRevision), { status: 404 });
+  await fitting.request(job.id);
+  const lengthEdit = await fitting.claim();
+  assert.deepEqual(lengthEdit.correction, landmarks);
+  assert.equal(lengthEdit.hints.garmentLength, "Regular");
+  assert.equal(lengthEdit.hints.manualLength, true);
+  await fitting.finish(job.id, lengthEdit.lease, { ...result, profile: "tank", algorithmVersion: algorithm.versions.tank }, photo(overlay));
+
   await repo.update(job.id, { subcategory: "Sweater", sleeveLength: "Long Sleeves" });
   assert.equal((await fitting.request(job.id)).status, "queued");
   const sleevedFit = await fitting.claim();
