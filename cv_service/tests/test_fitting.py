@@ -185,6 +185,20 @@ class FittingTests(unittest.TestCase):
         self.assertGreater(result.mesh.target_landmarks["sleeve"][:, 1].mean(),
                            result.mesh.target_landmarks["armpit"][:, 1].mean())
 
+    def test_side_ties_below_a_short_sleeved_hem_survive_without_lengthening_the_torso(self):
+        alpha = top_mask("tee")
+        plain = fit_garment(source(alpha), png_bytes(alpha), "tee")
+        draw = ImageDraw.Draw(alpha)
+        draw.line([(54, 170), (47, 180), (47, 187)], fill=255, width=3)
+        draw.line([(148, 170), (155, 180), (155, 187)], fill=255, width=3)
+        tied = fit_garment(source(alpha), png_bytes(alpha), "tee")
+        bottom = plain.image.getbbox()[3]
+        ends = np.flatnonzero(np.asarray(tied.image.getchannel("A"))[bottom + 20] > 128)
+        self.assertGreater(ends[-1] - ends[0], 190)
+        self.assertLess(len(ends), 30)
+        self.assertAlmostEqual(plain.mesh.target_landmarks["hem"][0, 1],
+                               tied.mesh.target_landmarks["hem"][0, 1])
+
     def test_no_sleeve_openings_means_no_sleeved_fit(self):
         with self.assertRaisesRegex(FitError, "sleeves"):
             extract_sleeves(top_mask("strapless"))

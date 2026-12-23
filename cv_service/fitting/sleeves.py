@@ -23,6 +23,7 @@ class SleevedShape:
     rows: dict[str, np.ndarray]
     sleeves: tuple[Sleeve, Sleeve]
     neckline: np.ndarray | None
+    trim_depth: int = 0
 
 
 def central_span(row: np.ndarray, middle: int) -> tuple[int, int] | None:
@@ -182,6 +183,20 @@ def extract_sleeves(alpha: Image.Image, *, off_shoulder: bool = False) -> Sleeve
         raise FitError("There is too little visible torso below the underarms.")
     rows = {"shoulder": np.array(shoulders), "armpit": np.array(pits), "bust": torso_band(bust),
             "waist": torso_band(waist), "hem": torso_band(lower_edge)}
+    # A ruched hem can split into several runs. The centre still determines
+    # garment length, but the mesh must also sample ties beside and below it.
+    trim_depth = 0
+    if all(sleeve.short for sleeve in sleeves) and height > hem + 1:
+        left = max(0, round(torso[0] - .12 * body_width))
+        right = min(width, round(torso[1] + .12 * body_width) + 1)
+        band = solid[lower_edge:hem + 1 + round(.18 * body_width), left:right]
+        occupied = np.flatnonzero(band.sum(axis=1) >= 2)
+        if len(occupied) and occupied[-1] > hem - lower_edge:
+            trim_depth = int(occupied[-1] + lower_edge - hem)
+            edges = np.flatnonzero(band.sum(axis=0) >= 2) + left
+            if len(edges):
+                rows["hem"][0, 0] = min(rows["hem"][0, 0], edges[0] - 1.5)
+                rows["hem"][1, 0] = max(rows["hem"][1, 0], edges[-1] + 1.5)
     neck = None
     for y in range(max(0, int(centre_rows[0]) - row(.18)), int(centre_rows[0])):
         left = np.flatnonzero(solid[y, :middle])
@@ -189,4 +204,4 @@ def extract_sleeves(alpha: Image.Image, *, off_shoulder: bool = False) -> Sleeve
         if len(left) and len(right) and .14 * body_width <= right[0] - left[-1] <= .80 * body_width:
             neck = np.array(((left[-1], y), (right[0], y))) + (x0, y0)
     return SleevedShape((x0, y0, x1, y0 + hem), {key: section + (x0, y0) for key, section in rows.items()},
-                        tuple(sleeves), neck)
+                        tuple(sleeves), neck, trim_depth)
