@@ -157,12 +157,13 @@ def lower_mesh(alpha, profile, waist_seam=None):
             # Follow angled cuffs past the outer leg edge without dragging
             # the narrowing last rows all the way out to the hips.
             outer = shape.span(min(split, shape.row(.75)))[:, 0]
-            station("crotch", split, crotch_y, np.linspace(*outer, 5), np.linspace(175, 557, 5))
+            centre = body["pelvisCenter"][0]
+            station("crotch", split, crotch_y, np.linspace(*outer, 5), np.linspace(centre - 191, centre + 191, 5))
             y = round(split + .60 * (shape.y1 - split))
             ty = crotch_y + .60 * (end_y - crotch_y)
-            station("hem", y, ty, np.linspace(*outer, 5), np.linspace(171, 561, 5))
+            station("hem", y, ty, np.linspace(*outer, 5), np.linspace(centre - 195, centre + 195, 5))
             src["openings"] = rail(np.linspace(*outer, 5)[1::2], y)
-            dst["openings"] = rail([268, 464], ty)
+            dst["openings"] = rail([centre - 98, centre + 98], ty)
         else:
             band("crotch", split, crotch_y, 367)
         sections = ([], [])

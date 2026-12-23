@@ -91,6 +91,10 @@ def build_sleeved_mesh(shape: SleevedShape, *, off_shoulder: bool = False) -> Me
         # at the avatar armpit turns dropped sleeves into shortened shirts.
         aspect = (bottom - top) / bust_width
         relaxed = np.interp(underarm_depth, [.68, .80], [0, 1]) * np.interp(aspect, [.95, 1.1], [0, 1])
+        # A dropped sleeve turns down farther out on the rounded shoulder.
+        # Move the shared seam with it so the sleeve still covers the joint.
+        edges = np.array([body["shoulderEdgeLeft"][0], body["shoulderEdgeRight"][0]])
+        target_shoulder[:, 0] += .64 * relaxed * (edges - target_shoulder[:, 0])
         scale *= 1 + .10 * relaxed
         target_armpit[:, 0] += np.array([-1, 1]) * (6 + 19 * relaxed)
         shoulder_y = target_shoulder[:, 1].mean()

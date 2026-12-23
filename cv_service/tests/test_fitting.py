@@ -54,6 +54,7 @@ class FittingTests(unittest.TestCase):
         draw.polygon([(170, 214), (179, 220), (161, 220)], fill=0)
         shorts = fit_garment(source(mask), png_bytes(mask), "bottom")
         self.assertIn("openings", shorts.mesh.target_landmarks)
+        self.assertAlmostEqual(shorts.mesh.target_landmarks["openings"][:, 0].mean(), 375, places=3)
         self.assertLess(shorts.metadata["validation"]["alphaBounds"][3], 1050)
 
     def test_detached_speck_below_coat_does_not_move_the_hem(self):
@@ -210,6 +211,9 @@ class FittingTests(unittest.TestCase):
                                           (165, depth - 6), (165, length), (54, length), (54, depth - 6),
                                           (48, depth), (8, depth - 20)], fill=255)
             result = fit_garment(source(mask), png_bytes(mask), "tee")
+            if depth == 129:
+                for shoulder in [(221, 362), (535, 362)]:
+                    self.assertGreater(result.image.getpixel(shoulder)[3], 235)
             return result.metadata["validation"]["alphaBounds"][3]
 
         self.assertGreater(hem(129, 149), hem(95, 120) + 55)

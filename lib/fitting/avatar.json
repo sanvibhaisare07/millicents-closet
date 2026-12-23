@@ -2,7 +2,7 @@
   "assetId": "millicent-hair-back",
   "assetPath": "assets/millicents-closet-assets/doll/base.webp",
   "assetSha256": "c32e68adafc3a325fc5968715a19db848eaa2ba108855bfbbce04eae4e244cb9",
-  "version": "hair-back-v1",
+  "version": "hair-back-v2",
   "width": 780,
   "height": 2017,
   "coordinates": "Origin at upper-left of original canvas. Landmark x and y are divided by full width and height. Left and right refer to the viewer.",
@@ -105,8 +105,8 @@
   ],
   "camisoleNecklineLimitY": 431,
   "teeShoulderSeamsPixels": [
-    [249, 345],
-    [509, 345]
+    [245, 338],
+    [512, 338]
   ],
   "sleevelessTorsoOutlinePixels": [
     [416, 251, 501],

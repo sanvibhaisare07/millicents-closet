@@ -118,7 +118,7 @@ def bodice_mesh(alpha, profile):
         if not split or split < shape.row(.31):
             raise FitError("A one-piece garment needs a visible waist and two separate legs.")
         waist_fraction = (split - shape.y0) / shape.height * .49
-        span = (632 - y0) / waist_fraction
+        span = (waist_y - y0) / waist_fraction
     source, target, grid = {}, {}, []
     stations = {"neckline": min(.045, waist_fraction * .115), "bust": waist_fraction * .54, "waist": waist_fraction}
     if sleeves and is_outer:
@@ -139,6 +139,12 @@ def bodice_mesh(alpha, profile):
     for key, fraction in sorted(stations.items(), key=lambda item: item[1]):
         y = shape.row(fraction)
         ty = y0 + fraction * span
+        if key == "shoulder":
+            # The photographed sleeve root sits below the collar. Map it
+            # just past the shoulder joint without lowering the neckline.
+            ty = min(ty, body["shoulderLeft"][1] + 9)
+        elif key == "neckline" and is_outer and sleeves:
+            ty = min(ty, body["neckBase"][1] - 9)
         outer = shape.span(y)[:, 0]
         if np.ptp(outer) < .12 * shape.width and key != "neckline":
             raise FitError("The torso or hem is interrupted in the foreground mask.")
