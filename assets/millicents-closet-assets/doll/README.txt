@@ -1,1 +1,5 @@
-All assets: 780 x 2017. Base includes hair behind shoulders. Front hair mask is empty (black); reconstructed hair overlay is transparent, intentionally. Front body mask is an approximate head/hand protection mask; white means protected. Test against your renderer and adjust garment anchors for the regenerated pose. Do not render the base again above garments.
+Studio uses base.png on a 780 × 2016 canvas. The original black backdrop is hidden by base-visibility.png. The hair is behind the shoulders.
+
+Apply garment-visibility.png to each fitted layer to protect the head and hands. The older front masks use a different pose.
+
+The repository README describes how to regenerate both visibility masks from the original artwork and lib/fitting/avatar.json.
