@@ -1,0 +1,1 @@
+All assets: 780 x 2017. Base includes hair behind shoulders. Front hair mask is empty (black); reconstructed hair overlay is transparent, intentionally. Front body mask is an approximate head/hand protection mask; white means protected. Test against your renderer and adjust garment anchors for the regenerated pose. Do not render the base again above garments.

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
-from .calibration import AVATAR, ROOT, avatar_photo, calibration_preview
+from .calibration import avatar_photo, calibration_preview, garment_visibility
 from .engine import ALGORITHM, fit_garment
 from .profiles import FitError, PROFILES
 
@@ -28,17 +28,10 @@ def annotated(image, landmarks, mesh_nodes, triangles, regions=()):
 
 
 def avatar_preview(layer: Image.Image) -> Image.Image:
-    """Match Studio's independent garment and calibrated foreground hair layers."""
-    base = avatar_photo()
-    preview = base.copy()
-    preview.alpha_composite(layer)
-    for name in AVATAR["occlusionMasks"]:
-        path = (ROOT / AVATAR["assetPath"]).parent / name
-        with Image.open(path) as mask:
-            foreground = base.copy()
-            foreground.putalpha(ImageChops.multiply(base.getchannel("A"), mask.getchannel("A")))
-        preview.alpha_composite(foreground)
-    return preview
+    """Match Studio's garment mask without painting the avatar a second time."""
+    visible = layer.copy()
+    visible.putalpha(ImageChops.multiply(layer.getchannel("A"), garment_visibility()))
+    return Image.alpha_composite(avatar_photo(), visible)
 
 
 def run(profile: str, original: Path | None, processed: Path, mask: Path, landmarks: Path | None, output: Path):

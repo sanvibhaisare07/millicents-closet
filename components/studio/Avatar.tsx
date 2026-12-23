@@ -1,7 +1,6 @@
 import Image from "next/image";
-import base from "@/assets/millicents-closet-assets/doll/base.png";
-import frontHair from "@/assets/millicents-closet-assets/doll/front-hair-mask.png";
-import frontBody from "@/assets/millicents-closet-assets/doll/front-body-mask.png";
+import base from "@/assets/millicents-closet-assets/doll/base.webp";
+import visibility from "@/assets/millicents-closet-assets/doll/garment-visibility.png";
 import calibration from "@/lib/fitting/avatar.json";
 import type { AvatarAppearance, AvatarLayer, GarmentCategory, SelectedGarmentLayers } from "@/lib/studio/outfits";
 
@@ -37,23 +36,21 @@ export default function Avatar({
     const id = layers[category];
     return [category, id ? resolveFitting?.(id) : undefined] as const;
   });
-  const showFixedOcclusion = appearance === defaultAppearance && fittedLayers.some(([, layer]) => layer);
   const outerClip = fittedLayers.find(([slot]) => slot === "Outerwear")?.[1]?.underlayerClip;
   const orderedLayers = [
     ["shadow", appearance.shadow],
     ["base", appearance.base],
     ...fittedLayers,
     ["foreground", appearance.foreground],
-    ["hair", showFixedOcclusion ? appearance.base : appearance.hair],
-    ["body", showFixedOcclusion ? appearance.base : undefined],
+    ["hair", appearance.hair],
   ] as const;
 
   return (
     <div className="fashion-avatar" role="img" aria-label="Millicent avatar"
       style={{ aspectRatio: appearance.width + " / " + appearance.height }}>
       {orderedLayers.map(([name, layer]) => {
-        const mask = showFixedOcclusion ? (name === "hair" ? frontHair.src : name === "body" ? frontBody.src : undefined) : undefined;
         const fitted = fittedLayers.some(([slot]) => slot === name);
+        const mask = fitted && appearance === defaultAppearance ? visibility.src : undefined;
         return layer && <Image key={fitted ? `${name}:${layer.src}` : name} alt="" src={layer.src}
           width={layer.width} height={layer.height}
           unoptimized loading={name === "base" ? "eager" : undefined} data-avatar-layer={name}
