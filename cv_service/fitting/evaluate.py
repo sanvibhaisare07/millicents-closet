@@ -97,7 +97,7 @@ def evaluate(data, output, photos):
                                  profile, hints=fitting_hints(row))
             result.image.save(directory / "fitted.png")
             avatar_preview(result.image).save(directory / "preview.png")
-            row.update(status="ready", fit=result.metadata)
+            row.update(status="ready", wardrobeFit=row.get("fit"), fit=result.metadata)
         except (FitError, FileNotFoundError) as error:
             row.update(status="failed", stage=getattr(error, "kind", "asset"), reason=str(error))
         row["evaluationMs"] = round((perf_counter() - start) * 1000)

@@ -44,6 +44,9 @@ def torso_extent(y):
 
 def fitting_hints(row):
     attributes = row.get("attributes") or {}
+    # Evaluator snapshots store a full fit result under "fit".
+    if isinstance(row.get("fit"), dict):
+        row = {**row, "fit": row.get("wardrobeFit")}
     fields = ("garmentLength", "fit", "silhouette", "sleeveLength", "neckline", "category", "subcategory")
     return {**{k: row.get(k) or (attributes.get(k) or {}).get("value") for k in fields},
             "manualLength": bool(row.get("garmentLength"))}
