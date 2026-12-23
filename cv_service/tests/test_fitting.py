@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 from PIL import Image, ImageDraw
 
-from cv_service.fitting.calibration import AVATAR_SIZE, ROOT, avatar_photo, garment_visibility
+from cv_service.fitting.calibration import AVATAR_SIZE, ROOT, avatar_photo, garment_visibility, length_anchors
 from cv_service.fitting.diagnose import avatar_preview
 from cv_service.fitting.engine import fit_garment
 from cv_service.fitting.mesh import Mesh, fitting_image
@@ -36,6 +36,14 @@ def source(alpha):
 
 
 class FittingTests(unittest.TestCase):
+    def test_length_references_follow_the_active_pose(self):
+        levels = length_anchors()
+        self.assertTrue(np.all(np.diff(list(levels.values())) > 0))
+        self.assertEqual(levels["navel"], 690)
+        alpha = avatar_photo().getchannel("A")
+        for label in ("waist", "upper hip", "full hip"):
+            self.assertEqual(alpha.getpixel((378, int(levels[label]))), 255)
+
     def test_dress_skirt_covers_the_hips_below_the_cuffs(self):
         mask = Image.new("L", (440, 960))
         ImageDraw.Draw(mask).polygon([(96, 20), (344, 20), (420, 439), (322, 443), (350, 920),

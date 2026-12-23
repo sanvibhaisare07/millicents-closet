@@ -19,6 +19,31 @@ def body_landmarks() -> dict[str, tuple[float, float]]:
     return {name: (x * width, y * height) for name, (x, y) in AVATAR["landmarks"].items()}
 
 
+def length_anchors() -> dict[str, float]:
+    body = body_landmarks()
+    names = {
+        "neck": "neckBase", "shoulder": "shoulderLeft", "bust": "bustCenter",
+        "underbust": "underbust", "upper abdomen": "upperAbdomen", "waist": "waistCenter",
+        "navel": "navel", "upper hip": "upperHipLeft", "hip": "hipLeft",
+        "full hip": "fullHipLeft", "lower hip": "lowerHipLeft", "upper thigh": "thighOuterLeft",
+    }
+    return {label: round(body[key][1], 2) for label, key in names.items()}
+
+
+def length_overlay(image: Image.Image) -> Image.Image:
+    canvas = image.copy().convert("RGBA")
+    draw = ImageDraw.Draw(canvas)
+    last = 0
+    for label, y in length_anchors().items():
+        colour = "#932f59" if label in ("underbust", "waist", "upper hip", "full hip") else "#26656b"
+        last = max(round(y), last + 21)
+        for x in range(114, 640, 14):
+            draw.line((x, y, x + 7, y), fill=colour, width=2)
+        draw.text((8, last - 9), label, font_size=16, fill=colour, stroke_width=2, stroke_fill="white")
+        draw.text((651, last - 9), str(round(y)), font_size=16, fill=colour, stroke_width=2, stroke_fill="white")
+    return canvas
+
+
 @lru_cache(maxsize=1)
 def _base() -> Image.Image:
     data = (ROOT / AVATAR["assetPath"]).read_bytes()
@@ -90,9 +115,11 @@ def calibration_preview() -> Image.Image:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="Write an annotated calibration PNG for development.")
+    parser.add_argument("--length-lines", action="store_true", help="Show the anatomical length reference lines.")
     parser.add_argument("--occlusion-directory", type=Path, help="Also write the Studio base and garment masks.")
     args = parser.parse_args()
-    calibration_preview().save(args.output)
+    canvas = calibration_preview()
+    (length_overlay(avatar_photo()) if args.length_lines else canvas).save(args.output)
     if args.occlusion_directory:
         mask = Image.new("LA", AVATAR_SIZE, (255, 255))
         for name, alpha in (("base-visibility.png", _base().getchannel("A")),
