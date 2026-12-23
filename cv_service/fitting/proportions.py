@@ -1,0 +1,137 @@
+"""Measure a frontal top in source pixels and choose a continuous anatomical hem."""
+from dataclasses import dataclass
+
+import numpy as np
+
+from .calibration import AVATAR, length_anchors
+from .profiles import FitError
+
+
+@dataclass(frozen=True)
+class Proportions:
+    edge: float
+    target: float
+    dropped: float
+    measurements: dict
+    structure: dict
+
+
+def length_ranges():
+    a = length_anchors()
+    waist, navel = a["waist"], a["navel"]
+    return {
+        "micro-cropped": (a["underbust"] + 6, a["upper abdomen"]),
+        "cropped": (a["upper abdomen"], waist - 12),
+        "waist-length": (waist - 12, (waist + navel) / 2),
+        "regular": ((waist + navel) / 2, a["hip"]),
+        "hip-length": (a["hip"], a["full hip"]),
+        "longline": (a["full hip"], a["upper thigh"]),
+    }
+
+
+def length_name(value):
+    label = " ".join(str(value or "").lower().replace("-", " ").split())
+    return {"micro cropped": "micro-cropped", "micro crop": "micro-cropped",
+            "crop": "cropped", "cropped": "cropped", "waist length": "waist-length",
+            "regular": "regular", "regular length": "regular", "hip length": "hip-length",
+            "longline": "longline", "long line": "longline"}.get(label)
+
+
+def torso_extent(y):
+    levels, left, right = np.asarray(AVATAR["sleevelessTorsoOutlinePixels"]).T
+    return np.array([np.interp(y, levels, side) for side in (left, right)])
+
+
+def measure(alpha, profile, rows, *, sleeves=(), hints=None):
+    hints = hints or {}
+    mask = np.asarray(alpha) >= 128
+    ys, xs = np.nonzero(mask)
+    top = int(ys.min())
+    width = lambda name: float(np.ptp(rows[name][:, 0]))
+    height = lambda name: float(rows[name][:, 1].mean())
+    bust = width("bust")
+    waist, hem = width("waist"), width("hem")
+    mid = rows["hem"][:, 0].mean()
+    # Use the middle of the cloth. Cuffs, side ties and loose trim can
+    # extend below the hem, and the photographed canvas may have padding.
+    sample_x = np.rint(mid + np.linspace(-.38, .38, 41) * hem).astype(int)
+    band = mask[:, np.clip(sample_x, 0, mask.shape[1] - 1)]
+    ends = np.where(band.any(axis=0), len(mask) - 1 - np.argmax(band[::-1], axis=0), np.nan)
+    if np.isfinite(ends).sum() < 24:
+        raise FitError("The central hem cannot be located. Show the whole garment.")
+    edge = float(np.nanmedian(ends[12:29]))
+    if edge <= height("bust") + 2:
+        raise FitError("The garment ends before a reliable bust-to-hem span.")
+    shoulder = width("shoulder") if "shoulder" in rows else None
+    neckline = height("neckline") if "neckline" in rows else None
+    pit = height("armpit") if "armpit" in rows else None
+    torso = float(np.median([bust, waist, hem]))
+    tilt = float(np.nanmedian(ends[-8:]) - np.nanmedian(ends[:8]))
+    curve = float(edge - np.nanmedian(np.r_[ends[:8], ends[-8:]]))
+    hem_shape = ("asymmetric" if abs(tilt) > .09 * bust else "curved" if abs(curve) > .04 * bust else "straight")
+    # In a tank, the full strap length is a poor predictor of usable fabric.
+    # In a shirt, the sleeve span is a poor proxy for the width of the torso.
+    span = edge - top
+    dropped = 0.
+    straps = profile in ("tank", "camisole")
+    if straps:
+        front = (edge - neckline) / bust
+        ratio = front + .39 + .18 * np.clip((neckline - top) / bust - .39, -.10, .10)
+    elif not shoulder:
+        ratio = .28 + span / (.8 * bust + .2 * torso)
+    else:
+        depth = (pit - top) / bust if pit else 0
+        dropped = float(np.interp(depth, [.72, .89], [0, 1]) * np.interp(waist / bust, [.95, 1], [0, 1]))
+        ratio = span / (.68 * bust + .32 * shoulder)
+        # A low armhole alone does not imply a cropped torso. A short
+        # boxy shirt with a shallow hem below very wide sleeves is ambiguous.
+        ratio += .16 * dropped * np.interp(ratio, [.98, 1.12], [0, 1])
+        if ratio > 1.4:
+            ratio = 1.4 + (ratio - 1.4) * .73
+        if profile == "off-shoulder":
+            ratio += .16
+    flare = hem / waist
+    shaped = waist < .90 * bust
+    silhouette = ("flared" if flare > 1.23 else "fitted" if shaped else
+                  "boxy" if waist > .97 * bust and span < 1.16 * bust else "straight")
+    style = ("relaxed" if dropped > .45 else "fitted" if shaped else "regular")
+    ranges = length_ranges()
+    stops = [r[0] for r in ranges.values()] + [ranges["longline"][1]]
+    # These dimensionless breakpoints interpolate within anatomical
+    # intervals. They describe appearance, never physical sizing.
+    target = float(np.interp(ratio, [.52, .76, .99, 1.12, 1.51, 1.90, 2.32], stops))
+    evidence = "outline"
+    hint = length_name(hints.get("garmentLength"))
+    if hint:
+        lower, upper = ranges[hint]
+        if hints.get("manualLength"):
+            target = float(np.clip(target, lower + 5, upper - 5))
+            evidence = "wardrobe"
+        elif lower - 22 <= target <= upper + 22:
+            target = float(np.clip(target, lower + 2, upper - 2))
+            evidence = "outline and recognition"
+    name = next(label for label, (_, end) in ranges.items() if target <= end)
+    ambiguous = (abs(tilt) > .15 * bust or min(abs(target - y) for y in stops[1:-1]) < 6 or
+                 (dropped > .7 and not shaped and span / bust < 1.09))
+    sleeve_spans = ([float(np.linalg.norm(s.cuff.mean(axis=0) - s.sections[0][0])) for s in sleeves]
+                    if sleeves else None)
+    measured = {
+        "visibleWidth": int(xs.max() - xs.min() + 1), "visibleHeight": int(ys.max() - top + 1),
+        "torsoWidth": torso, "bustWidth": bust, "waistWidth": waist, "hemWidth": hem,
+        "shoulderWidth": shoulder, "shoulderToHem": edge - height("shoulder") if shoulder else None,
+        "necklineToHem": edge - neckline if neckline is not None else None,
+        "armpitToHem": edge - pit if pit is not None else None,
+        "strapLength": height("strapAttachment") - height("shoulder") if "strapAttachment" in rows else None,
+        "sleeveLengths": sleeve_spans, "hemY": edge, "waistY": height("waist"),
+        "hemTilt": tilt, "hemCurve": curve, "lengthRatio": round(float(ratio), 4),
+    }
+    structure = {
+        "garmentLength": None if ambiguous and evidence == "outline" else name,
+        "targetRange": name, "targetHemY": round(target, 2), "rangePixels": ranges[name],
+        "lengthEvidence": evidence, "structuralConfidence": "low" if ambiguous else "moderate",
+        "silhouette": hints.get("silhouette") or silhouette, "fit": hints.get("fit") or style,
+        "hemShape": hem_shape, "neckline": hints.get("neckline"),
+        "sleeveLength": hints.get("sleeveLength") or ("short" if sleeves and sleeves[0].short else None),
+        "shoulderCoverage": "straps" if straps else "bare" if profile in ("strapless", "off-shoulder") else "sleeved",
+    }
+    return Proportions(edge, target, dropped, measured, structure)
