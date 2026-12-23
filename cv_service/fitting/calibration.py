@@ -1,11 +1,13 @@
 """Read the calibration shared with Studio and inspect its original canvas."""
 import argparse
+from functools import lru_cache
 from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw
+import numpy as np
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 AVATAR = json.loads((ROOT / "lib/fitting/avatar.json").read_text(encoding="utf-8"))
@@ -17,30 +19,47 @@ def body_landmarks() -> dict[str, tuple[float, float]]:
     return {name: (x * width, y * height) for name, (x, y) in AVATAR["landmarks"].items()}
 
 
-def avatar_photo() -> Image.Image:
+@lru_cache(maxsize=1)
+def _base() -> Image.Image:
     data = (ROOT / AVATAR["assetPath"]).read_bytes()
     if sha256(data).hexdigest() != AVATAR["assetSha256"]:
         raise ValueError("The avatar changed. Measure and version its calibration again.")
     with Image.open(BytesIO(data)) as photo:
-        return photo.convert("RGBA")
+        base = photo.convert("RGBA")
+        if base.size != AVATAR_SIZE:
+            raise ValueError("The configured canvas does not match the avatar.")
+        if photo.mode == "RGB" and AVATAR.get("backdrop") == "black":
+            # Key only the silhouette boundary. Preserve dark interior detail
+            # such as hair, boot stitching and lashes at full opacity.
+            value = np.asarray(photo).max(axis=2)
+            # Require a patch of backdrop before feathering its border.
+            # Individual dark pixels also occur inside the eyes and jewellery.
+            solid = Image.fromarray((value > 6).astype(np.uint8) * 255)
+            # Preserve narrow gaps between the legs and boots. Only close
+            # small dark patches in the head and hair region.
+            neck = round(body_landmarks()["neckBase"][1])
+            head = solid.crop((0, 0, photo.width, neck))
+            solid.paste(head.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5)))
+            edge = np.asarray(solid.filter(ImageFilter.MinFilter(3))) == 0
+            peak = np.asarray(Image.fromarray(value).filter(ImageFilter.MaxFilter(3)))
+            ratio = value / np.maximum(peak, 24)
+            feather = np.clip((ratio - .36) / .48, 0, 1)
+            alpha = np.where(edge, feather * 255, 255).astype(np.uint8)
+            base.putalpha(Image.fromarray(alpha))
+        return base
+
+
+def avatar_photo() -> Image.Image:
+    return _base().copy()
 
 
 def garment_visibility() -> Image.Image:
-    """Convert white protection to garment alpha, excluding the thighs and rear hair."""
+    """Limit protection to this pose's head and hands, excluding the thighs and rear hair."""
     regions = Image.new("L", AVATAR_SIZE)
     draw = ImageDraw.Draw(regions)
     for outline in AVATAR["foregroundBodyOutlinesPixels"]:
         draw.polygon([tuple(point) for point in outline], fill=255)
-    visible = Image.new("L", AVATAR_SIZE, 255)
-    for name in AVATAR["occlusionMasks"]:
-        with Image.open((ROOT / AVATAR["assetPath"]).parent / name) as mask:
-            if mask.size != AVATAR_SIZE:
-                raise ValueError("The protection mask must match the full avatar canvas.")
-            # Remove near-white/black WebP noise while retaining soft edges.
-            matte = mask.convert("L").point(lambda value: 255 if value >= 247 else 0 if value <= 8 else value)
-            protected = ImageChops.multiply(regions, matte)
-            visible = ImageChops.subtract(visible, protected)
-    return visible
+    return ImageChops.invert(ImageChops.multiply(regions, _base().getchannel("A")))
 
 
 def calibration_preview() -> Image.Image:
@@ -71,10 +90,12 @@ def calibration_preview() -> Image.Image:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="Write an annotated calibration PNG for development.")
-    parser.add_argument("--occlusion-directory", type=Path, help="Also write the Studio garment visibility mask.")
+    parser.add_argument("--occlusion-directory", type=Path, help="Also write the Studio base and garment masks.")
     args = parser.parse_args()
     calibration_preview().save(args.output)
     if args.occlusion_directory:
         mask = Image.new("LA", AVATAR_SIZE, (255, 255))
-        mask.putalpha(garment_visibility())
-        mask.save(args.occlusion_directory / "garment-visibility.png")
+        for name, alpha in (("base-visibility.png", _base().getchannel("A")),
+                            ("garment-visibility.png", garment_visibility())):
+            mask.putalpha(alpha)
+            mask.save(args.occlusion_directory / name)

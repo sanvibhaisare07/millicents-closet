@@ -1,5 +1,6 @@
 import Image from "next/image";
-import base from "@/assets/millicents-closet-assets/doll/base.webp";
+import base from "@/assets/millicents-closet-assets/doll/base.png";
+import baseVisibility from "@/assets/millicents-closet-assets/doll/base-visibility.png";
 import visibility from "@/assets/millicents-closet-assets/doll/garment-visibility.png";
 import calibration from "@/lib/fitting/avatar.json";
 import type { AvatarAppearance, AvatarLayer, GarmentCategory, SelectedGarmentLayers } from "@/lib/studio/outfits";
@@ -50,7 +51,8 @@ export default function Avatar({
       style={{ aspectRatio: appearance.width + " / " + appearance.height }}>
       {orderedLayers.map(([name, layer]) => {
         const fitted = fittedLayers.some(([slot]) => slot === name);
-        const mask = fitted && appearance === defaultAppearance ? visibility.src : undefined;
+        const mask = appearance !== defaultAppearance ? undefined
+          : name === "base" ? baseVisibility.src : fitted ? visibility.src : undefined;
         return layer && <Image key={fitted ? `${name}:${layer.src}` : name} alt="" src={layer.src}
           width={layer.width} height={layer.height}
           unoptimized loading={name === "base" ? "eager" : undefined} data-avatar-layer={name}

@@ -54,7 +54,7 @@ class FittingTests(unittest.TestCase):
         draw.polygon([(170, 214), (179, 220), (161, 220)], fill=0)
         shorts = fit_garment(source(mask), png_bytes(mask), "bottom")
         self.assertIn("openings", shorts.mesh.target_landmarks)
-        self.assertAlmostEqual(shorts.mesh.target_landmarks["openings"][:, 0].mean(), 375, places=3)
+        self.assertAlmostEqual(shorts.mesh.target_landmarks["openings"][:, 0].mean(), 378, places=3)
         self.assertLess(shorts.metadata["validation"]["alphaBounds"][3], 1050)
 
     def test_detached_speck_below_coat_does_not_move_the_hem(self):
@@ -244,6 +244,16 @@ class FittingTests(unittest.TestCase):
         self.assertGreater(result.metadata["validation"]["sourceCoverage"], .98)
         self.assertGreater(min(result.mesh.target_landmarks["sleeve"][:, 1]), 690)
         self.assertLess(max(result.mesh.target_landmarks["sleeve"][:, 1]), 880)
+
+    def test_studio_silhouette_matches_the_avatar_without_losing_dark_details(self):
+        alpha = avatar_photo().getchannel("A")
+        with Image.open(ROOT / "assets/millicents-closet-assets/doll/base-visibility.png") as mask:
+            self.assertEqual(mask.size, AVATAR_SIZE)
+            self.assertEqual(mask.getchannel("A").tobytes(), alpha.tobytes())
+        for point in [(5, 5), (115, 1060), (377, 962), (381, 1190), (382, 1750)]:
+            self.assertEqual(alpha.getpixel(point), 0)
+        for box in [(290, 146, 416, 179), (326, 1770, 357, 1900), (409, 1760, 449, 1920)]:
+            self.assertEqual(alpha.crop(box).getextrema(), (255, 255))
 
     def test_fixed_foreground_masks_leave_rear_hair_and_upper_arms_behind_clothes(self):
         folder = ROOT / "assets/millicents-closet-assets/doll"
