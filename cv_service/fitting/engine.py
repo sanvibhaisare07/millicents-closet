@@ -12,6 +12,7 @@ from ..config import OUTPUT_EDGE
 from ..images import png_bytes
 from ..segmentation import shoulder_structure
 from .surfaces import front_surface
+from .coverage import inspect_coverage
 from .calibration import AVATAR, AVATAR_SIZE, ROOT
 from .landmarks import extract
 from .lower import PANTS, SKIRTS, lower_mesh
@@ -128,6 +129,8 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
             m["necklineToHem"] = float(m["hemY"] - seam[:, 1].mean())
     try:
         fitted, validation = fitting_image(front, mesh)
+        if mesh.proportions:
+            validation["coverage"] = inspect_coverage(front, fitted, mesh)
     except FitError as error:
         raise FitError(str(error), "transformation") from error
     metadata = {

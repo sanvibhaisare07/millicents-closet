@@ -13,7 +13,7 @@ def unit(vector: np.ndarray) -> np.ndarray:
 
 
 def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, body: dict,
-                  garment_top: float, garment_height: float, *, keep_first_section: bool = False) -> list[np.ndarray]:
+                  garment_top: float, torso_width: float, *, keep_first_section: bool = False) -> list[np.ndarray]:
     name = "Left" if side < 0 else "Right"
     origin = root.mean(axis=0)
     elbow = np.array(body[f"elbow{name}"])
@@ -38,8 +38,8 @@ def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, bod
     # The first turn seats the cloth around the upper arm, then the elbow and wrist guide it.
     arm = np.array((origin, origin + (side * 24, 43), (elbow[0] + side * 9, elbow[1] - 95), elbow, wrist))
     lengths = np.r_[0, np.cumsum(np.linalg.norm(np.diff(arm, axis=0), axis=1))]
-    reach = max(sleeve.length, sleeve.cuff[:, 1].mean() - garment_top) / garment_height
-    cuff_distance = float(np.interp(reach, [.55, .97], [.54 * lengths[-1], lengths[-1] - 12]))
+    reach = max(sleeve.length, sleeve.cuff[:, 1].mean() - garment_top) / torso_width
+    cuff_distance = float(np.interp(reach, [.70, 1.22], [.54 * lengths[-1], lengths[-1] - 12]))
     extent = min(lengths[-1] - 4, cuff_distance + 11)
     stations = sleeve.stations / sleeve.stations[-1] * extent
     bend_start = max(63, stations[1] + 8) if keep_first_section else 63
@@ -75,6 +75,11 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
     bust_width = np.diff(source["bust"][:, 0])[0]
     waist_width = np.diff(source["waist"][:, 0])[0]
     ease = float(np.clip(1.02 + (waist_width / bust_width - .85) * .62, 1.02, 1.19))
+    fit = str(plan.structure["fit"]).lower()
+    if fit in ("oversized", "loose", "relaxed fit"):
+        ease = max(ease, 1.19 if fit == "oversized" else 1.13)
+    elif fit in ("slim fit", "bodycon", "tight"):
+        ease = min(ease, 1.06)
     bust_left, bust_y = body["bustLeft"]
     bust_right = body["bustRight"][0]
     centre = (bust_left + bust_right) / 2
@@ -184,9 +189,9 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
     for index, side in enumerate((-1, 1)):
         sleeve = shape.sleeves[index]
         upper = np.array((target_shoulder[index], target_armpit[index]))
-        chosen = [target_sleeve(sleeve, upper, side, scale, body, top, bottom - top)]
+        chosen = [target_sleeve(sleeve, upper, side, scale, body, top, bust_width)]
         if not sleeve.short:
-            chosen.append(target_sleeve(sleeve, upper, side, scale, body, top, bottom - top, keep_first_section=True))
+            chosen.append(target_sleeve(sleeve, upper, side, scale, body, top, bust_width, keep_first_section=True))
         targets = panel(sleeve.sections, chosen, 2, fan=sleeve.short)
         cuffs_source.append(sleeve.cuff.mean(axis=0))
         cuffs_target.append(targets[-1 if sleeve.short else -2].mean(axis=0))

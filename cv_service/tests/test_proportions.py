@@ -4,6 +4,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
 from cv_service.fitting.engine import fit_garment
+from cv_service.fitting.coverage import inspect_coverage
+from cv_service.fitting.profiles import FitError
 from cv_service.fitting.landmarks import extract
 from cv_service.fitting.proportions import measure
 from cv_service.fitting.sleeves import extract_sleeves
@@ -36,6 +38,29 @@ def shirt(end, sleeve=0):
 
 
 class ProportionTests(unittest.TestCase):
+    def test_coverage_is_length_and_family_specific(self):
+        for end, waist in ((124, False), (173, True)):
+            result = fitted(tank(end), "tank")
+            validation = result.metadata["validation"]
+            summary = validation["coverage"]
+            self.assertIsNone(summary["armContact"])
+            self.assertEqual(summary["bands"]["waist"]["expected"], waist)
+            self.assertLess(abs(summary["hemError"]), 6)
+            self.assertIn("vertical", validation["regionalScale"]["torso"])
+
+    def test_lost_bust_and_new_openings_are_detected(self):
+        result = fitted(tank(), "tank")
+        image = result.image.copy()
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((354, 532, 400, 563), fill=0)
+        draw.rectangle((235, 550, 251, 605), fill="white")
+        checks = inspect_coverage(result.image, image, result.mesh)
+        self.assertIn("new opening", checks["review"])
+        self.assertIn("new disconnected cloth", checks["review"])
+        draw.rectangle((200, 467, 550, 500), fill=0)
+        with self.assertRaisesRegex(FitError, "bust"):
+            inspect_coverage(result.image, image, result.mesh)
+
     def test_tank_hems_move_below_a_stable_neckline(self):
         results = [fitted(tank(end), "tank") for end in (124, 173, 257)]
         for key in ("shoulder", "neckline", "bust"):

@@ -208,6 +208,8 @@ def fitting_image(cutout: Image.Image, mesh: Mesh) -> tuple[Image.Image, dict]:
     panel = np.zeros_like(output) if mesh.region_lengths else output
     panel_ends = set(np.cumsum(mesh.region_lengths))
     distortions = []
+    regions = {}
+    body = body_landmarks()
     for index, triangle in enumerate(mesh.triangles, start=1):
         src = mesh.source[list(triangle)]
         dst = mesh.target[list(triangle)]
@@ -221,6 +223,14 @@ def fitting_image(cutout: Image.Image, mesh: Mesh) -> tuple[Image.Image, dict]:
         if smallest < .25 * mesh.scale or largest > 3.6 * mesh.scale or distortion > 4.2:
             raise FitError("The fitting mesh would stretch a garment region too far.")
         distortions.append(float(distortion))
+        if mesh.proportions:
+            y = dst[:, 1].mean()
+            region = ("upper" if y < body["bustLeft"][1] else
+                      "torso" if y < body["waistCenter"][1] else "lower")
+            if mesh.region_lengths and index <= sum(mesh.region_lengths[:2]):
+                region = "leftSleeve" if index <= mesh.region_lengths[0] else "rightSleeve"
+            horizontal, vertical = np.linalg.norm(transform, axis=0) / mesh.scale
+            regions.setdefault(region, []).append((horizontal, vertical, horizontal / vertical, distortion))
         x0, y0 = np.maximum(0, np.floor(dst.min(axis=0)).astype(int))
         x1, y1 = np.minimum((width - 1, height - 1), np.ceil(dst.max(axis=0)).astype(int))
         yy, xx = np.mgrid[y0:y1 + 1, x0:x1 + 1]
@@ -240,5 +250,11 @@ def fitting_image(cutout: Image.Image, mesh: Mesh) -> tuple[Image.Image, dict]:
     left, top, right, bottom = AVATAR["coveragePixels"][mesh.coverage]
     if bounds is None or bounds[0] < left or bounds[2] > right or bounds[1] < top or bounds[3] > bottom:
         raise FitError("The warped garment falls outside its calibrated body region.")
+    if regions:
+        coverage["regionalScale"] = {
+            region: {key: [round(float(min(axis)), 3), round(float(max(axis)), 3)]
+                     for key, axis in zip(("horizontal", "vertical", "aspect", "anisotropy"), zip(*values))}
+            for region, values in regions.items()}
+        coverage["targetSize"] = [bounds[2] - bounds[0], bounds[3] - bounds[1]]
     return result, {"maxAnisotropy": round(max(distortions), 3), "triangles": len(mesh.triangles),
                     "alphaBounds": bounds, "scale": round(float(mesh.scale), 4), **coverage}
