@@ -1,13 +1,16 @@
 """Create local source, mask, landmarks, mesh, and preview diagnostics for one fitting."""
 import argparse
+from html import escape
 import json
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
-from .calibration import avatar_photo, calibration_preview, garment_visibility
+from .calibration import avatar_photo, calibration_preview, garment_visibility, length_anchors, length_overlay
 from .engine import ALGORITHM, fit_garment
 from .profiles import FitError, PROFILES
+from .proportions import fitting_hints
+from .surfaces import front_surface
 
 
 def annotated(image, landmarks, mesh_nodes, triangles, regions=()):
@@ -34,7 +37,34 @@ def avatar_preview(layer: Image.Image) -> Image.Image:
     return Image.alpha_composite(avatar_photo(), visible)
 
 
-def run(profile: str, original: Path | None, processed: Path, mask: Path, landmarks: Path | None, output: Path):
+def inspection(output, result, cutout, original):
+    family = result.metadata.get("resolvedProfile", result.metadata["profile"])
+    front, rear = front_surface(cutout, family, result.mesh.source_landmarks)
+    front.getchannel("A").save(output / "front-mask.png")
+    rear.save(output / "rear-mask.png")
+    layer = ImageChops.multiply(result.image.getchannel("A"), garment_visibility())
+    base = avatar_photo().getchannel("A")
+    ImageChops.multiply(base, layer).save(output / "body-coverage.png")
+    ImageChops.multiply(base, ImageOps.invert(layer)).save(output / "visible-base.png")
+    length_overlay(avatar_preview(result.image)).save(output / "length-lines.png")
+    files = (["original"] if original else []) + [
+        "processed", "mask", "front-mask", "rear-mask", "source-mesh", "target-mesh",
+        "length-lines", "fitted", "body-coverage", "visible-base", "preview"]
+    figures = "".join(f'<figure><figcaption>{name}</figcaption><a href="{name}.png">'
+                      f'<img alt="{name}" src="{name}.png"></a></figure>' for name in files)
+    details = {"anchorsPx": length_anchors(), **result.metadata}
+    page = f"""<!doctype html><meta charset="utf-8"><title>Fit inspection</title>
+    <style>body{{font:16px system-ui;margin:2em}}section{{display:flex;flex-wrap:wrap}}
+    figure{{margin:8px}}img{{width:270px;height:440px;object-fit:contain;background:#e6dcd2}}
+    pre{{white-space:pre-wrap}}</style><h1>{escape(family)} fitting</h1>
+    <p>Visible base includes the hair baked into this avatar. An isolated hair matte is unavailable.
+    A black rear mask means no rear fabric was separated. Landmarks are normalized to each image.</p>
+    <section>{figures}</section><pre>{escape(json.dumps(details, indent=2))}</pre>"""
+    (output / "index.html").write_text(page, encoding="utf-8")
+
+
+def run(profile: str, original: Path | None, processed: Path, mask: Path, landmarks: Path | None, output: Path,
+        metadata: Path | None = None):
     output.mkdir(parents=True, exist_ok=True)
     if original:
         with Image.open(original) as photo:
@@ -45,8 +75,9 @@ def run(profile: str, original: Path | None, processed: Path, mask: Path, landma
         segment.save(output / "mask.png")
     calibration_preview().save(output / "avatar-landmarks.png")
     correction = json.loads(landmarks.read_text(encoding="utf-8-sig")) if landmarks else None
+    hints = fitting_hints(json.loads(metadata.read_text(encoding="utf-8-sig"))) if metadata else None
     try:
-        result = fit_garment(processed.read_bytes(), mask.read_bytes(), profile, correction)
+        result = fit_garment(processed.read_bytes(), mask.read_bytes(), profile, correction, hints)
     except FitError as error:
         (output / "result.json").write_text(json.dumps({"status": "failed", "message": str(error)}, indent=2), encoding="utf-8")
         raise
@@ -58,6 +89,7 @@ def run(profile: str, original: Path | None, processed: Path, mask: Path, landma
                                                              for name in required}, indent=2), encoding="utf-8")
     with Image.open(processed) as cutout:
         annotated(cutout, mesh.source_landmarks, mesh.source, mesh.triangles, mesh.region_lengths).save(output / "source-mesh.png")
+        inspection(output, result, cutout.convert("RGBA"), original)
     annotated(avatar_photo(), mesh.target_landmarks, mesh.target, mesh.triangles,
               mesh.region_lengths).save(output / "target-mesh.png")
     result.image.save(output / "fitted.png")
@@ -72,9 +104,10 @@ if __name__ == "__main__":
     parser.add_argument("mask", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--original", type=Path)
+    parser.add_argument("--metadata", type=Path, help="Wardrobe row or evaluator result.json for recognition and length hints.")
     parser.add_argument("--landmarks", type=Path, help="Optional correction JSON with two normalized points per required row.")
     args = parser.parse_args()
     try:
-        run(args.profile, args.original, args.processed, args.mask, args.landmarks, args.output)
+        run(args.profile, args.original, args.processed, args.mask, args.landmarks, args.output, args.metadata)
     except FitError as error:
         parser.exit(1, str(error) + "\n")
