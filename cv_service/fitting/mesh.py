@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw
 from .calibration import AVATAR, AVATAR_SIZE, body_landmarks
 from .landmarks import Shape
 from .profiles import FitError, PROFILES
+from .proportions import Proportions, torso_extent
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,7 @@ class Mesh:
     scale: float
     region_lengths: tuple[int, ...] = ()
     coverage: str = "upper"
+    proportions: Proportions | None = None
 
 
 def pair(left: float, right: float, y: float) -> np.ndarray:
@@ -27,20 +29,22 @@ def pair(left: float, right: float, y: float) -> np.ndarray:
 
 def fit_sleeveless_contour(section: np.ndarray, source: dict[str, np.ndarray]) -> np.ndarray:
     y = section[:, 1].mean()
-    levels, left_edge, right_edge = np.array(AVATAR["sleevelessTorsoOutlinePixels"]).T
-    if y < levels[0]:
+    if y < AVATAR["sleevelessTorsoOutlinePixels"][0][0]:
         return section
-    left = np.interp(y, levels, left_edge)
-    right = np.interp(y, levels, right_edge)
+    left, right = torso_extent(y)
     # Hold the armhole close to the torso, then retain extra ease on wider styles.
     bust_width = np.diff(source["bust"][:, 0])[0]
     hem_width = np.diff(source["hem"][:, 0])[0]
-    flare = np.clip((hem_width / bust_width - .99) * 55, 0, 15)
-    ease = 3 + flare * np.interp(y, [490, 692], [0, 1])
+    waist_width = np.ptp(source["waist"][:, 0])
+    flare = max(0, hem_width - bust_width) * (right - left) / bust_width
+    straight = np.clip((min(waist_width, hem_width) / bust_width - .92) / .08, 0, 1)
+    ease = 3 + np.interp(y, [490, 680], [0, .5 * flare + 18 * straight])
+    if y > body_landmarks()["waistCenter"][1]:
+        return pair(np.clip(section[0, 0], left - ease, left - 1), np.clip(section[1, 0], right + 1, right + ease), y)
     return pair(max(section[0, 0], left - ease), min(section[1, 0], right + ease), y)
 
 
-def row_targets(shape: Shape, profile_name: str) -> tuple[dict, float, float]:
+def row_targets(shape: Shape, profile_name: str, plan: Proportions) -> tuple[dict, float, float]:
     profile = PROFILES[profile_name]
     body = body_landmarks()
     rows = shape.landmarks
@@ -51,6 +55,7 @@ def row_targets(shape: Shape, profile_name: str) -> tuple[dict, float, float]:
     first = profile.required[0]
     first_y = rows[first][:, 1].mean()
     source_bust_y = rows["bust"][:, 1].mean()
+    vertical = (plan.target - bust_y) / (plan.edge - source_bust_y)
     first_target = np.array([body[name] for name in profile.upper_target])
     _, source_top, _, _ = shape.bounds
     fit_camisole = profile_name == "camisole" and bool(shape.contour)
@@ -89,22 +94,25 @@ def row_targets(shape: Shape, profile_name: str) -> tuple[dict, float, float]:
                 reference = body["armpitRight"][0] - body["armpitLeft"][0]
                 width = .70 * reference + .30 * width
         else:
-            target_y = bust_y + (y - source_bust_y) * scale
-            body_y = [bust_y, body["waistLeft"][1], body["hipLeft"][1]]
-            body_left = np.interp(target_y, body_y, [bust_left, body["waistLeft"][0], body["hipLeft"][0]])
-            body_right = np.interp(target_y, body_y, [bust_right, body["waistRight"][0], body["hipRight"][0]])
+            target_y = bust_y + (y - source_bust_y) * vertical
+            body_left, body_right = torso_extent(target_y)
             width = width * (1 - profile.body_blend) + (body_right - body_left) * profile.ease * profile.body_blend
+            if plan.structure["hemShape"] == "asymmetric" and name == "hem":
+                # A diagonal hem can finish on one side. Keep the tip in
+                # its original lateral position instead of widening it.
+                targets[name] = pair(*(centre + (section[:, 0] - rows["bust"][:, 0].mean()) * scale), target_y)
+                continue
+            if target_y >= body["waistCenter"][1]:
+                width = max(width, body_right - body_left + 4)
         offset = float(np.clip((section[:, 0].mean() - rows["bust"][:, 0].mean()) * scale, -14, 14))
         targets[name] = pair(centre + offset - width / 2, centre + offset + width / 2, target_y)
-    if targets["hem"][:, 1].mean() > body["hipLeft"][1] + 50:
-        raise FitError("The top would extend beyond the supported upper-body fitting area.")
     return targets, scale, visible_top
 
 
-def build_mesh(shape: Shape, profile_name: str) -> Mesh:
+def build_mesh(shape: Shape, profile_name: str, plan: Proportions) -> Mesh:
     profile = PROFILES[profile_name]
     required = profile.required
-    targets, scale, visible_top = row_targets(shape, profile_name)
+    targets, scale, visible_top = row_targets(shape, profile_name, plan)
     sources = [shape.landmarks[name] for name in required]
     destinations = [targets[name] for name in required]
     x0, y0, x1, y1 = shape.bounds
@@ -152,7 +160,7 @@ def build_mesh(shape: Shape, profile_name: str) -> Mesh:
     for name in profile.optional:
         if name in shape.landmarks:
             targets[name] = np.array([project_node(node, source, target, triangles) for node in shape.landmarks[name]])
-    return Mesh(source, target, triangles, shape.landmarks, targets, scale)
+    return Mesh(source, target, triangles, shape.landmarks, targets, scale, proportions=plan)
 
 
 def project_node(node: np.ndarray, source: np.ndarray, target: np.ndarray, triangles: list) -> np.ndarray:

@@ -50,7 +50,7 @@ class Silhouette:
 
     def paired_straps(self, profile: str) -> np.ndarray:
         candidates = []
-        for y in sorted({self.row(fraction) for fraction in (.055, .09, .125, .16, .195, .23)}):
+        for y in sorted({self.y0 + round(self.width * f) for f in (.065, .11, .16, .21, .26, .30)}):
             foreground = np.flatnonzero(self.solid[y])
             left, right = np.split(foreground, [np.searchsorted(foreground, self.center)])
             if not len(left) or not len(right):
@@ -63,9 +63,9 @@ class Silhouette:
                     all(lower <= width / self.width <= upper for width in widths)):
                 candidates.append((y, centres))
         # A V-shaped neckline with its straps cut off can look like two bands for a few rows.
-        first_visible = .07 if profile == "tank" else .09
-        if (len(candidates) < 3 or candidates[0][0] > self.row(first_visible) or
-                candidates[-1][0] - candidates[0][0] < .10 * (self.height - 1)):
+        first_visible = .10 if profile == "tank" else .12
+        if (len(candidates) < 3 or candidates[0][0] > self.y0 + first_visible * self.width or
+                candidates[-1][0] - candidates[0][0] < .12 * self.width):
             raise FitError("Two intact shoulder straps could not be located. Use a front-facing image with both straps visible.")
         y, centres = candidates[len(candidates) // 2 - 1]
         return np.array(((centres[0], y), (centres[1], y)), dtype=float)
@@ -85,8 +85,9 @@ def strappy(shape: Silhouette, profile: str) -> dict:
     y = shape.center_neckline()
     if y <= shoulders[:, 1].mean() + .025 * shape.height:
         raise FitError("The strap openings are missing or too shallow to fit reliably.")
-    bust = min(shape.row(.64), max(shape.row(.44), y + round(.12 * shape.height)))
-    neckline = shape.span(y + round(.025 * shape.height))
+    # Keep the neck-to-bust interval independent of fabric below the waist.
+    bust = min(shape.row(.68), max(shape.y0 + round(.55 * shape.width), y + round(.16 * shape.width)))
+    neckline = shape.span(y + round(.032 * shape.width))
     attachments = shoulders.copy()
     for index, (x, y0) in enumerate(shoulders):
         column = shape.solid[round(y0):round(neckline[0, 1]) + 1, round(x)]

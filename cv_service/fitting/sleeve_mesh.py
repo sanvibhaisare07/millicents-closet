@@ -4,6 +4,7 @@ import numpy as np
 from .calibration import AVATAR, body_landmarks
 from .mesh import Mesh, pair, project_node
 from .profiles import FitError
+from .proportions import Proportions, torso_extent
 from .sleeves import Sleeve, SleevedShape
 
 
@@ -68,7 +69,7 @@ def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, bod
     return sections
 
 
-def build_sleeved_mesh(shape: SleevedShape, *, off_shoulder: bool = False) -> Mesh:
+def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: bool = False) -> Mesh:
     source = shape.rows
     body = body_landmarks()
     bust_width = np.diff(source["bust"][:, 0])[0]
@@ -86,11 +87,7 @@ def build_sleeved_mesh(shape: SleevedShape, *, off_shoulder: bool = False) -> Me
         target_armpit[:, 1] += 20
     elif all(sleeve.short for sleeve in shape.sleeves):
         target_shoulder = np.array(AVATAR["teeShoulderSeamsPixels"], dtype=float)
-        underarm_depth = (source["armpit"][:, 1].mean() - top) / (bottom - top)
-        # Anchor length to the whole torso. Anchoring every observed underarm
-        # at the avatar armpit turns dropped sleeves into shortened shirts.
-        aspect = (bottom - top) / bust_width
-        relaxed = np.interp(underarm_depth, [.68, .80], [0, 1]) * np.interp(aspect, [.95, 1.1], [0, 1])
+        relaxed = plan.dropped
         # A dropped sleeve turns down farther out on the rounded shoulder.
         # Move the shared seam with it so the sleeve still covers the joint.
         edges = np.array([body["shoulderEdgeLeft"][0], body["shoulderEdgeRight"][0]])
@@ -98,8 +95,11 @@ def build_sleeved_mesh(shape: SleevedShape, *, off_shoulder: bool = False) -> Me
         scale *= 1 + .10 * relaxed
         target_armpit[:, 0] += np.array([-1, 1]) * (6 + 19 * relaxed)
         shoulder_y = target_shoulder[:, 1].mean()
-        length = np.clip((bottom - top) * scale, 223, 415)
-        bust_y = shoulder_y + length - (bottom - source["bust"][0, 1]) * scale
+        bust_y = shoulder_y + (source["bust"][0, 1] - top) * scale
+        # A low sleeve join is a seam station, not the anatomical bust.
+        # Leave room below it even on a short, boxy cut.
+        remaining = (plan.edge - source["bust"][0, 1]) * scale
+        bust_y = min(bust_y, plan.target - .78 * remaining)
         # Retain the measured seam-to-bust interval even on very low armholes.
         gap = (source["bust"][0, 1] - source["armpit"][:, 1]) * scale
         target_armpit[:, 1] = np.maximum(target_armpit[:, 1], bust_y - gap)
@@ -109,19 +109,22 @@ def build_sleeved_mesh(shape: SleevedShape, *, off_shoulder: bool = False) -> Me
         bust_y = max(bust_y, target_armpit[:, 1].max() + 11)
     # Different widths and hem positions continue to come from the photographed torso.
     bust_source_y = source["bust"][0, 1]
-    vertical = min(scale, (829 - bust_y) / (bottom - bust_source_y))
+    bust_y = max(bust_y, target_armpit[:, 1].max() + 11)
+    vertical = (plan.target - bust_y) / (plan.edge - bust_source_y)
+    if vertical <= 0:
+        raise FitError("The measured hem is above the sleeve seam. Check the length or spread the sleeves.")
     torso_target = {"shoulder": target_shoulder, "armpit": target_armpit}
     for key in ("bust", "waist", "hem"):
         section = source[key]
         width = np.diff(section[:, 0])[0] * scale
         offset = np.clip((section[:, 0].mean() - source["bust"][:, 0].mean()) * scale, -15, 15)
         y = bust_y + (section[0, 1] - bust_source_y) * vertical
+        if y > body["waistCenter"][1]:
+            width = max(width, np.ptp(torso_extent(y)) + 6 + 2 * abs(offset))
         torso_target[key] = pair(centre + offset - width / 2, centre + offset + width / 2, y)
-    # An off-shoulder seam can sit a little below the normal bust landmark.
-    torso_target["bust"][:, 1] = np.maximum(torso_target["bust"][:, 1], target_armpit[:, 1].max() + 11)
     pad = max(3, .035 * (bottom - top))
     cap_source = pair(*source["shoulder"][:, 0], top - pad)
-    cap_y = target_shoulder[:, 1].mean() - (source["shoulder"][:, 1].mean() - top + pad) * min(scale, 1.65 * vertical)
+    cap_y = target_shoulder[:, 1].mean() - (source["shoulder"][:, 1].mean() - top + pad) * scale
     cap_target = pair(*target_shoulder[:, 0], max(303 if not off_shoulder else 415, cap_y))
     sample_end = bottom + shape.trim_depth + pad
     bottom_source = pair(*source["hem"][:, 0], sample_end)
@@ -200,4 +203,4 @@ def build_sleeved_mesh(shape: SleevedShape, *, off_shoulder: bool = False) -> Me
         if neckline is not None:
             original["neckline"] = shape.neckline
             fitted["neckline"] = neckline
-    return Mesh(src, dst, triangles, original, fitted, scale, tuple(region_lengths))
+    return Mesh(src, dst, triangles, original, fitted, scale, tuple(region_lengths), proportions=plan)

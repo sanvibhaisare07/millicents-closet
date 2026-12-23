@@ -51,10 +51,10 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
     height = lambda name: float(rows[name][:, 1].mean())
     bust = width("bust")
     waist, hem = width("waist"), width("hem")
-    mid = rows["hem"][:, 0].mean()
+    mid = rows["bust"][:, 0].mean()
     # Use the middle of the cloth. Cuffs, side ties and loose trim can
     # extend below the hem, and the photographed canvas may have padding.
-    sample_x = np.rint(mid + np.linspace(-.38, .38, 41) * hem).astype(int)
+    sample_x = np.rint(mid + np.linspace(-.38, .38, 41) * max(hem, bust)).astype(int)
     band = mask[:, np.clip(sample_x, 0, mask.shape[1] - 1)]
     ends = np.where(band.any(axis=0), len(mask) - 1 - np.argmax(band[::-1], axis=0), np.nan)
     if np.isfinite(ends).sum() < 24:
@@ -73,6 +73,7 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
     # In a shirt, the sleeve span is a poor proxy for the width of the torso.
     span = edge - top
     dropped = 0.
+    boxy = False
     straps = profile in ("tank", "camisole")
     if straps:
         front = (edge - neckline) / bust
@@ -86,6 +87,11 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
         # A low armhole alone does not imply a cropped torso. A short
         # boxy shirt with a shallow hem below very wide sleeves is ambiguous.
         ratio += .16 * dropped * np.interp(ratio, [.98, 1.12], [0, 1])
+        # With both very broad sleeves and a short side seam, an armhole
+        # can extend almost to the hem. Avoid interpreting it as a long body.
+        boxy = bool(pit and depth > 1 and (edge - pit) < .34 * bust and np.ptp(xs) > 1.74 * bust)
+        if boxy:
+            ratio = 1.02 + .13 * (edge - pit) / bust
         if ratio > 1.4:
             ratio = 1.4 + (ratio - 1.4) * .73
         if profile == "off-shoulder":
@@ -93,7 +99,7 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
     flare = hem / waist
     shaped = waist < .90 * bust
     silhouette = ("flared" if flare > 1.23 else "fitted" if shaped else
-                  "boxy" if waist > .97 * bust and span < 1.16 * bust else "straight")
+                  "boxy" if boxy or (waist > .97 * bust and span < 1.16 * bust) else "straight")
     style = ("relaxed" if dropped > .45 else "fitted" if shaped else "regular")
     ranges = length_ranges()
     stops = [r[0] for r in ranges.values()] + [ranges["longline"][1]]
@@ -111,7 +117,7 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
             target = float(np.clip(target, lower + 2, upper - 2))
             evidence = "outline and recognition"
     name = next(label for label, (_, end) in ranges.items() if target <= end)
-    ambiguous = (abs(tilt) > .15 * bust or min(abs(target - y) for y in stops[1:-1]) < 6 or
+    ambiguous = (boxy or abs(tilt) > .15 * bust or min(abs(target - y) for y in stops[1:-1]) < 6 or
                  (dropped > .7 and not shaped and span / bust < 1.09))
     sleeve_spans = ([float(np.linalg.norm(s.cuff.mean(axis=0) - s.sections[0][0])) for s in sleeves]
                     if sleeves else None)

@@ -1,10 +1,19 @@
 import unittest
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
+from cv_service.fitting.engine import fit_garment
 from cv_service.fitting.landmarks import extract
 from cv_service.fitting.proportions import measure
 from cv_service.fitting.sleeves import extract_sleeves
+from cv_service.images import png_bytes
+
+
+def fitted(mask, profile, hints=None):
+    photo = Image.new("RGBA", mask.size, "#705139")
+    photo.putalpha(mask)
+    return fit_garment(png_bytes(photo), png_bytes(mask), profile, hints=hints)
 
 
 def tank(end=173, straps=0):
@@ -27,6 +36,23 @@ def shirt(end, sleeve=0):
 
 
 class ProportionTests(unittest.TestCase):
+    def test_tank_hems_move_below_a_stable_neckline(self):
+        results = [fitted(tank(end), "tank") for end in (124, 173, 257)]
+        for key in ("shoulder", "neckline", "bust"):
+            for result in results[1:]:
+                np.testing.assert_allclose(results[0].mesh.target_landmarks[key],
+                                           result.mesh.target_landmarks[key], atol=6)
+        self.assertLess(results[0].image.getbbox()[3], 630)
+        self.assertGreater(results[1].image.getbbox()[3], 690)
+        self.assertGreater(results[2].image.getbbox()[3], 896)
+
+    def test_length_correction_does_not_move_sleeves_or_shoulder(self):
+        regular = fitted(shirt(160), "tee")
+        waist = fitted(shirt(160), "tee", {"garmentLength": "Waist length", "manualLength": True})
+        for key in ("shoulder", "sleeve", "neckline"):
+            np.testing.assert_allclose(regular.mesh.target_landmarks[key], waist.mesh.target_landmarks[key], atol=1)
+        self.assertGreater(regular.image.getbbox()[3] - waist.image.getbbox()[3], 36)
+
     def test_padding_does_not_change_torso_measurements(self):
         def plan(mask):
             return measure(mask, "tank", extract(mask, "tank").landmarks)

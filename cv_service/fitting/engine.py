@@ -16,6 +16,7 @@ from .landmarks import extract
 from .lower import PANTS, SKIRTS, lower_mesh
 from .mesh import Mesh, build_mesh, fitting_image
 from .profiles import FitError, SLEEVED_PROFILES
+from .proportions import measure
 from .bodice import BODICES, OUTER, bodice_mesh, underlayer_outline
 from .sleeve_mesh import build_sleeved_mesh
 from .sleeves import extract_sleeves
@@ -47,7 +48,17 @@ def read_png(data: bytes, mode: str) -> Image.Image:
         raise FitError("The cutout or mask could not be read. Reprocess the photo in Wardrobe.", "segmentation") from error
 
 
-def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None) -> tuple[str, Mesh]:
+def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None, hints=None) -> tuple[str, Mesh]:
+    def contour(shape, family):
+        return build_mesh(shape, family, measure(alpha, family, shape.landmarks, hints=hints))
+
+    def articulated(shape, family="tee"):
+        rows = dict(shape.rows)
+        if shape.neckline is not None:
+            rows["neckline"] = shape.neckline
+        plan = measure(alpha, family, rows, sleeves=shape.sleeves, hints=hints)
+        return build_sleeved_mesh(shape, plan, off_shoulder=family == "off-shoulder")
+
     if profile in BODICES | PANTS | SKIRTS | {"bottom"}:
         if correction is not None:
             raise FitError("This profile requires automatic garment landmarks.")
@@ -57,12 +68,12 @@ def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None) -> t
     if correction is not None:
         if profile in {"auto", "off-shoulder"}:
             raise FitError("This profile requires automatic garment landmarks.")
-        return profile, build_mesh(extract(alpha, profile, correction), profile)
+        return profile, contour(extract(alpha, profile, correction), profile)
 
     if profile in SLEEVED_PROFILES:
         off_shoulder = profile == "off-shoulder"
         sleeves = extract_sleeves(alpha, off_shoulder=off_shoulder)
-        return profile, build_sleeved_mesh(sleeves, off_shoulder=off_shoulder)
+        return profile, articulated(sleeves, profile)
 
     if profile == "auto":
         try:
@@ -71,8 +82,8 @@ def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None) -> t
             resolved = STRAP_PROFILES.get(shoulder_structure(alpha))
             if not resolved:
                 raise FitError("The garment outline does not show two sleeves, clear straps, or an intact strapless neckline.") from None
-            return resolved, build_mesh(extract(alpha, resolved), resolved)
-        return "tee", build_sleeved_mesh(sleeves)
+            return resolved, contour(extract(alpha, resolved), resolved)
+        return "tee", articulated(sleeves)
 
     try:
         shape = extract(alpha, profile)
@@ -83,11 +94,12 @@ def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None) -> t
             sleeves = extract_sleeves(alpha)
         except FitError:
             raise original_error from None
-        return "tee", build_sleeved_mesh(sleeves)
-    return profile, build_mesh(shape, profile)
+        return "tee", articulated(sleeves)
+    return profile, contour(shape, profile)
 
 
-def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction: dict | None = None) -> FittedGarment:
+def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction: dict | None = None,
+                hints: dict | None = None) -> FittedGarment:
     start = perf_counter()
     if profile not in ALGORITHM["versions"]:
         raise FitError("This garment type does not have a fitting profile.", "structure")
@@ -98,7 +110,7 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     coverage = (np.asarray(alpha) >= 128).mean()
     if not .015 < coverage < .995:
         raise FitError("The mask does not isolate a garment from its background. Reprocess the photo in Wardrobe.", "segmentation")
-    resolved, mesh = garment_mesh(alpha, profile, correction)
+    resolved, mesh = garment_mesh(alpha, profile, correction, hints)
     try:
         fitted, validation = fitting_image(cutout, mesh)
     except FitError as error:
@@ -117,6 +129,9 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         "elapsedMs": round((perf_counter() - start) * 1000),
         "processedAt": datetime.now(timezone.utc).isoformat(),
     }
+    if mesh.proportions:
+        metadata["structure"] = mesh.proportions.structure
+        metadata["measurements"] = mesh.proportions.measurements
     if profile in OUTER:
         outline = underlayer_outline(fitted, mesh)
         if outline:
