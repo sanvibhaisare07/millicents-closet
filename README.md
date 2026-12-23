@@ -52,7 +52,7 @@ Prisma 7 manages the SQLite schema and queries. The libSQL adapter opens the SQL
 - Set the data directory in the process environment before running migrations and starting both services. Relative paths resolve from the repository root.
 - The default directory is excluded from Git and contains `wardrobe.sqlite`, `originals/`, and `derived/`. Keep a custom directory outside the checkout or under the ignored default directory.
 - Photos are stored byte-for-byte under generated filenames. The database stores references and metadata. Image URLs use garment IDs and serve only the matching saved original.
-- Deleting a garment queues cleanup of its original and all derived images in SQLite. Reprocessing replaces derived files after committing the new result. The app retries pending cleanup when it lists the wardrobe.
+- Deleting a garment queues cleanup of its original and all derived images in SQLite. Reprocessing preserves the first available cutout, mask and model metadata in `OriginalSegmentation`. The app retries pending cleanup when it lists the wardrobe.
 
 ## Current functionality
 
@@ -62,9 +62,11 @@ The Python service processes one queued item at a time. SQLite leases prevent co
 
 The application is single-user and local. Garment pixels remain on the machine. Fabric composition, fitting data, and landmarks remain unknown until there is evidence or later processing. The earlier prototype’s IndexedDB records belong to that prototype.
 
-## Fit a top in Studio
+## Fit an outfit in Studio
 
-Run `npm run db:generate` and `npm run db:migrate`, then start the app and local vision worker as above. Upload a front-facing photo of one garment in **Wardrobe** and wait for its photo to finish processing. For a sleeved top, place it flat with both underarms and openings visible and the sleeves clear of the torso. Check the recognised type, then select the garment in **Studio**. You can correct its type in Wardrobe if recognition leaves it ambiguous. The fitted PNG appears when the queued fitting finishes. Select another top to replace it, use **None** to remove the selected layer, or **Reset** to clear the outfit. Other categories remain selectable for outfit planning.
+Run `npm run db:generate` and `npm run db:migrate`, then start the app and local vision worker as above. Upload a front-facing photo of one garment in **Wardrobe**. Lay sleeves clear of the torso and leave a gap between trouser legs. Wait for processing, check the category and correct the type if needed.
+
+In **Studio**, choose a top and bottom or a dress, then add outerwear. Each piece appears as its fit finishes. Picking a dress replaces the separates. Picking a separate replaces the dress. Outerwear stays on either outfit. Use **None** to remove one layer or **Reset** to clear the outfit. **Save Outfit** keeps the selections in the current browser.
 
 Studio can fit a garment already classified as Tops when the precise type is blank and the cutout supplies enough structural detail. **Retry fitting** can rebuild a missing or unreadable preview from the stored cutout. If Studio reports a missing or unreadable cutout, choose **Reprocess photo** in Wardrobe and leave the option to replace manual details unchecked. Reprocessing the stored photo or correcting its category invalidates the prior fit. An upload that exactly matches a bundled starter cutout can be reprocessed from its corresponding intact crop. The wardrobe keeps the original upload and stores the processed cutout and fitted preview separately. Repeated selection reuses the preview for the same processed image, mask, profile, avatar calibration and algorithm version.
 
@@ -72,7 +74,7 @@ Studio can fit a garment already classified as Tops when the precise type is bla
 
 The active avatar is `assets/millicents-closet-assets/doll/base.png`. Its 780 × 2,017 canvas and inspected landmarks are shared through `lib/fitting/avatar.json`. The worker uses the processed opacity and matching mask. Camisoles, tanks and strapless tops use contour rows. Sleeved tops use an independently warped sleeve on each side, joined to the torso at shared shoulder and underarm vertices. Short sleeves use the visible cuff and outer contour, and longer sleeves follow the shoulder, elbow and wrist. The off-shoulder profile lowers the shoulder anchors. The engine inverse-maps triangles and resamples premultiplied garment pixels. Local stretch, folds and excessive source-pixel loss can cause a fit to be withheld. This is a fixed front-view 2D fit. Studio renders calibrated foreground hair above the transparent clothing layer.
 
-See the [Chunk 4B.1 verification report](docs/upper-body-fitting-chunk-4b1.md) for the 13 existing wardrobe uploads and the [Chunk 4B verification report](docs/upper-body-fitting-chunk-4b.md) for the earlier catalogue batch.
+See the [four-category fitting report](docs/virtual-fitting-chunk-4.md) for the baseline, photo results, limitations and reproduction commands. Earlier runs are recorded in the [Chunk 4B.1 report](docs/upper-body-fitting-chunk-4b1.md) and [Chunk 4B report](docs/upper-body-fitting-chunk-4b.md).
 
 Generate local calibration and fitting diagnostics from the repository root. These commands write annotated sources, masks, landmark rows, meshes, transparent fitted PNGs and avatar previews. In sleeve diagnostics, teal marks the viewer-left sleeve, ochre the viewer-right sleeve, and pink the torso.
 
