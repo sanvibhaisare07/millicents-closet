@@ -70,6 +70,12 @@ def inspect_coverage(source, fitted, mesh):
     arms = contacts("sleeve", 20) if "sleeve" in rows else None
     if shoulder and not all(shoulder):
         warnings.append("shoulder contact")
+    if family == "tee":
+        for side, inward in (("Left", 1), ("Right", -1)):
+            x, y = map(round, body["shoulderEdge" + side])
+            x += inward * 14
+            if not alpha[y-5:y+6, x-5:x+6].any():
+                warnings.append(side.lower() + " shoulder edge")
     if arms and not all(arms):
         warnings.append("cuff contact")
     # Sample a narrow central band, away from sleeves, ties and angled side seams.
@@ -80,6 +86,15 @@ def inspect_coverage(source, fitted, mesh):
     neck = float(np.median(np.argmax(columns, axis=0)))
     edge = float(np.median(len(band)-1-np.argmax(columns[::-1], axis=0)))
     delta = edge - plan.target
+    # Compare curvature over the same fraction of the hem as in the source.
+    hem = rows["hem"]
+    offsets = np.linspace(-.38, .38, 41) * np.ptp(hem[:, 0])
+    samples = np.rint(hem[:, 0].mean() + np.r_[offsets[:8], offsets[-8:]]).astype(int)
+    sides = alpha[:, np.clip(samples, 0, alpha.shape[1]-1)]
+    sides = sides[:, sides.any(axis=0)]
+    curve = float(edge - np.median(len(band)-1-np.argmax(sides[::-1], axis=0))) if sides.size else None
+    if curve is not None and abs(curve - mesh.scale * plan.measurements["hemCurve"]) > 35:
+        warnings.append("hem curvature")
     if abs(delta) > 18:
         warnings.append("hem displacement")
     if abs(delta) > 48 and plan.structure["hemShape"] != "asymmetric":
@@ -93,5 +108,5 @@ def inspect_coverage(source, fitted, mesh):
     if after_holes > holes:
         warnings.append("new opening")
     return {"bands": bands, "shoulderContact": shoulder, "armContact": arms,
-            "centerNeckY": neck, "centerHemY": edge, "hemError": round(delta, 2),
+            "centerNeckY": neck, "centerHemY": edge, "hemError": round(delta, 2), "hemCurve": curve,
             "openings": [holes, after_holes], "components": [parts, after_parts], "review": warnings}

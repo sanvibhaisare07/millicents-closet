@@ -21,11 +21,11 @@
     "midi": "lower-v1",
     "maxi": "lower-v1",
     "flared-skirt": "lower-v1",
-    "auto": "upper-proportions-v3",
-    "camisole": "upper-proportions-v3",
-    "tank": "upper-proportions-v3",
-    "strapless": "upper-proportions-v3",
-    "tee": "upper-proportions-v3",
-    "off-shoulder": "upper-proportions-v3"
+    "auto": "upper-proportions-v4",
+    "camisole": "upper-proportions-v4",
+    "tank": "upper-proportions-v4",
+    "strapless": "upper-proportions-v4",
+    "tee": "upper-proportions-v4",
+    "off-shoulder": "upper-proportions-v4"
   }
 }

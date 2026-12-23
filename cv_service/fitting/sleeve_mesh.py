@@ -112,6 +112,15 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         seam_x = centre + (source["armpit"][:, 0] - source["bust"][:, 0].mean()) * scale
         target_armpit[:, 0] = np.clip(target_armpit[:, 0], seam_x - gap, seam_x + gap)
         bust_y = max(bust_y, target_armpit[:, 1].max() + 11)
+    if not off_shoulder:
+        # A low shoulder station can sit halfway down a gathered sleeve.
+        # Seat that seam towards the outer deltoid, not the inner shoulder.
+        depth = (source["shoulder"][:, 1].mean() - top) / bust_width
+        short = all(sleeve.short for sleeve in shape.sleeves)
+        drop = np.interp(depth, [.25, .36] if short else [.12, .23], [0., 1.])
+        edges = np.array([body["shoulderEdgeLeft"][0], body["shoulderEdgeRight"][0]])
+        target_shoulder[:, 0] += .78 * drop * (edges - target_shoulder[:, 0])
+        target_shoulder[:, 1] += (16 if short else -9) * drop
     # Different widths and hem positions continue to come from the photographed torso.
     bust_source_y = source["bust"][0, 1]
     bust_y = max(bust_y, target_armpit[:, 1].max() + 11)
