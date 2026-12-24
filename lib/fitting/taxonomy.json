@@ -9,9 +9,9 @@
     "off-shoulder": ["Off-Shoulder Top"]
   },
   "Bottoms": {
-    "pants": ["Jeans", "Skinny Jeans", "Straight-Leg Jeans", "Bootcut Jeans", "Mom Jeans", "Trousers", "Formal Trousers", "Tailored Trousers", "Leggings", "Joggers"],
-    "wide": ["Wide-Leg Jeans", "Baggy Jeans", "Cargo Pants", "Palazzo Pants", "Wide-Leg Trousers"],
-    "flare": ["Flared Jeans"],
+    "pants": ["Jeans", "Skinny Jeans", "Straight-Leg Jeans", "Mom Jeans", "Relaxed Jeans", "Boyfriend Jeans", "Cropped Jeans", "Distressed Jeans", "Trousers", "Formal Trousers", "Tailored Trousers", "Straight-Leg Trousers", "Tapered Trousers", "Pleated Trousers", "Leggings", "Joggers", "Sweatpants", "Yoga Pants"],
+    "wide": ["Wide-Leg Jeans", "Baggy Jeans", "Cargo Pants", "Parachute Pants", "Palazzo Pants", "Wide-Leg Trousers"],
+    "flare": ["Flared Jeans", "Flared Trousers", "Bootcut Jeans"],
     "shorts": ["Shorts", "Denim Shorts", "Tailored Shorts", "Casual Shorts", "Bermuda Shorts"],
     "skirt": ["Skirt", "Pencil Skirt", "Denim Skirt", "Wrap Skirt", "Slit Skirt", "Asymmetrical Skirt", "Skort"],
     "mini": ["Mini Skirt"],

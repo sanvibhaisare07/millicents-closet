@@ -66,7 +66,7 @@ def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None, hint
             raise FitError("This profile requires automatic garment landmarks.")
         if profile in BODICES:
             return profile, bodice_mesh(alpha, profile)
-        return profile, lower_mesh(alpha, profile)
+        return profile, lower_mesh(alpha, profile, hints=hints)
     if correction is not None:
         if profile in {"auto", "off-shoulder"}:
             raise FitError("This profile requires automatic garment landmarks.")
@@ -153,6 +153,8 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
                                "rearBounds": rear.getbbox(), "rearPixels": int((np.asarray(rear) >= 128).sum())}
         metadata["structure"] = mesh.proportions.structure
         metadata["measurements"] = mesh.proportions.measurements
+    if mesh.lower:
+        metadata.update(mesh.lower)
     if profile in OUTER:
         outline = underlayer_outline(fitted, mesh)
         if outline:

@@ -93,8 +93,9 @@ export function fittingProfile(category: string | null, subtype: string | null, 
   sleeveType?: string;
   strapType?: string;
 }): FittingProfile | undefined {
-  const type = normalise(subtype);
   const group = normalise(category);
+  const raw = normalise(subtype);
+  const type = group === "bottoms" ? raw.replace(/\b(?:low|mid|medium|high) (?:rise|waisted)\b/g, "").trim().replace(/\s+/g, " ") : raw;
   const family = families.get(normalise(group + " " + type));
   if (group === "bottoms" && (!type || type === "bottoms" || type === "pants")) return "bottom";
   if (group === "outerwear" && !type) return "outer";

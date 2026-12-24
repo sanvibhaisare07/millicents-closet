@@ -1,4 +1,7 @@
 """Waist, pelvis, skirt and independent trouser rails measured on a frontal cutout."""
+from dataclasses import replace
+import re
+
 import numpy as np
 
 from .calibration import AVATAR, body_landmarks
@@ -92,7 +95,48 @@ def join_legs(rows, sections, src, dst, scale):
                 triangles, src, dst, float(scale), coverage="lower")
 
 
-def lower_mesh(alpha, profile, waist_seam=None):
+def lower_structure(shape, profile, split, short, waist_width, hip_row, hints):
+    """Use local spans at each station. Distances are source pixels only."""
+    subtype = hints.get("subcategory")
+    description = re.sub(r"[-_‐‑–—]+", " ", (subtype or "").lower())
+    explicit = re.search(r"\b(high|low|mid|medium) (?:rise|waisted)\b", description)
+    rise = explicit.group(1).replace("medium", "mid") if explicit else None
+    hip = shape.span(hip_row)[:, 0]
+    waistband = shape.span(shape.row(.025))[:, 0]
+    data = {"waistbandWidth": float(np.ptp(waistband)), "waistbandCenter": float(waistband.mean()),
+            "hipWidth": float(np.ptp(hip)), "height": int(shape.height), "width": int(shape.width)}
+    structure = {"category": "Bottoms", "subcategory": subtype, "family": profile,
+                 "garmentLength": hints.get("garmentLength"), "silhouette": hints.get("silhouette")}
+    if split is not None:
+        ratio = (split-shape.y0) / waist_width
+        data.update(crotchDepth=int(split-shape.y0), legLength=int(shape.y1-split), riseRatio=round(float(ratio), 4))
+        # An apparently late split may be overlapping seams, not a tall waistband.
+        if not explicit and ratio <= 1.14:
+            rise = "high" if ratio >= .86 else "low" if ratio < .61 else None
+        stations = {}
+        for key, fraction in (("thigh", .15), ("knee", .46), ("calf", .68), ("opening", .93)):
+            if short and key in ("knee", "calf"):
+                continue
+            y = round(split + (shape.y1-split)*fraction)
+            gap = leg_gap(shape, y)
+            if gap is None:
+                continue
+            outer = shape.span(y)[:, 0]
+            stations[key] = {"y": y, "left": [float(outer[0]), float(gap[0])],
+                             "right": [float(gap[1]), float(outer[1])],
+                             "widths": np.abs(outer-gap).tolist()}
+        data["legs"] = stations
+        if "opening" in stations:
+            openings = stations["opening"]["widths"]
+            data["openingAsymmetry"] = round(abs(openings[0]-openings[1])/max(openings), 3)
+        gap = leg_gap(shape, split)
+        data["crotchPoint"] = [float(gap.mean() if gap is not None else shape.center), int(split)]
+    structure.update(waistRise=rise, riseEvidence="metadata" if explicit else "outline" if rise else "uncertain",
+                     structuralConfidence="moderate" if rise else "low")
+    return {"measurements": data, "structure": structure}
+
+
+def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
     shape = Silhouette(alpha)
     waist = shape.span(shape.row(.085))
     waist_width = np.ptp(waist[:, 0])
@@ -130,6 +174,7 @@ def lower_mesh(alpha, profile, waist_seam=None):
         hip_row = shape.row(175 / (end_y - waist_y))
         scale = 341 / np.ptp(shape.span(hip_row)[:, 0])
 
+    details = lower_structure(shape, profile, split if pants else None, short, waist_width, hip_row, hints or {})
     pad = max(3, .055 * shape.width)
     src, dst, rows = {}, {}, []
 
@@ -210,7 +255,7 @@ def lower_mesh(alpha, profile, waist_seam=None):
             if waist_seam is None:
                 rows.insert(0, cap)
             if pants and not short:
-                return join_legs(rows, sections, src, dst, scale)
+                return replace(join_legs(rows, sections, src, dst, scale), lower=details)
         else:
             rows.append(cap)
-    return rail_mesh(rows, src, dst, float(scale), "lower")
+    return replace(rail_mesh(rows, src, dst, float(scale), "lower"), lower=details)

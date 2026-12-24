@@ -21,6 +21,7 @@ class Mesh:
     region_lengths: tuple[int, ...] = ()
     coverage: str = "upper"
     proportions: Proportions | None = None
+    lower: dict | None = None
 
 
 def pair(left: float, right: float, y: float) -> np.ndarray:

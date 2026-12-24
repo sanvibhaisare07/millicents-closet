@@ -25,6 +25,9 @@ test("either separate replaces a dress and leaves outerwear independent", () => 
 
 test("bottom families distinguish leg shapes, skirts and shorts", () => {
   assert.equal(fittingProfile("Bottoms", "Wide_leg jeans"), "wide");
+  assert.equal(fittingProfile("Bottoms", "High-rise Wide-leg Jeans"), "wide");
+  assert.equal(fittingProfile("Bottoms", "Low-waisted Bootcut Jeans"), "flare");
+  assert.equal(fittingProfile("Bottoms", "Mid-rise Leggings"), "pants");
   assert.equal(fittingProfile("Bottoms", "Flared Jeans"), "flare");
   assert.equal(fittingProfile("Bottoms", "Bermuda Shorts"), "shorts");
   assert.equal(fittingProfile("Bottoms", "Pleated Skirt"), "flared-skirt");
