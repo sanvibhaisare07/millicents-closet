@@ -45,6 +45,10 @@ def sleeve_sections(points: np.ndarray, root: np.ndarray, side: int, body_width:
     axis = outward / max(np.linalg.norm(outward), 1e-8)
     if side * axis[0] < .09 or axis[1] < -.48:
         raise FitError("The cuff direction could not be separated from the torso.")
+    # A vertical flat lay often has a diagonal shoulder-to-cuff vector
+    # even though the actual forearm and cuff run straight down.
+    if axis[1] > .93:
+        axis = np.array([0., 1.])
     normal = np.array((axis[1], -axis[0])) * side
     u, v = vectors @ axis, vectors @ normal
     minimum = max(float(np.max((root - centre) @ axis)) + 2, .12 * body_width)

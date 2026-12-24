@@ -223,6 +223,34 @@ def lower_structure(shape, profile, split, short, waist_width, hip_row, hints):
     return {"measurements": data, "structure": structure}
 
 
+def skirt_shape(shape, structure, data, label):
+    hem_width = float(np.ptp(shape.span(shape.row(.87))[:, 0]))
+    flare = hem_width / data["hipWidth"]
+    structure["skirtSilhouette"] = ("pencil" if "pencil" in label else
+                                    "flared" if structure["family"] == "flared-skirt" or flare > 1.23 else "straight")
+    data["hemWidth"] = hem_width
+    # Follow daylight from below the hem instead of treating any dark
+    # vertical fold as a slit. A skirt never gets a trouser crossover.
+    xs = np.arange(shape.x0, shape.x1+1)
+    mask = shape.solid[:, xs]
+    ends = np.where(mask.any(axis=0), len(mask)-1-np.argmax(mask[::-1], axis=0), -1)
+    edges = shape.span(shape.row(.84))[:, 0]
+    usable = (xs > edges[0]+.06*shape.width) & (xs < edges[1]-.06*shape.width) & (ends > 0)
+    if not usable.any():
+        raise FitError("The photographed skirt hem is missing.")
+    valid = ends[usable]
+    n = max(1, len(valid)//5)
+    slope = float(np.median(valid[-n:])-np.median(valid[:n]))
+    data["hemTilt"] = slope
+    limit = np.linspace(np.median(valid[:n]), np.median(valid[-n:]), len(valid))
+    notch = np.flatnonzero(limit-valid > .09*shape.height)
+    runs = np.split(notch, np.flatnonzero(np.diff(notch)>1)+1)
+    slit = max(runs, key=len)
+    structure.update(asymmetricHem=abs(slope)>.08*shape.height,
+                     slitX=round(float(xs[usable][slit].mean()), 1) if len(slit) >= 3 else None,
+                     pleated=True if "pleat" in label else None)
+
+
 def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
     shape = Silhouette(alpha)
     waist = shape.span(shape.row(.085))
@@ -237,7 +265,7 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
     pants = profile in PANTS
     if pants and split is None:
         raise FitError("The two leg openings are hidden. Spread the legs slightly apart.")
-    if not pants and split and split < shape.row(.48):
+    if not pants and split and split < shape.row(.48) and "slit" not in ((hints or {}).get("subcategory") or "").lower():
         raise FitError("The outline has two long legs. Check the garment type in Wardrobe.")
     body = body_landmarks()
     waist_y = body["waistCenter"][1]
@@ -248,9 +276,6 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
         fraction = (split - shape.y0) / shape.height
         if not .16 < fraction < (.995 if short else .54):
             raise FitError("The crotch and both inner seams could not be separated reliably.")
-        # Low-rise shorts use a lower waistband. Avoid inferring a named rise from a single view.
-        if short:
-            waist_y += float(np.clip(120 - fraction * ratio * 102, 0, 76))
         leg_length = (shape.y1 - split) / waist_width
         end_y = crotch_y + (np.clip(leg_length * 375, 8, 366) if short else
                              np.clip(leg_length * 440, 680, 861))
@@ -263,6 +288,17 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
 
     details = lower_structure(shape, profile, split if pants else None, short, waist_width, hip_row, hints or {})
     structure = details["structure"]
+    label = (structure["subcategory"] or "").lower()
+    if short:
+        structure["family"] = "shorts"
+        if "bermuda" in label:
+            end_y = body["kneeLeft"][1]-28
+        elif "mid-thigh" in label or "mid thigh" in label:
+            end_y = (body["kneeLeft"][1]+body["thighOuterLeft"][1])/2
+        elif "very short" in label:
+            end_y = min(end_y, body["thighOuterLeft"][1]-35)
+        structure["targetLength"] = ("bermuda" if end_y >= 1210 else "mid-thigh" if end_y >= 1070
+                                     else "short" if end_y >= 970 else "very short")
     cut = "regular"
     if pants and not short and waist_seam is None:
         cut = trouser_cut(details, profile, waist_width)
@@ -276,9 +312,19 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
             # A late split can result from touching wide inseams.
             end_y = max(end_y, body["ankleLeft"][1] + 35)
         structure.update(legSilhouette=cut, targetLength="cropped" if cropped else "full")
-    if pants and waist_seam is None and (not short or structure["riseEvidence"] == "metadata"):
+    if waist_seam is None:
         waist_y = {"high": body["waistCenter"][1], "low": body["hipLeft"][1]-36,
                    "mid": body["navel"][1]}.get(structure["waistRise"], body["navel"][1]-14)
+    if not pants:
+        length = (structure["garmentLength"] or "").lower()
+        if profile not in ("mini", "midi", "maxi"):
+            end_y = {"mini": 1090, "knee": 1288, "midi": 1490, "maxi": 1770}.get(
+                length.replace(" length", ""), waist_y + np.clip(ratio*360, 380, 1130))
+        structure["targetLength"] = "mini" if end_y < 1240 else "midi" if end_y < 1660 else "maxi"
+        hip_row = shape.row((812-waist_y)/(end_y-waist_y))
+        scale = 341 / np.ptp(shape.span(hip_row)[:, 0])
+        details["measurements"]["hipWidth"] = float(np.ptp(shape.span(hip_row)[:, 0]))
+        skirt_shape(shape, structure, details["measurements"], label)
     structure.update(targetWaistY=round(float(waist_y)), targetHemY=round(float(end_y)))
     pad = max(3, .055 * shape.width)
     src, dst, rows = {}, {}, []
@@ -355,9 +401,19 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
         for f in [.24, .57, .93]:
             y = round(hip_row + f * (shape.y1 - hip_row))
             ty = 812 + f * (end_y - 812)
+            if f == .93 and structure["asymmetricHem"]:
+                # The final rows only contain the low tip. Map the full
+                # lower envelope to avoid stretching that tip across the skirt.
+                x = np.flatnonzero(shape.solid[shape.row(.7):].any(axis=0))
+                span = min(650, max(325, (x[-1]-x[0])*scale))
+                cx = body["waistCenter"][0]
+                station("hem", y, ty, np.linspace(x[0], x[-1], 5), np.linspace(cx-span/2, cx+span/2, 5))
+                continue
             width = np.ptp(shape.span(y)[:, 0]) * scale
-            if profile == "flared-skirt":
+            if structure["skirtSilhouette"] == "flared":
                 width *= 1 + .12 * f
+            elif structure["skirtSilhouette"] == "pencil":
+                width = min(width, 377 - 38*f)
             band("hem" if f == .93 else None, y, ty, max(367 if ty < 1100 else 300, width))
 
     for index, y, ty in [(0, shape.y0 - 3, waist_y - 4), (-1, shape.y1 + 3, end_y + 4)]:

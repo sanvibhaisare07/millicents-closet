@@ -1,23 +1,23 @@
 {
   "Tops": {
     "camisole": ["Camisole", "Spaghetti-Strap Top"],
-    "tank": ["Tank Top"],
-    "strapless": ["Strapless Top", "Tube Top", "Bandeau Top", "Corset", "Bustier"],
-    "asymmetric": ["Halter-Neck Top", "One-Shoulder Top", "Asymmetrical Top"],
+    "tank": ["Tank Top", "Wide-Strap Top", "Racerback Top", "Sleeveless Blouse"],
+    "strapless": ["Strapless Top", "Tube Top", "Bandeau Top", "Corset", "Bustier", "Structured Crop Top"],
+    "asymmetric": ["Halter-Neck Top", "Halter Top", "One-Shoulder Top", "Asymmetrical Top", "Asymmetric Top"],
     "auto": ["Sleeveless Top", "Peplum Top", "Crop Top", "Wrap Top", "Tie-Front Top", "Knitted Top"],
-    "tee": ["T-shirt", "Regular T-shirt", "Fitted T-shirt", "Loose T-shirt", "Oversized T-shirt", "Cropped T-shirt", "Baby Tee", "Graphic T-shirt", "Raglan T-shirt", "Polo Shirt", "Shirt", "Formal Shirt", "Button-Up Shirt", "Oversized Shirt", "Blouse", "Puff-Sleeve Top", "Bell-Sleeve Top", "Cold-Shoulder Top", "Long-Sleeved Top", "Sweater", "Fitted Sweater", "Oversized Sweater", "Turtleneck", "Sweatshirt", "Pullover", "Hoodie"],
+    "tee": ["T-shirt", "Regular T-shirt", "Fitted T-shirt", "Loose T-shirt", "Oversized T-shirt", "Cropped T-shirt", "Baby Tee", "Graphic T-shirt", "Raglan T-shirt", "Polo Shirt", "Shirt", "Formal Shirt", "Button-Up Shirt", "Oversized Shirt", "Blouse", "Puff-Sleeve Top", "Bell-Sleeve Top", "Cold-Shoulder Top", "Long-Sleeved Top", "Sweater", "Fitted Sweater", "Oversized Sweater", "Turtleneck", "Sweatshirt", "Pullover", "Hoodie", "Boxy T-shirt", "Longline T-shirt", "Puff-Sleeve Blouse", "Bell-Sleeve Blouse", "Cropped Sweater", "Regular Sweater"],
     "off-shoulder": ["Off-Shoulder Top"]
   },
   "Bottoms": {
     "pants": ["Jeans", "Skinny Jeans", "Straight-Leg Jeans", "Mom Jeans", "Relaxed Jeans", "Boyfriend Jeans", "Cropped Jeans", "Distressed Jeans", "Trousers", "Formal Trousers", "Tailored Trousers", "Straight-Leg Trousers", "Tapered Trousers", "Pleated Trousers", "Leggings", "Joggers", "Sweatpants", "Yoga Pants"],
     "wide": ["Wide-Leg Jeans", "Baggy Jeans", "Cargo Pants", "Parachute Pants", "Palazzo Pants", "Wide-Leg Trousers"],
     "flare": ["Flared Jeans", "Flared Trousers", "Bootcut Jeans"],
-    "shorts": ["Shorts", "Denim Shorts", "Tailored Shorts", "Casual Shorts", "Bermuda Shorts"],
-    "skirt": ["Skirt", "Pencil Skirt", "Denim Skirt", "Wrap Skirt", "Slit Skirt", "Asymmetrical Skirt", "Skort"],
+    "shorts": ["Shorts", "Denim Shorts", "Tailored Shorts", "Casual Shorts", "Bermuda Shorts", "Mid-Thigh Shorts", "Fitted Shorts", "Relaxed Shorts", "Very Short Shorts"],
+    "skirt": ["Skirt", "Pencil Skirt", "Denim Skirt", "Wrap Skirt", "Slit Skirt", "Asymmetrical Skirt", "Asymmetric Skirt", "Satin Skirt", "Skort"],
     "mini": ["Mini Skirt"],
     "midi": ["Midi Skirt"],
     "maxi": ["Maxi Skirt"],
-    "flared-skirt": ["Pleated Skirt", "A-Line Skirt", "Layered Skirt"]
+    "flared-skirt": ["Pleated Skirt", "A-Line Skirt", "Layered Skirt", "Tiered Skirt"]
   },
   "Dresses": {
     "dress": ["Dress", "Bodycon Dress", "Slip Dress", "Shirt Dress", "Wrap Dress", "A-Line Dress", "Sundress", "Halter Dress", "Strapless Dress", "Off-Shoulder Dress", "Long-Sleeved Dress", "Fit-and-Flare Dress"],

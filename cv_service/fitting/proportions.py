@@ -47,7 +47,7 @@ def fitting_hints(row):
     # Evaluator snapshots store a full fit result under "fit".
     if isinstance(row.get("fit"), dict):
         row = {**row, "fit": row.get("wardrobeFit")}
-    fields = ("garmentLength", "fit", "silhouette", "sleeveLength", "neckline", "category", "subcategory")
+    fields = ("garmentLength", "fit", "silhouette", "sleeveLength", "sleeveType", "neckline", "category", "subcategory")
     return {**{k: row.get(k) or (attributes.get(k) or {}).get("value") for k in fields},
             "manualLength": bool(row.get("garmentLength"))}
 
@@ -118,6 +118,11 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
     target = float(np.interp(ratio, [.52, .76, .99, 1.12, 1.51, 1.90, 2.32], stops))
     evidence = "outline"
     hint = length_name(hints.get("garmentLength"))
+    subtype = (hints.get("subcategory") or "").lower()
+    if not hint and subtype.startswith(("longline ", "cropped ")):
+        hint = length_name(subtype.split()[0])
+        if hint and abs(target - np.mean(ranges[hint])) < 140:
+            target = float(np.clip(target, ranges[hint][0]+5, ranges[hint][1]-5))
     if hint:
         lower, upper = ranges[hint]
         if hints.get("manualLength"):
@@ -142,13 +147,16 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
         "hemTilt": tilt, "hemCurve": curve, "lengthRatio": round(float(ratio), 4),
     }
     structure = {
+        "construction": ("structured" if subtype in ("bustier", "corset", "corset top", "structured crop top") else
+                         "flared" if "peplum" in subtype or silhouette == "flared" else "standard"),
+        "sleeveType": hints.get("sleeveType") or ("puff" if "puff" in subtype else "bell" if "bell" in subtype else None),
         "category": hints.get("category"), "subcategory": hints.get("subcategory"), "family": profile,
         "garmentLength": None if ambiguous and evidence == "outline" else name,
         "targetRange": name, "targetHemY": round(target, 2), "rangePixels": ranges[name],
         "lengthEvidence": evidence, "structuralConfidence": "low" if ambiguous else "moderate",
         "silhouette": hints.get("silhouette") or silhouette, "fit": hints.get("fit") or style,
         "hemShape": hem_shape, "neckline": hints.get("neckline"),
-        "sleeveLength": hints.get("sleeveLength") or ("short" if sleeves and sleeves[0].short else None),
+        "sleeveLength": hints.get("sleeveLength") or (("short" if sleeves[0].short else "long") if sleeves else None),
         "shoulderCoverage": "straps" if straps else "bare" if profile in ("strapless", "off-shoulder") else "sleeved",
     }
     return Proportions(edge, target, dropped, measured, structure)

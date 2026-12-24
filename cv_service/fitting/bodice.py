@@ -62,7 +62,7 @@ def joined_one_piece(alpha, waist_seam, top_mesh):
                 {**top_mesh.target_landmarks, **pants.target_landmarks}, top_mesh.scale, coverage="full")
 
 
-def bodice_mesh(alpha, profile):
+def bodice_mesh(alpha, profile, hints=None):
     shape = Silhouette(alpha)
     # A detached speck below an otherwise complete hem must not stretch
     # the measurement canvas. Retain the original mask for sampling.
@@ -97,6 +97,11 @@ def bodice_mesh(alpha, profile):
             profile, np.clip(y0 + ratio * 545, 1030, 1800))
     else:
         end_y = np.clip(y0 + ratio * 263, 548, 791)
+        if hints:
+            from .proportions import length_name, length_ranges
+            band = length_ranges().get(length_name(hints.get("garmentLength")))
+            if band and hints.get("manualLength"):
+                end_y = np.clip(end_y, band[0]+5, band[1]-5)
     span = float(end_y - y0)
     scale = span / shape.height
     # A sudden decrease in the outer span locates the end of a sleeve
@@ -163,7 +168,10 @@ def bodice_mesh(alpha, profile):
         elif key == "neckline" and (not sleeves or is_outer):
             bounds = np.array([shape.x0, shape.x1], dtype=float)
             if not sleeves:
-                width = 257 if kind == "halter" else 280
+                width = 280
+                if kind == "halter":
+                    neck_width = body["neckRight"][0]-body["neckLeft"][0]
+                    width = np.clip(neck_width * shape.width/np.ptp(outer), 232, 338)
             else:
                 bounds = shape.span(shape.row(stations["shoulder"]))[:, 0]
                 width = 393

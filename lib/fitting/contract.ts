@@ -101,6 +101,8 @@ export function fittingProfile(category: string | null, subtype: string | null, 
   if (group === "outerwear" && !type) return "outer";
   if (group === "dresses" && !type) return "dress";
   if (group !== "tops") return family;
+  if (["halter", "halter neck"].includes(normalise(structure?.neckline)) &&
+      (!type || type === "top" || type === "sleeveless top")) return "asymmetric";
   if (family === "asymmetric") return family;
   const known = family ?? profiles.get(type);
   if (known === "camisole" || known === "tank" || known === "strapless") return known;

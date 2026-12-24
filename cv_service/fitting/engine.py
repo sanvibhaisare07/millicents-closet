@@ -65,7 +65,7 @@ def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None, hint
         if correction is not None:
             raise FitError("This profile requires automatic garment landmarks.")
         if profile in BODICES:
-            return profile, bodice_mesh(alpha, profile)
+            return profile, bodice_mesh(alpha, profile, hints)
         return profile, lower_mesh(alpha, profile, hints=hints)
     if correction is not None:
         if profile in {"auto", "off-shoulder"}:
@@ -158,6 +158,15 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         metadata["measurements"] = mesh.proportions.measurements
     if mesh.lower:
         metadata.update(mesh.lower)
+    if profile == "asymmetric":
+        neck = mesh.target_landmarks["neckline"]
+        midpoint = neck[:, 0].mean()
+        center = AVATAR["landmarks"]["waistCenter"][0]*AVATAR_SIZE[0]
+        metadata["structure"] = {"family": "asymmetric", "category": "Tops",
+                                 "subcategory": (hints or {}).get("subcategory"),
+                                 "attachment": "neck" if abs(midpoint-center) < 36 else
+                                 "left" if midpoint < center else "right",
+                                 "targetHemY": float(mesh.target_landmarks["hem"][:, 1].mean())}
     if profile in OUTER:
         outline = underlayer_outline(fitted, mesh)
         if outline:

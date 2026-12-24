@@ -12,6 +12,38 @@ def unit(vector: np.ndarray) -> np.ndarray:
     return vector / np.linalg.norm(vector)
 
 
+def hanging_sleeve(sleeve, root, side, scale, body):
+    """Alternate for a folded-in dropped seam with a short remaining sleeve.
+    Keep the small first seam triangle intact, then spread the bend over
+    the remaining photographed rows instead of stretching a single panel.
+    """
+    original = sleeve.sections[0]
+    first = sleeve.sections[1]
+    if abs(first[0, 1] - first[1, 1]) > 1 or np.linalg.norm(first[1]-original[1]) > .16*np.linalg.norm(original[0]-original[1]):
+        return None
+    cuff = sleeve.sections[-1]
+    span = cuff[:, 1].mean()-first[:, 1].mean()
+    if span <= 0:
+        return None
+    name = "Left" if side < 0 else "Right"
+    elbow = body["elbow"+name]
+    wrist = body["wrist"+name]
+    joint = root[1] + (first[1]-original[1])*scale
+    first_width = max(84, abs(first[0, 0]-first[1, 0])*scale)
+    start = np.array([joint + [side*first_width, 0], joint])
+    top = start.mean(axis=0)
+    end = min(wrist[1]-5, top[1]+span*scale*3.16)
+    rows = [root, start]
+    for section in sleeve.sections[2:]:
+        f = (section[:, 1].mean()-first[:, 1].mean())/span
+        y = top[1]+f*(end-top[1])
+        x = np.interp(y, [top[1], elbow[1], wrist[1]], [top[0], elbow[0]+side*11, wrist[0]])
+        dx = side*max(abs(section[0, 0]-section[1, 0])*scale, 84-12*f)*.5
+        dy = f*3
+        rows.append(np.array([[x+dx, y+dy], [x-dx, y-dy]]))
+    return rows
+
+
 def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, body: dict,
                   garment_top: float, torso_width: float, *, keep_first_section: bool = False) -> list[np.ndarray]:
     name = "Left" if side < 0 else "Right"
@@ -85,8 +117,8 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
     waist_width = np.diff(source["waist"][:, 0])[0]
     ease = float(np.clip(1.02 + (waist_width / bust_width - .85) * .62, 1.02, 1.19))
     fit = str(plan.structure["fit"]).lower()
-    if fit in ("oversized", "loose", "relaxed fit"):
-        ease = max(ease, 1.19 if fit == "oversized" else 1.13)
+    if fit in ("oversized", "oversized fit", "loose", "relaxed fit"):
+        ease = max(ease, 1.19 if fit.startswith("oversized") else 1.13)
     elif fit in ("slim fit", "bodycon", "tight"):
         ease = min(ease, 1.06)
     bust_left, bust_y = body["bustLeft"]
@@ -130,6 +162,13 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         edges = np.array([body["shoulderEdgeLeft"][0], body["shoulderEdgeRight"][0]])
         target_shoulder[:, 0] += .78 * drop * (edges - target_shoulder[:, 0])
         target_shoulder[:, 1] += (16 if short else -9) * drop
+        if not short and all(abs(s.sections[1][0, 1]-s.sections[1][1, 1]) < 1 for s in shape.sleeves):
+            target_shoulder[:, 0] += .9*(edges-target_shoulder[:, 0])
+            # A dropped seam consumes more of the shoulder-to-elbow span.
+            pit_depth = (source["armpit"][:, 1].mean()-top)*scale
+            target_armpit[:, 1] = np.clip(target_shoulder[:, 1]+pit_depth*.82,
+                                          target_armpit[:, 1], body["underbust"][1]-10)
+            target_armpit[:, 0] += np.array([-5., 5.])
     # Different widths and hem positions continue to come from the photographed torso.
     bust_source_y = source["bust"][0, 1]
     bust_y = max(bust_y, target_armpit[:, 1].max() + 11)
@@ -210,6 +249,9 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         chosen = [target_sleeve(sleeve, upper, side, scale, body, top, bust_width)]
         if not sleeve.short:
             chosen.append(target_sleeve(sleeve, upper, side, scale, body, top, bust_width, keep_first_section=True))
+            hanging = hanging_sleeve(sleeve, upper, side, scale, body)
+            if hanging is not None:
+                chosen.append(hanging)
         targets = panel(sleeve.sections, chosen, 2, fan=sleeve.short)
         cuffs_source.append(sleeve.cuff.mean(axis=0))
         cuffs_target.append(targets[-1 if sleeve.short else -2].mean(axis=0))

@@ -97,7 +97,10 @@ def row_targets(shape: Shape, profile_name: str, plan: Proportions) -> tuple[dic
         else:
             target_y = bust_y + (y - source_bust_y) * vertical
             body_left, body_right = torso_extent(target_y)
-            width = width * (1 - profile.body_blend) + (body_right - body_left) * profile.ease * profile.body_blend
+            blend = profile.body_blend
+            if plan.structure["construction"] in ("structured", "flared"):
+                blend *= .3
+            width = width * (1 - blend) + (body_right - body_left) * profile.ease * blend
             if plan.structure["hemShape"] == "asymmetric" and name == "hem":
                 # A diagonal hem can finish on one side. Keep the tip in
                 # its original lateral position instead of widening it.

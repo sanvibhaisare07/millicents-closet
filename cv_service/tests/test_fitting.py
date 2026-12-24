@@ -88,6 +88,16 @@ class FittingTests(unittest.TestCase):
         single = fit_garment(source(mask), png_bytes(mask), "asymmetric")
         self.assertEqual(single.image.getpixel((465, 373))[3], 0)
         self.assertGreater(single.image.getpixel((260, 373))[3], 230)
+        self.assertEqual(single.metadata["structure"]["attachment"], "left")
+
+    def test_halter_preserves_exposed_shoulders_and_centred_attachment(self):
+        mask = Image.new("L", (260, 320))
+        ImageDraw.Draw(mask).polygon([(105, 20), (154, 20), (232, 141), (228, 293),
+                                      (31, 293), (27, 141)], fill=255)
+        halter = fit_garment(source(mask), png_bytes(mask), "asymmetric")
+        self.assertEqual(halter.metadata["structure"]["attachment"], "neck")
+        for x in (245, 512):
+            self.assertEqual(halter.image.getpixel((x, 350))[3], 0)
 
     def test_jumpsuit_requires_a_connected_waist_above_two_legs(self):
         mask = Image.new("L", (220, 600))
