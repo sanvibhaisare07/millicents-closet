@@ -45,7 +45,7 @@ def hanging_sleeve(sleeve, root, side, scale, body):
 
 
 def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, body: dict,
-                  garment_top: float, torso_width: float, *, keep_first_section: bool = False) -> list[np.ndarray]:
+                  garment_top: float, torso_width: float, *, keep_first_section: bool = False, drop=0., volume=1.) -> list[np.ndarray]:
     name = "Left" if side < 0 else "Right"
     origin = root.mean(axis=0)
     elbow = np.array(body[f"elbow{name}"])
@@ -63,8 +63,11 @@ def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, bod
         angle_to_arm = np.arccos(np.clip(axis @ outward, -1, 1))
         fitted = np.interp(sleeve.length * scale, [65, 102], [.76, 0])
         sector += fitted * (angle_to_arm - sector)
+        # Keep some of the source cuff slope at a dropped seam. A tight
+        # cap needs more rotation than a broad sleeve near the elbow.
+        sector -= drop * .17
         root_radius = np.linalg.norm(shoulder - pit)
-        cuff_width = float(np.clip(sleeve.length * scale, 54, 104))
+        cuff_width = float(np.clip(sleeve.length * scale, 54, 104 + 14*drop))*volume
         source_root = np.linalg.norm(sleeve.sections[0][0] - sleeve.sections[0][1])
         sections = [root]
         for source, station in zip(sleeve.sections[1:], sleeve.stations[1:]):
@@ -101,7 +104,7 @@ def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, bod
         normal = unit((1 - turn) * initial + turn * perpendicular)
         width = np.linalg.norm(section[0] - section[1]) * scale
         minimum = np.interp(centre[1], [455, elbow[1], wrist[1]], [57, 46, 34])
-        width = max(width, minimum)
+        width = max(width*volume, minimum)
         bent = np.array((centre + normal * width / 2, centre - normal * width / 2))
         rest = origin + (section - source_root.mean(axis=0)) @ source_basis.T @ target_basis * rest_scale
         blend = np.clip((station - bend_start) / 147, 0, 1)
@@ -119,7 +122,7 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
     fit = str(plan.structure["fit"]).lower()
     if fit in ("oversized", "oversized fit", "loose", "relaxed fit"):
         ease = max(ease, 1.19 if fit.startswith("oversized") else 1.13)
-    elif fit in ("slim fit", "bodycon", "tight"):
+    elif fit in ("slim fit", "bodycon", "tight", "fitted", "fitted fit"):
         ease = min(ease, 1.06)
     bust_left, bust_y = body["bustLeft"]
     bust_right = body["bustRight"][0]
@@ -138,13 +141,18 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         # Move the shared seam with it so the sleeve still covers the joint.
         edges = np.array([body["shoulderEdgeLeft"][0], body["shoulderEdgeRight"][0]])
         target_shoulder[:, 0] += .64 * relaxed * (edges - target_shoulder[:, 0])
-        scale *= 1 + .10 * relaxed
-        target_armpit[:, 0] += np.array([-1, 1]) * (6 + 19 * relaxed)
+        target_shoulder[:, 1] += 21*relaxed
+        scale *= 1 + .17 * relaxed
+        target_armpit[:, 0] += np.array([-1, 1]) * (6 + 28 * relaxed)
         shoulder_y = target_shoulder[:, 1].mean()
         bust_y = shoulder_y + (source["bust"][0, 1] - top) * scale
         # A low sleeve join is a seam station, not the anatomical bust.
         # Leave room below it even on a short, boxy cut.
         remaining = (plan.edge - source["bust"][0, 1]) * scale
+        # Keep the measured side seam and stripes near their natural
+        # scale. Distribute surplus stretch over the taller chest panel.
+        expected = plan.target-remaining
+        bust_y += relaxed * .78 * (expected-bust_y)
         bust_y = min(bust_y, plan.target - .78 * remaining)
         # Retain the measured seam-to-bust interval even on very low armholes.
         gap = (source["bust"][0, 1] - source["armpit"][:, 1]) * scale
@@ -163,7 +171,8 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         target_shoulder[:, 0] += .78 * drop * (edges - target_shoulder[:, 0])
         target_shoulder[:, 1] += (16 if short else -9) * drop
         if not short and all(abs(s.sections[1][0, 1]-s.sections[1][1, 1]) < 1 for s in shape.sleeves):
-            target_shoulder[:, 0] += .9*(edges-target_shoulder[:, 0])
+            target_shoulder[:, 0] += .82*(edges-target_shoulder[:, 0])
+            target_shoulder[:, 1] += 16
             # A dropped seam consumes more of the shoulder-to-elbow span.
             pit_depth = (source["armpit"][:, 1].mean()-top)*scale
             target_armpit[:, 1] = np.clip(target_shoulder[:, 1]+pit_depth*.82,
@@ -181,13 +190,18 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         width = np.diff(section[:, 0])[0] * scale
         offset = np.clip((section[:, 0].mean() - source["bust"][:, 0].mean()) * scale, -15, 15)
         y = bust_y + (section[0, 1] - bust_source_y) * vertical
+        if key == "waist" and fit in ("fitted", "tight", "slim fit", "bodycon"):
+            width = max(np.ptp(torso_extent(y))+6, width*.95)
+        elif key == "hem" and plan.dropped:
+            width *= 1+.028*plan.dropped
         if y > body["waistCenter"][1]:
             width = max(width, np.ptp(torso_extent(y)) + 6 + 2 * abs(offset))
         torso_target[key] = pair(centre + offset - width / 2, centre + offset + width / 2, y)
     pad = max(3, .035 * (bottom - top))
     cap_source = pair(*source["shoulder"][:, 0], top - pad)
     cap_y = target_shoulder[:, 1].mean() - (source["shoulder"][:, 1].mean() - top + pad) * scale
-    cap_target = pair(*target_shoulder[:, 0], max(303 if not off_shoulder else 415, cap_y))
+    minimum_top = 303+14*plan.dropped if all(s.short for s in shape.sleeves) else 315
+    cap_target = pair(*target_shoulder[:, 0], max(minimum_top if not off_shoulder else 415, cap_y))
     sample_end = bottom + shape.trim_depth + pad
     bottom_source = pair(*source["hem"][:, 0], sample_end)
     bottom_target = pair(*torso_target["hem"][:, 0], bust_y + (sample_end - bust_source_y) * vertical)
@@ -246,9 +260,12 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
     for index, side in enumerate((-1, 1)):
         sleeve = shape.sleeves[index]
         upper = np.array((target_shoulder[index], target_armpit[index]))
-        chosen = [target_sleeve(sleeve, upper, side, scale, body, top, bust_width)]
+        style = str(plan.structure["sleeveType"]).lower()
+        volume = 1.06 if "puff" in style or "bell" in style else 1.
+        chosen = [target_sleeve(sleeve, upper, side, scale, body, top, bust_width,
+                                drop=plan.dropped, volume=volume)]
         if not sleeve.short:
-            chosen.append(target_sleeve(sleeve, upper, side, scale, body, top, bust_width, keep_first_section=True))
+            chosen.append(target_sleeve(sleeve, upper, side, scale, body, top, bust_width, keep_first_section=True, volume=volume))
             hanging = hanging_sleeve(sleeve, upper, side, scale, body)
             if hanging is not None:
                 chosen.append(hanging)

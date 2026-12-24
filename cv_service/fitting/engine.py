@@ -103,6 +103,37 @@ def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None, hint
     return profile, contour(shape, profile)
 
 
+def anatomical_details(front, mesh):
+    """Observed edge and attachment coordinates, separate from editable control rows."""
+    solid = np.asarray(front.getchannel("A")) >= 128
+    rows = mesh.source_landmarks
+    mid = round(rows["bust"][:, 0].mean())
+    span = np.ptp(rows["bust"][:, 0])
+    details = {}
+    def mark(name, x, lower):
+        ys = np.flatnonzero(solid[:, x])
+        if len(ys):
+            details[name] = [int(x), int(ys[-1 if lower else 0])]
+    mark("neckCenter", mid, False)
+    mark("hemCenter", mid, True)
+    for side, direction in enumerate((-1, 1)):
+        label = "Left" if side == 0 else "Right"
+        mark("frontHem"+label, round(mid+direction*.36*span), True)
+        if mesh.region_lengths:
+            start = sum(mesh.region_lengths[:side])
+            stop = start+mesh.region_lengths[side]
+            panel = mesh.triangles[start:stop]
+            # Each station owns a pair. A radial fan shares the
+            # underarm so its last duplicate pivot is never indexed.
+            first, last = int(np.min(panel)), int(np.max(panel))
+            sections = mesh.source[first:last+1+(last-first+1)%2].reshape(-1, 2, 2)
+            fan = np.allclose(sections[:, 1], sections[0, 1])
+            details["cuff"+label] = sections[-1 if fan else -2].round(2).tolist()
+            if not fan:
+                details["sleeveBend"+label] = sections[len(sections)//2].round(2).tolist()
+    return details
+
+
 def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction: dict | None = None,
                 hints: dict | None = None) -> FittedGarment:
     start = perf_counter()
@@ -143,6 +174,7 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     }
     metadata["surface"] = wearable.evidence
     if mesh.proportions:
+        metadata["detailPixels"] = anatomical_details(front, mesh)
         metadata["structure"] = mesh.proportions.structure
         metadata["measurements"] = mesh.proportions.measurements
     if mesh.lower:

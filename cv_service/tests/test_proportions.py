@@ -111,3 +111,15 @@ class ProportionTests(unittest.TestCase):
         explicit = plan(160, hints={"garmentLength": "Waist Length", "manualLength": True})
         self.assertEqual(explicit.structure["targetRange"], "waist-length")
         self.assertEqual(plan(160, hints={"garmentLength": "Cropped"}).structure["targetRange"], "regular")
+
+    def test_metadata_separates_size_from_length_and_records_cuff_seams(self):
+        loose = fitted(shirt(160), "tee", {"fit": "Oversized", "pattern": "Striped",
+                       "garmentLength": "Regular", "manualLength": True})
+        tight = fitted(shirt(160), "tee", {"fit": "Fitted", "garmentLength": "Regular", "manualLength": True})
+        for result in (loose, tight):
+            self.assertEqual(result.metadata["structure"]["targetRange"], "regular")
+            self.assertIn("cuffLeft", result.metadata["detailPixels"])
+            self.assertIn("hemCenter", result.metadata["detailPixels"])
+        self.assertEqual(loose.metadata["structure"]["pattern"], "Striped")
+        self.assertGreater(np.ptp(loose.mesh.target_landmarks["waist"][:, 0]),
+                           np.ptp(tight.mesh.target_landmarks["waist"][:, 0]))

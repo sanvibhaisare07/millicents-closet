@@ -47,7 +47,8 @@ def fitting_hints(row):
     # Evaluator snapshots store a full fit result under "fit".
     if isinstance(row.get("fit"), dict):
         row = {**row, "fit": row.get("wardrobeFit")}
-    fields = ("garmentLength", "fit", "silhouette", "sleeveLength", "sleeveType", "neckline", "category", "subcategory")
+    fields = ("garmentLength", "fit", "silhouette", "sleeveLength", "sleeveType", "neckline", "category", "subcategory",
+              "strapType", "fabric", "pattern", "trim")
     return {**{k: row.get(k) or (attributes.get(k) or {}).get("value") for k in fields},
             "manualLength": bool(row.get("garmentLength"))}
 
@@ -106,6 +107,17 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
             ratio = 1.4 + (ratio - 1.4) * .73
         if profile == "off-shoulder":
             ratio += .16
+    # Keep size and length independent. A genuinely low armhole on a
+    # straight cut needs extra ease and enough side seam below the join.
+    fit = (hints.get("fit") or "").lower()
+    subtype = (hints.get("subcategory") or "").lower()
+    if sleeves and all(s.short for s in sleeves):
+        if fit.startswith(("slim", "tight", "fitted")):
+            dropped *= .25
+        elif "oversized" in (fit or subtype):
+            dropped = max(dropped, .65)
+        if not boxy and pit and not length_name(hints.get("garmentLength")):
+            ratio += .105*dropped*np.interp((edge-pit)/bust, [.10, .21], [0, 1])
     flare = hem / waist
     shaped = waist < .90 * bust
     silhouette = ("flared" if flare > 1.23 else "fitted" if shaped else
@@ -118,7 +130,6 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
     target = float(np.interp(ratio, [.52, .76, .99, 1.12, 1.51, 1.90, 2.32], stops))
     evidence = "outline"
     hint = length_name(hints.get("garmentLength"))
-    subtype = (hints.get("subcategory") or "").lower()
     if not hint and subtype.startswith(("longline ", "cropped ")):
         hint = length_name(subtype.split()[0])
         if hint and abs(target - np.mean(ranges[hint])) < 140:
@@ -155,6 +166,10 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
         "targetRange": name, "targetHemY": round(target, 2), "rangePixels": ranges[name],
         "lengthEvidence": evidence, "structuralConfidence": "low" if ambiguous else "moderate",
         "silhouette": hints.get("silhouette") or silhouette, "fit": hints.get("fit") or style,
+        "strapType": hints.get("strapType") or (profile if straps else None),
+        "waistShaping": round(waist/bust, 3), "asymmetricHem": hem_shape == "asymmetric",
+        "pattern": hints.get("pattern"), "fabricAppearance": hints.get("fabric"),
+        "decorativeElements": hints.get("trim"), "shoulderDrop": round(float(dropped), 3),
         "hemShape": hem_shape, "neckline": hints.get("neckline"),
         "sleeveLength": hints.get("sleeveLength") or (("short" if sleeves[0].short else "long") if sleeves else None),
         "shoulderCoverage": "straps" if straps else "bare" if profile in ("strapless", "off-shoulder") else "sleeved",

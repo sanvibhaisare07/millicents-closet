@@ -68,6 +68,8 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     const hints = {
       category: garment.category, subcategory: garment.subcategory,
       garmentLength: garment.garmentLength ?? attributes?.garmentLength?.value,
+      pattern: garment.pattern ?? attributes?.pattern?.value,
+      fabric: garment.fabric, trim: attributes?.trim?.value,
       manualLength: Boolean(garment.garmentLength),
       fit: garment.fit ?? attributes?.fit?.value,
       silhouette: garment.silhouette ?? attributes?.silhouette?.value,
