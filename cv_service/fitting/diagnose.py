@@ -61,8 +61,17 @@ def outfit_views(output, result, bottom, tucked):
         left, right = span
         if not tucked:
             left, right = max(left, edge[0][0]), min(right, edge[-1][0])
-        seam = [(left, edge[0][1]), *[(x, y) for x, y in edge if left < x < right],
-                (right, edge[-1][1]), (right, 1), (left, 1)]
+        arm = result.metadata["targetLandmarks"].get("armpit")
+        hem = result.metadata["targetLandmarks"].get("hem")
+
+        def side(index, x):
+            # On a dropped sleeve the cuff may fall below a high waist.
+            # Start the cut at the underarm and taper toward the hem.
+            if tucked and arm and hem and hem[index][1] > arm[index][1] > edge[index][1]:
+                return [tuple(arm[index]), (x, hem[index][1])]
+            return [(x, edge[index][1])]
+        seam = [*reversed(side(0, left)), *[(x, y) for x, y in edge if left < x < right],
+                *side(-1, right), (right, 1), (left, 1)]
         ImageDraw.Draw(visibility).polygon([(x*w, y*h) for x, y in seam], fill=0)
     elif overlap:
         visibility = ImageOps.invert(pants.getchannel("A"))

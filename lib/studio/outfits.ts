@@ -16,9 +16,9 @@ function structure(result: unknown) {
   if (result.structure && typeof result.structure === "object") return result.structure as Record<string, unknown>;
 }
 
-function guide(result: unknown, key: string): unknown {
-  if (!result || typeof result !== "object" || !("composition" in result)) return;
-  const value = result.composition;
+function guide(result: unknown, key: string, field = "composition"): unknown {
+  if (!result || typeof result !== "object") return;
+  const value = (result as Record<string, unknown>)[field];
   if (value && typeof value === "object") return (value as Record<string, unknown>)[key];
 }
 
@@ -40,8 +40,18 @@ export function waistPolygon(top: unknown, bottom: unknown, tucked: boolean) {
   const right = tucked ? span[1] : Math.min(last[0], span[1]);
   if (right <= left || right <= first[0] || left >= last[0]) return;
   const seam = edge.filter(([x]) => x > left && x < right);
-  const points = [[left, first[1]], ...seam, [right, last[1]], [right, 1], [left, 1]];
-  const polygon = points.map(([x,y]) => [Math.round(x*10000), Math.round(y*10000)].join(",")).join(" ");
+  const arms = guide(top, "armpit", "targetLandmarks");
+  const hems = guide(top, "hem", "targetLandmarks");
+  function side(index: number, x: number, y: number) {
+    const arm = Array.isArray(arms) && arms[index];
+    const hem = Array.isArray(hems) && hems[index];
+    if (tucked && unitPair(arm) && unitPair(hem) && arm[1] > y && hem[1] > arm[1]) {
+      return [arm, [x, hem[1]]];
+    }
+    return [[x, y]];
+  }
+  const points = [...side(0, left, first[1]).reverse(), ...seam, ...side(1, right, last[1]), [right, 1], [left, 1]];
+  const polygon = points.map(([x, y]) => [Math.round(x*10000), Math.round(y*10000)].join(",")).join(" ");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10000 10000" preserveAspectRatio="none"><polygon points="${polygon}"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
