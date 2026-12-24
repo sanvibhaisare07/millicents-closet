@@ -16,6 +16,36 @@ function structure(result: unknown) {
   if (result.structure && typeof result.structure === "object") return result.structure as Record<string, unknown>;
 }
 
+function guide(result: unknown, key: string): unknown {
+  if (!result || typeof result !== "object" || !("composition" in result)) return;
+  const value = result.composition;
+  if (value && typeof value === "object") return (value as Record<string, unknown>)[key];
+}
+
+function unitPair(value: unknown): value is [number, number] {
+  return Array.isArray(value) && value.length === 2 &&
+    value.every(n => typeof n === "number" && n >= 0 && n <= 1);
+}
+
+// In normalized avatar coordinates. The photographed band covers the
+// torso only. Side sleeves stay in front even when the top is tucked.
+export function waistPolygon(top: unknown, bottom: unknown, tucked: boolean) {
+  const span = guide(top, "torsoSpan");
+  const edge = guide(bottom, "waistEdge");
+  if (!unitPair(span) || span[0] >= span[1] || !Array.isArray(edge) || edge.length < 3 ||
+      edge.length > 80 || !edge.every(unitPair) ||
+      edge.some(([x, y], i) => y < .25 || y > .45 || (i > 0 && x <= edge[i-1][0]))) return;
+  const first = edge[0], last = edge[edge.length-1];
+  const left = tucked ? span[0] : Math.max(first[0], span[0]);
+  const right = tucked ? span[1] : Math.min(last[0], span[1]);
+  if (right <= left || right <= first[0] || left >= last[0]) return;
+  const seam = edge.filter(([x]) => x > left && x < right);
+  const points = [[left, first[1]], ...seam, [right, last[1]], [right, 1], [left, 1]];
+  const polygon = points.map(([x,y]) => [Math.round(x*10000), Math.round(y*10000)].join(",")).join(" ");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10000 10000" preserveAspectRatio="none"><polygon points="${polygon}"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
 // The waist decision belongs to the combination. Never bake it into either PNG.
 export function waistOverlap(top: unknown, bottom: unknown, tuck: "auto" | "tucked" | "untucked" = "auto") {
   const shirt = structure(top);
@@ -24,10 +54,11 @@ export function waistOverlap(top: unknown, bottom: unknown, tuck: "auto" | "tuck
   if (!shirt || typeof waist !== "number" || !Number.isFinite(waist) || tuck === "untucked") {
     return { waistbandInFront: false };
   }
-  if (tuck === "tucked") return { waistbandInFront: true, hideTorsoBelow: waist + 30 };
+  if (tuck === "tucked") return { waistbandInFront: true, mask: waistPolygon(top, bottom, true) };
   const short = ["micro-cropped", "cropped", "waist-length"].includes(String(shirt.targetRange));
-  return { waistbandInFront: short && pants?.waistRise === "high" &&
-    typeof shirt.targetHemY === "number" && shirt.targetHemY >= waist - 12 };
+  const waistbandInFront = short && pants?.waistRise === "high" &&
+    typeof shirt.targetHemY === "number" && shirt.targetHemY >= waist - 12;
+  return { waistbandInFront, mask: waistbandInFront ? waistPolygon(top, bottom, false) : undefined };
 }
 
 export interface GarmentMetadata {

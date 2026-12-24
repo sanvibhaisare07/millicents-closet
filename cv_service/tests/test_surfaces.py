@@ -3,8 +3,11 @@ import unittest
 import numpy as np
 from PIL import Image
 
+from cv_service.fitting.occlusion import conceal_returns, quality_gates
+from cv_service.fitting.calibration import AVATAR_SIZE
+from cv_service.fitting.profiles import FitError
 from cv_service.fitting.edges import clean_edges
-from cv_service.fitting.wearable import opening_mask, return_edge
+from cv_service.fitting.wearable import opening_mask, return_edge, wearable_surface
 from cv_service.fitting.surfaces import front_surface
 
 
@@ -99,3 +102,27 @@ class SurfaceTests(unittest.TestCase):
             np.testing.assert_array_equal(result[:, 5, :3], fabric)
             np.testing.assert_array_equal(result[:, 6:], raw[:, 6:])
             np.testing.assert_array_equal(result[:, :5], raw[:, :5])
+
+    def test_rear_fold_is_hidden_only_where_an_arm_or_torso_covers_it(self):
+        image = Image.new("RGBA", AVATAR_SIZE, "black")
+        fold = Image.new("L", AVATAR_SIZE)
+        for x in (170, 230, 380):
+            fold.putpixel((x, 550), 255)
+        fitted, hidden = conceal_returns(image, fold)
+        self.assertEqual(hidden.getpixel((170, 550)), 0)
+        self.assertEqual(fitted.getpixel((230, 550))[3], 0)
+        self.assertEqual(fitted.getpixel((380, 550))[3], 0)
+        self.assertEqual(image.getpixel((380, 550))[3], 255)
+
+    def test_gate_rejects_painted_hole_or_new_disconnected_cloth(self):
+        image = Image.new("RGBA", (80, 120), "black")
+        layer = Image.new("RGBA", AVATAR_SIZE, "black")
+        blank = Image.new("L", AVATAR_SIZE)
+        surface = wearable_surface(image, "skirt")
+        original = image.getchannel("A")
+        original.putpixel((20, 50), 0)
+        with self.assertRaisesRegex(FitError, "opening"):
+            quality_gates(surface, layer, {}, blank, original)
+        validation = {"coverage": {"review": ["new disconnected cloth"]}}
+        with self.assertRaisesRegex(FitError, "separated"):
+            quality_gates(surface, layer, validation, blank, image.getchannel("A"))

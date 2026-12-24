@@ -21,7 +21,13 @@ test("waist overlap follows both fitted layers and never alters either asset", (
   assert.equal(waistOverlap(crop, low).waistbandInFront, false);
   assert.equal(waistOverlap(crop, high).waistbandInFront, true);
   assert.equal(waistOverlap(long, high).waistbandInFront, false);
-  assert.equal(waistOverlap(long, high, "tucked").hideTorsoBelow, 660);
+  assert.equal(waistOverlap(long, high, "tucked").waistbandInFront, true);
+  const torso = { ...long, composition: { torsoSpan: [.30, .69] } };
+  const band = { ...high, composition: { waistEdge: [[.36, .31], [.48, .32], [.61, .31]] } };
+  const tucked = waistOverlap(torso, band, "tucked");
+  assert.match(decodeURIComponent(tucked.mask), /3000,3100 3600,3100 4800,3200 6100,3100 6900,3100/);
+  assert.equal(waistOverlap(torso, band).mask, undefined);
+  assert.equal(waistOverlap(torso, { ...band, composition: { waistEdge: [[-1, .3]] } }, "tucked").mask, undefined);
   assert.equal(waistOverlap(crop, high, "untucked").waistbandInFront, false);
   assert.equal(waistOverlap(long, undefined, "tucked").waistbandInFront, false);
   assert.equal(long.structure.targetHemY, 950);

@@ -49,14 +49,43 @@ def outfit_views(output, result, bottom, tucked):
     with Image.open(bottom / "fitted.png") as image:
         pants = image.convert("RGBA")
     shirt = result.image.copy()
+    shirt.save(output / "top.png")
     pants.save(output / "bottom.png")
+    if shirt.size != pants.size:
+        raise ValueError("Garment layers do not share the same canvas.")
+    w, h = shirt.size
+    span = result.metadata.get("composition", {}).get("torsoSpan")
+    edge = metadata.get("composition", {}).get("waistEdge")
+    visibility = Image.new("L", shirt.size, 255)
+    if overlap and edge and span:
+        left, right = span
+        if not tucked:
+            left, right = max(left, edge[0][0]), min(right, edge[-1][0])
+        seam = [(left, edge[0][1]), *[(x, y) for x, y in edge if left < x < right],
+                (right, edge[-1][1]), (right, 1), (left, 1)]
+        ImageDraw.Draw(visibility).polygon([(x*w, y*h) for x, y in seam], fill=0)
+    elif overlap:
+        visibility = ImageOps.invert(pants.getchannel("A"))
+    visibility.save(output / "outfit-visibility.png")
     ImageChops.multiply(shirt.getchannel("A"), pants.getchannel("A")).save(output / "waist-overlap.png")
-    if tucked:
-        w, h = shirt.size
-        shirt.paste((0, 0, 0, 0), (round(.235*w), waist+30, round(.735*w), h))
-    stack = (shirt, pants) if overlap else (pants, shirt)
-    avatar_preview(Image.alpha_composite(*stack)).save(output / "outfit.png")
-    return {"backToFront": ["top", "bottom"] if overlap else ["bottom", "top"], "tucked": tucked}
+    shirt.putalpha(ImageChops.multiply(shirt.getchannel("A"), visibility))
+    outfit = avatar_preview(Image.alpha_composite(pants, shirt))
+    outfit.save(output / "outfit.png")
+    draw = ImageDraw.Draw(outfit)
+    if edge:
+        draw.line([(x*w, y*h) for x, y in edge], fill="#2f83a0", width=3)
+    if span:
+        alpha = result.image.getchannel("A")
+        hem = []
+        for x in range(round(w*span[0]), round(w*span[1]), 2):
+            bounds = alpha.crop((x, 0, x+1, h)).point(lambda a: 255 if a >= 128 else 0).getbbox()
+            if bounds:
+                hem.append((x, bounds[-1]-1))
+        if len(hem) > 1:
+            draw.line(hem, fill="#c63c68", width=3)
+    outfit.save(output / "boundaries.png")
+    return {"backToFront": ["bottom", "visible top"], "waistbandInFront": overlap, "tucked": tucked,
+            "hem": "rose", "waistband": "blue"}
 
 
 def inspection(output, result, cutout, original, bottom=None, tucked=False):
@@ -66,7 +95,15 @@ def inspection(output, result, cutout, original, bottom=None, tucked=False):
     surface.interior.save(output / "interior.png")
     surface.openings.save(output / "openings.png")
     front.save(output / "wearable.png")
-    front.getchannel("A").save(output / "front-mask.png")
+    ImageChops.subtract(front.getchannel("A"), surface.interior).save(output / "front-mask.png")
+    front.getchannel("A").save(output / "refined-alpha.png")
+    result.before_occlusion.save(output / "before-occlusion.png")
+    result.hidden.save(output / "hidden-interior.png")
+    visibility = garment_visibility()
+    ImageChops.lighter(ImageOps.invert(visibility), result.hidden).save(output / "body-occlusion.png")
+    visible = result.image.copy()
+    visible.putalpha(ImageChops.multiply(visible.getchannel("A"), visibility))
+    visible.save(output / "after-occlusion.png")
     rear.save(output / "rear-mask.png")
     layer = ImageChops.multiply(result.image.getchannel("A"), garment_visibility())
     base = avatar_photo().getchannel("A")
@@ -74,12 +111,13 @@ def inspection(output, result, cutout, original, bottom=None, tucked=False):
     ImageChops.multiply(base, ImageOps.invert(layer)).save(output / "visible-base.png")
     length_overlay(avatar_preview(result.image)).save(output / "length-lines.png")
     files = (["original"] if original else []) + [
-        "processed", "mask", "front-mask", "rear-mask", "interior", "openings", "wearable", "source-mesh", "target-mesh",
+        "processed", "mask", "front-mask", "rear-mask", "interior", "openings", "wearable", "refined-alpha", "source-mesh", "target-mesh",
+        "before-occlusion", "hidden-interior", "body-occlusion", "after-occlusion",
         "avatar-landmarks", "length-lines", "fitted", "body-coverage", "visible-base", "preview"]
     details = {"anchorsPx": length_anchors(), **result.metadata}
     if bottom:
         details["overlap"] = outfit_views(output, result, bottom, tucked)
-        files += ["bottom", "waist-overlap", "outfit"]
+        files += ["top", "bottom", "boundaries", "waist-overlap", "outfit-visibility", "outfit"]
     contours = result.metadata.get("targetLegContours")
     if contours:
         legs = avatar_preview(result.image)
@@ -126,7 +164,7 @@ def run(profile: str, original: Path | None, processed: Path, mask: Path, landma
         (output / "correction.json").write_text(json.dumps({name: result.metadata["sourceLandmarks"][name]
                                                              for name in required}, indent=2), encoding="utf-8")
     with Image.open(processed) as cutout:
-        annotated(cutout, mesh.source_landmarks, mesh.source, mesh.triangles, mesh.region_lengths).save(output / "source-mesh.png")
+        annotated(result.wearable.image, mesh.source_landmarks, mesh.source, mesh.triangles, mesh.region_lengths).save(output / "source-mesh.png")
         inspection(output, result, cutout.convert("RGBA"), original, bottom, tucked)
     annotated(avatar_photo(), mesh.target_landmarks, mesh.target, mesh.triangles,
               mesh.region_lengths).save(output / "target-mesh.png")

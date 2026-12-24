@@ -184,7 +184,7 @@ def bilinear(pixels: np.ndarray, xy: np.ndarray) -> np.ndarray:
     x, y = xy.T
     x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
     dx, dy = x - x0, y - y0
-    samples = np.zeros((len(x), 4), dtype=np.float32)
+    samples = np.zeros((len(x), pixels.shape[2]), dtype=np.float32)
     for shift_x, shift_y, weight in ((0, 0, (1 - dx) * (1 - dy)), (1, 0, dx * (1 - dy)),
                                       (0, 1, (1 - dx) * dy), (1, 1, dx * dy)):
         sx, sy = x0 + shift_x, y0 + shift_y
@@ -193,7 +193,7 @@ def bilinear(pixels: np.ndarray, xy: np.ndarray) -> np.ndarray:
     return samples
 
 
-def fitting_image(cutout: Image.Image, mesh: Mesh) -> tuple[Image.Image, dict]:
+def fitting_image(cutout: Image.Image, mesh: Mesh, *, interior=None, projected=None) -> tuple[Image.Image, dict]:
     width, height = AVATAR_SIZE
     coverage = {}
     if mesh.region_lengths or mesh.coverage != "upper":
@@ -208,7 +208,11 @@ def fitting_image(cutout: Image.Image, mesh: Mesh) -> tuple[Image.Image, dict]:
         coverage["sourceCoverage"] = round(float(retained), 4)
     rgba = np.asarray(cutout, dtype=np.float32) / 255
     rgba[:, :, :3] *= rgba[:, :, 3:4]
-    output = np.zeros((height, width, 4), dtype=np.float32)
+    # A fifth premultiplied coverage channel follows exactly the same
+    # samples and panel order. A front panel can hide an interior cuff.
+    if interior is not None and interior.getbbox():
+        rgba = np.dstack((rgba, np.asarray(interior, dtype=np.float32)/255))
+    output = np.zeros((height, width, rgba.shape[2]), dtype=np.float32)
     panel = np.zeros_like(output) if mesh.region_lengths else output
     panel_ends = set(np.cumsum(mesh.region_lengths))
     distortions = []
@@ -247,6 +251,9 @@ def fitting_image(cutout: Image.Image, mesh: Mesh) -> tuple[Image.Image, dict]:
             output *= 1 - panel[:, :, 3:4]
             output += panel
             panel.fill(0)
+    if output.shape[2] == 5:
+        projected.paste(Image.fromarray(np.rint(np.clip(output[:, :, 4], 0, 1)*255).astype(np.uint8)))
+        output = output[:, :, :4]
     alpha = output[:, :, 3:4]
     np.divide(output[:, :, :3], alpha, out=output[:, :, :3], where=alpha > 0)
     result = Image.fromarray(np.rint(np.clip(output, 0, 1) * 255).astype(np.uint8))

@@ -1,0 +1,87 @@
+"""Pose-dependent visibility and normalized overlap geometry, independent of outfits."""
+from functools import lru_cache
+
+import numpy as np
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
+
+from .calibration import AVATAR, AVATAR_SIZE, avatar_photo, body_landmarks, garment_visibility
+from .profiles import FitError
+
+
+@lru_cache(maxsize=1)
+def body_core():
+    """Exclude rear hair and negative space from the torso and arm occluders."""
+    mask = Image.new("L", AVATAR_SIZE)
+    draw = ImageDraw.Draw(mask)
+    core = AVATAR["sleevelessTorsoOutlinePixels"]
+    draw.polygon([(left, y) for y, left, _ in core]+[(right, y) for y, _, right in reversed(core)], fill=255)
+    body = body_landmarks()
+    for side in ("Left", "Right"):
+        outer = [body[key+side] for key in ("shoulderEdge", "sleeveOuter", "upperArmOuter")]
+        inner = [body["armpit"+side], body["upperArmInner"+side]]
+        for key, radius in (("elbow", 31), ("wrist", 22)):
+            dx = -radius if side == "Left" else radius
+            outer.append(np.asarray(body[key+side])+[dx, 0])
+            inner.append(np.asarray(body[key+side])-[dx, 0])
+        draw.polygon([tuple(p) for p in outer+inner[::-1]], fill=255)
+    return ImageChops.multiply(mask.filter(ImageFilter.GaussianBlur(1)), avatar_photo().getchannel("A"))
+
+
+def conceal_returns(layer, interior):
+    if not interior.getbbox():
+        return layer, interior
+    hidden = ImageChops.multiply(interior, body_core())
+    front = layer.copy()
+    front.putalpha(ImageChops.subtract(layer.getchannel("A"), hidden))
+    return front, hidden
+
+
+def composition_guides(image, mesh):
+    """Capture the actual upper edge of a waistband, including small slopes."""
+    w, h = image.size
+    alpha = np.asarray(image.getchannel("A"))
+    if mesh.lower and mesh.lower["structure"].get("category") == "Bottoms":
+        y = round(mesh.lower["structure"]["targetWaistY"])
+        band = alpha[y-32:y+29] >= 128
+        x = np.flatnonzero(band.any(axis=0))
+        if len(x) < 60:
+            raise FitError("The waistband is missing at its target rise.")
+        # Exclude side seams that only enter the strip far below the waist.
+        top = y-32+band[:, x].argmax(axis=0)
+        keep = top <= np.median(top)+10
+        x, top = x[keep], top[keep]
+        stations = np.linspace(0, len(x)-1, 25).round().astype(int)
+        return {"waistEdge": [[round(float(x[i]/w), 6), round(float(top[i]/h), 6)] for i in stations]}
+    if mesh.proportions:
+        hem = mesh.target_landmarks["hem"]
+        # Keep sleeves outside the tuck region, even on a long pullover.
+        pad = .018*w
+        sides = [max(0., (hem[0, 0]-pad)/w), min(1., (hem[1, 0]+pad)/w)]
+        return {"torsoSpan": [round(float(x), 6) for x in sides]}
+    return {}
+
+
+def quality_gates(surface, fitted, validation, hidden, original_alpha):
+    """Fail destructive changes. Preserve ambiguity as review evidence."""
+    alpha = surface.image.getchannel("A")
+    if ImageChops.subtract(alpha, original_alpha).getbbox():
+        raise FitError("Refinement painted over an original garment opening.")
+    if ImageChops.multiply(alpha, surface.openings).getextrema()[1] > 64:
+        raise FitError("Surface extraction filled an opening.")
+    if ImageChops.multiply(alpha, surface.rear).getextrema()[1] > 64:
+        raise FitError("Back fabric remains on the front surface.")
+    coverage = validation.get("coverage", {})
+    review = list(coverage.get("review", []))
+    if "new opening" in review or "new disconnected cloth" in review:
+        raise FitError("The transformation introduced a hole or separated the cloth.")
+    if coverage.get("shoulderContact") == [False, False]:
+        raise FitError("Neither shoulder touches the fitted garment.")
+    visible = ImageChops.multiply(fitted.getchannel("A"), garment_visibility())
+    if not visible.getbbox():
+        raise FitError("The body mask hides the entire garment.")
+    if hidden.getbbox() and np.sum(np.asarray(hidden), dtype=float) > .06*np.sum(np.asarray(visible), dtype=float):
+        raise FitError("The interior estimate would hide too much fabric.")
+    return {"status": "review" if review else "passed", "review": review,
+            "returnPixelsHidden": int(np.count_nonzero(np.asarray(hidden))),
+            "surfaceEvidence": surface.evidence["rearConfidence"],
+            "edgeRefinement": surface.evidence.get("edges"), "visibleBounds": visible.getbbox()}

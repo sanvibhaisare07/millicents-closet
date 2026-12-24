@@ -6,14 +6,14 @@ import json
 from time import perf_counter
 
 import numpy as np
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageChops, UnidentifiedImageError
 
 from ..config import OUTPUT_EDGE
 from ..images import png_bytes
 from ..segmentation import shoulder_structure
 from .edges import clean_edges
 from .wearable import Wearable, wearable_surface
-from PIL import ImageChops
+from .occlusion import composition_guides, conceal_returns, quality_gates
 from .coverage import inspect_coverage
 from .calibration import AVATAR, AVATAR_SIZE, ROOT
 from .landmarks import extract
@@ -35,6 +35,8 @@ class FittedGarment:
     mesh: Mesh
     metadata: dict
     wearable: Wearable
+    before_occlusion: Image.Image
+    hidden: Image.Image
 
     @property
     def png(self) -> bytes:
@@ -153,12 +155,17 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     visible = ImageChops.subtract(front.getchannel("A"), wearable.interior)
     resolved, mesh = garment_mesh(visible, profile, correction, hints)
     try:
-        fitted, validation = fitting_image(front, mesh)
+        projection = Image.new("L", AVATAR_SIZE)
+        raw, validation = fitting_image(front, mesh, interior=wearable.interior, projected=projection)
+        fitted, hidden = conceal_returns(raw, projection)
         if mesh.proportions:
             validation["coverage"] = inspect_coverage(front, fitted, mesh)
+        if profile not in BODICES or profile == "asymmetric":
+            validation["quality"] = quality_gates(wearable, fitted, validation, hidden, alpha)
     except FitError as error:
         raise FitError(str(error), "transformation") from error
     metadata = {
+        "composition": composition_guides(fitted, mesh),
         "profile": profile,
         **({"resolvedProfile": resolved} if resolved != profile else {}),
         "avatarVersion": AVATAR["version"],
@@ -192,4 +199,4 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         outline = underlayer_outline(fitted, mesh)
         if outline:
             metadata["underlayerOutline"] = outline
-    return FittedGarment(fitted, mesh, metadata, wearable)
+    return FittedGarment(fitted, mesh, metadata, wearable, raw, hidden)
