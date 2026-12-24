@@ -15,7 +15,7 @@ from .surfaces import front_surface
 from .coverage import inspect_coverage
 from .calibration import AVATAR, AVATAR_SIZE, ROOT
 from .landmarks import extract
-from .lower import PANTS, SKIRTS, lower_mesh
+from .lower import PANTS, SKIRTS, lower_mesh, refine_inseam
 from .mesh import Mesh, build_mesh, fitting_image, project_node
 from .profiles import FitError, SLEEVED_PROFILES
 from .proportions import measure
@@ -112,6 +112,9 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     coverage = (np.asarray(alpha) >= 128).mean()
     if not .015 < coverage < .995:
         raise FitError("The mask does not isolate a garment from its background. Reprocess the photo in Wardrobe.", "segmentation")
+    if profile in PANTS | {"bottom"}:
+        cutout = refine_inseam(cutout)
+        alpha = cutout.getchannel("A")
     resolved, mesh = garment_mesh(alpha, profile, correction, hints)
     front, rear = front_surface(cutout, resolved, mesh.source_landmarks)
     if resolved == "tee" and rear.getbbox() and "neckline" in mesh.source_landmarks:

@@ -3,15 +3,54 @@ from dataclasses import replace
 import re
 
 import numpy as np
+from PIL import Image
 
 from .calibration import AVATAR, body_landmarks
 from .landmarks import Silhouette
 from .mesh import Mesh, pair
 from .panels import padded, rail, rail_mesh
 from .profiles import FitError
+from .proportions import torso_extent
 
 PANTS = {"pants", "wide", "flare", "shorts"}
 SKIRTS = {"skirt", "mini", "midi", "maxi", "flared-skirt"}
+
+
+def refine_inseam(cutout):
+    """Recover a missed section between two confirmed stretches of daylight.
+    Require a consistent background, partial alpha and cloth on both sides.
+    """
+    shape = Silhouette(cutout.getchannel("A"))
+    split = split_row(shape)
+    if split is None or split > shape.row(.54):
+        return cutout
+    data = np.array(cutout)
+    samples = []
+    for y in range(split, shape.row(.94)):
+        gap = leg_gap(shape, y)
+        if gap is not None:
+            x = round(gap.mean())
+            if data[y, x, 3] < 48:
+                samples.append((y, x))
+    if len(samples) < .08*shape.height:
+        return cutout
+    ys, xs = np.transpose(samples)
+    background = np.median(data[ys, xs, :3], axis=0)
+    if np.median(abs(data[ys, xs, :3]-background)) > 9:
+        return cutout
+    radius = max(4, round(.12*shape.width))
+    for y in range(ys[0], ys[-1]+1):
+        center = round(np.interp(y, ys, xs))
+        stripe = data[y, center-radius:center+radius+1]
+        near = np.max(abs(stripe[:, :3]-background), axis=1) < 18
+        if not near[radius] or near[0] or near[-1]:
+            continue
+        left = np.flatnonzero(~near[:radius])[-1]+1
+        right = radius + np.flatnonzero(~near[radius:])[0]
+        region = stripe[left:right, 3]
+        if region.max() < 248 and np.min(stripe[[0, -1], 3]) > 215:
+            region[:] = 0
+    return Image.fromarray(data)
 
 
 def leg_gap(shape, y):
@@ -58,24 +97,72 @@ def split_row(shape):
     return None
 
 
-def leg_widths(shape, y, target_y, scale, profile):
+def trouser_cut(details, profile, waist):
+    description = (details["structure"]["subcategory"] or "").lower()
+    if "bootcut" in description:
+        return "bootcut"
+    if profile == "flare":
+        return "flared"
+    if any(x in description for x in ("skinny", "legging")):
+        return "fitted"
+    if any(x in description for x in ("jogger", "tapered", "sweatpant")):
+        return "tapered"
+    if "cargo" in description or "relaxed" in description:
+        return "relaxed"
+    if profile == "wide":
+        return "wide"
+    stations = details["measurements"]["legs"]
+    if "opening" not in stations or "knee" not in stations:
+        return "regular"
+    knee = np.mean(stations["knee"]["widths"]) / waist
+    hem = np.mean(stations["opening"]["widths"]) / waist
+    if hem < .29 and knee < .41:
+        return "fitted"
+    if hem > 1.23*knee:
+        return "flared"
+    if hem > .68:
+        return "wide"
+    if hem < .8*knee:
+        return "tapered"
+    return "relaxed" if knee > .59 else "straight"
+
+
+def leg_widths(shape, y, target_y, scale, cut):
     edges = shape.span(y)[:, 0]
     gap = leg_gap(shape, y)
     if gap is None:
         gap = np.full(2, shape.center)
     widths = np.abs(edges - gap) * scale
-    if min(widths) > 115:
-        widths = .15 * widths + .85 * widths.mean()
+    if cut in ("straight", "relaxed", "wide") and target_y > 1100:
+        # A shadow can close the gap for part of one leg. Estimate ease
+        # from nearby open rows but never paint over a photographed gap.
+        nearby = []
+        for offset in (-.10, -.055, -.02, 0, .02, .055, .10):
+            row = y + round(offset * shape.height)
+            if shape.y0 < row < shape.y1:
+                seam = leg_gap(shape, row)
+                if seam is not None and np.ptp(seam) > .015 * shape.width:
+                    nearby.append(abs(shape.span(row)[:, 0] - seam) * scale)
+        if nearby:
+            widths = np.median(nearby, axis=0)
     contour = np.array(AVATAR["legContoursPixels"]).T
     left, inner_left, inner_right, right = [np.interp(target_y, contour[0], edge) for edge in contour[1:]]
     centre = (inner_left + inner_right) / 2
-    minimum = np.array([centre - left, right - centre]) + 6
-    if profile == "wide":
-        widths *= 1.08
-    if profile == "flare":
-        widths *= np.interp(target_y, [1310, 1760], [1, 1.14])
+    space = max(0, (inner_right-inner_left)/2 - 4)
+    clearance = min(3, np.ptp(gap) * scale / 2)
+    if cut == "fitted":
+        clearance = min(space, np.ptp(gap)*scale/2)
+    elif cut == "tapered":
+        clearance = min(.55*space, np.ptp(gap)*scale/2)
+    minimum = np.array([centre - left, right - centre]) + 6 - clearance
+    if cut == "fitted":
+        widths = np.minimum(widths, minimum + 9)
+    elif cut == "wide":
+        widths *= 1.04
+    elif cut in ("flared", "bootcut"):
+        widths *= np.interp(target_y, [1310, 1760], [1, 1.13 if cut == "flared" else 1.06])
     widths = np.maximum(minimum, np.minimum(widths, 303))
-    return edges, gap, centre, widths
+    return edges, gap, centre, widths, clearance
 
 
 def join_legs(rows, sections, src, dst, scale):
@@ -175,6 +262,24 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
         scale = 341 / np.ptp(shape.span(hip_row)[:, 0])
 
     details = lower_structure(shape, profile, split if pants else None, short, waist_width, hip_row, hints or {})
+    structure = details["structure"]
+    cut = "regular"
+    if pants and not short and waist_seam is None:
+        cut = trouser_cut(details, profile, waist_width)
+        length = (structure["garmentLength"] or "").lower()
+        cropped = "cropped" in (structure["subcategory"] or "").lower() or length in ("cropped", "capri")
+        if cropped:
+            end_y = body["calfLeft"][1] + 80
+        elif length in ("ankle length", "ankle"):
+            end_y = body["ankleLeft"][1]
+        elif cut == "wide":
+            # A late split can result from touching wide inseams.
+            end_y = max(end_y, body["ankleLeft"][1] + 35)
+        structure.update(legSilhouette=cut, targetLength="cropped" if cropped else "full")
+    if pants and waist_seam is None and (not short or structure["riseEvidence"] == "metadata"):
+        waist_y = {"high": body["waistCenter"][1], "low": body["hipLeft"][1]-36,
+                   "mid": body["navel"][1]}.get(structure["waistRise"], body["navel"][1]-14)
+    structure.update(targetWaistY=round(float(waist_y)), targetHemY=round(float(end_y)))
     pad = max(3, .055 * shape.width)
     src, dst, rows = {}, {}, []
 
@@ -190,13 +295,14 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
         station(key, y, ty, np.linspace(*edges, 5), np.linspace(centre - width / 2, centre + width / 2, 5))
 
     start = shape.row(.025)
-    start_width = np.interp(waist_y, [632, 710], [202, 255])
+    start_width = np.ptp(torso_extent(waist_y+9)) + 19
     if waist_seam is None:
         band("waistband", start, waist_y + 9, start_width)
     else:
         rows.append(waist_seam)
         src["waistband"], dst["waistband"] = (points[[1, -2]] for points in waist_seam)
-    band("hip", hip_row, 812, 341)
+    hip_y = max(812, waist_y + .62 * (crotch_y-waist_y)) if pants else 812
+    band("hip", hip_row, hip_y, max(341, np.ptp(torso_extent(hip_y))+16))
     if pants:
         if short:
             # Follow angled cuffs past the outer leg edge without dragging
@@ -212,19 +318,24 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
         else:
             band("crotch", split, crotch_y, 367)
         sections = ([], [])
-        fractions = [] if short else [.08, .17, .28, .46, .62, .82, .96]
+        fractions = [] if short else [.08, .17, .28, .46, .55, .65, .74, .82, .91, .96]
+        target_legs = []
         for f in fractions:
             y = round(split + (shape.y1 - split) * f)
             ty = crotch_y + (end_y - crotch_y) * f
-            edges, gap, centre, widths = leg_widths(shape, y, ty, scale, profile)
-            left, right = centre - widths[0], centre + widths[1]
-            clearance = min(3, np.ptp(gap) * scale / 2)
+            if waist_seam is None:
+                knee = body["kneeLeft"][1]
+                ty = np.interp(f, [0, .46, 1], [crotch_y, knee, end_y])
+            edges, gap, centre, widths, clearance = leg_widths(shape, y, ty, scale, cut)
+            left, right = centre - clearance - widths[0], centre + clearance + widths[1]
+            target_legs.append([round(float(n), 2) for n in (ty, left, centre-clearance, centre+clearance, right)])
             for side, direction in enumerate((-1, 1)):
                 outer = edges[side]
                 edge = [left, right][side]
-                inner = gap[side] - direction * clearance / scale
+                inner = gap[side] - direction * min(3 / scale, np.ptp(gap)/2)
+                inseam = centre + direction * max(0, clearance-3)
                 source = [outer + direction * pad, outer, (outer + inner) / 2, inner]
-                target = [edge + direction * pad * scale, edge, (edge + centre) / 2, centre]
+                target = [edge + direction * pad * scale, edge, (edge + inseam) / 2, inseam]
                 if side == 1:
                     source.reverse()
                     target.reverse()
@@ -234,6 +345,7 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
                 src[key] = pair(*edges, y)
                 dst[key] = pair(left, right, ty)
         if not short:
+            details["targetLegContours"] = target_legs
             src["openings"] = rail((edges + gap) / 2, y)
             dst["openings"] = rail([(left + centre) / 2, (right + centre) / 2], ty)
             for leg in sections:
