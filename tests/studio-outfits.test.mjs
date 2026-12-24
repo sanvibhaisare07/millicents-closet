@@ -1,9 +1,31 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fittingProfile } from "../lib/fitting/contract.ts";
-import { filterGarments, removeGarment, selectGarment } from "../lib/studio/outfits.ts";
+import { filterGarments, removeGarment, selectGarment, waistOverlap } from "../lib/studio/outfits.ts";
 
 const garment = (id, category) => ({ id, category, name: id, metadata: {} });
+
+test("separates replace and remove independently without modifying a saved selection", () => {
+  const original = Object.freeze({ Tops: "tank", Bottoms: "jeans" });
+  assert.deepEqual(selectGarment(original, garment("tee", "Tops")), { Tops: "tee", Bottoms: "jeans" });
+  assert.deepEqual(selectGarment(original, garment("skirt", "Bottoms")), { Tops: "tank", Bottoms: "skirt" });
+  assert.deepEqual(removeGarment(original, "Tops"), { Bottoms: "jeans" });
+  assert.deepEqual(removeGarment(original, "Bottoms"), { Tops: "tank" });
+});
+
+test("waist overlap follows both fitted layers and never alters either asset", () => {
+  const crop = { structure: { targetRange: "waist-length", targetHemY: 646 } };
+  const long = { structure: { targetRange: "longline", targetHemY: 950 } };
+  const high = { structure: { waistRise: "high", targetWaistY: 630 } };
+  const low = { structure: { waistRise: "low", targetWaistY: 735 } };
+  assert.equal(waistOverlap(crop, low).waistbandInFront, false);
+  assert.equal(waistOverlap(crop, high).waistbandInFront, true);
+  assert.equal(waistOverlap(long, high).waistbandInFront, false);
+  assert.equal(waistOverlap(long, high, "tucked").hideTorsoBelow, 660);
+  assert.equal(waistOverlap(crop, high, "untucked").waistbandInFront, false);
+  assert.equal(waistOverlap(long, undefined, "tucked").waistbandInFront, false);
+  assert.equal(long.structure.targetHemY, 950);
+});
 
 test("a dress replaces both separates and preserves outerwear", () => {
   const layers = { Tops: "shirt", Bottoms: "jeans", Outerwear: "coat" };

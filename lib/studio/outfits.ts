@@ -3,11 +3,31 @@ export type GarmentCategory = (typeof garmentCategories)[number];
 
 export interface AvatarLayer {
   src: string;
+  fitting?: unknown;
   underlayerClip?: string;
   x: number;
   y: number;
   width: number;
   height: number;
+}
+
+function structure(result: unknown) {
+  if (!result || typeof result !== "object" || !("structure" in result)) return;
+  if (result.structure && typeof result.structure === "object") return result.structure as Record<string, unknown>;
+}
+
+// The waist decision belongs to the combination. Never bake it into either PNG.
+export function waistOverlap(top: unknown, bottom: unknown, tuck: "auto" | "tucked" | "untucked" = "auto") {
+  const shirt = structure(top);
+  const pants = structure(bottom);
+  const waist = pants?.targetWaistY;
+  if (!shirt || typeof waist !== "number" || !Number.isFinite(waist) || tuck === "untucked") {
+    return { waistbandInFront: false };
+  }
+  if (tuck === "tucked") return { waistbandInFront: true, hideTorsoBelow: waist + 30 };
+  const short = ["micro-cropped", "cropped", "waist-length"].includes(String(shirt.targetRange));
+  return { waistbandInFront: short && pants?.waistRise === "high" &&
+    typeof shirt.targetHemY === "number" && shirt.targetHemY >= waist - 12 };
 }
 
 export interface GarmentMetadata {

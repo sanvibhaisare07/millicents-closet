@@ -131,7 +131,7 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
           const layer = fittings.find(item => item.id === id)?.result;
           return layer?.status === "ready" && layer.asset ?
             { src: layer.asset, x: 0, y: 0, width: avatar.width, height: avatar.height,
-              underlayerClip: underlayerClip(layer.result) } : undefined;
+              fitting: layer.result, underlayerClip: underlayerClip(layer.result) } : undefined;
         }} />
       <section className="fashion-dressing" aria-label="Create a look">
         <div className="studio-workspace">

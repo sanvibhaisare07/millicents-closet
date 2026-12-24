@@ -3,6 +3,7 @@ import base from "@/assets/millicents-closet-assets/doll/base.png";
 import baseVisibility from "@/assets/millicents-closet-assets/doll/base-visibility.png";
 import visibility from "@/assets/millicents-closet-assets/doll/garment-visibility.png";
 import calibration from "@/lib/fitting/avatar.json";
+import { waistOverlap } from "@/lib/studio/outfits";
 import type { AvatarAppearance, AvatarLayer, GarmentCategory, SelectedGarmentLayers } from "@/lib/studio/outfits";
 
 const defaultAppearance: AvatarAppearance = {
@@ -25,11 +26,13 @@ const garmentOrder: GarmentCategory[] = ["Bottoms", "Tops", "Dresses", "Outerwea
 export default function Avatar({
   appearance = defaultAppearance,
   layers = {},
+  tuck = "auto",
   resolveFitting,
   onFittingError,
 }: {
   appearance?: AvatarAppearance;
   layers?: SelectedGarmentLayers;
+  tuck?: "auto" | "tucked" | "untucked";
   resolveFitting?: (id: string) => AvatarLayer | undefined;
   onFittingError?: (asset: string) => void;
 }) {
@@ -38,6 +41,10 @@ export default function Avatar({
     return [category, id ? resolveFitting?.(id) : undefined] as const;
   });
   const outerClip = fittedLayers.find(([slot]) => slot === "Outerwear")?.[1]?.underlayerClip;
+  const overlap = waistOverlap(fittedLayers[1][1]?.fitting, fittedLayers[0][1]?.fitting, tuck);
+  if (overlap.waistbandInFront) {
+    [fittedLayers[0], fittedLayers[1]] = [fittedLayers[1], fittedLayers[0]];
+  }
   const orderedLayers = [
     ["shadow", appearance.shadow],
     ["base", appearance.base],
@@ -53,6 +60,9 @@ export default function Avatar({
         const fitted = fittedLayers.some(([slot]) => slot === name);
         const mask = appearance !== defaultAppearance ? undefined
           : name === "base" ? baseVisibility.src : fitted ? visibility.src : undefined;
+        // The actual waistband alpha is the front edge. For an explicit tuck,
+        // hide excess central cloth below it while leaving sleeve panels visible.
+        const cut = name === "Tops" && mask && overlap.hideTorsoBelow;
         return layer && <Image key={fitted ? `${name}:${layer.src}` : name} alt="" src={layer.src}
           width={layer.width} height={layer.height}
           unoptimized loading={name === "base" ? "eager" : undefined} data-avatar-layer={name}
@@ -64,6 +74,11 @@ export default function Avatar({
             height: 100 * layer.height / appearance.height + "%",
             clipPath: name === "Tops" || name === "Dresses" ? outerClip : undefined,
             ...(mask ? { maskImage: `url(${mask})`, maskMode: "alpha", maskSize: "100% 100%", maskRepeat: "no-repeat" } : {}),
+            ...(cut ? {
+              maskImage: `url(${mask}), linear-gradient(black, black)`,
+              maskComposite: "subtract", maskPosition: "0 0, 47% 100%",
+              maskSize: `100% 100%, 50% ${100 * (1 - cut / appearance.height)}%`,
+            } : {}),
           }} />
       })}
     </div>

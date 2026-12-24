@@ -11,6 +11,7 @@ from .engine import ALGORITHM, fit_garment
 from .profiles import FitError, PROFILES
 from .proportions import fitting_hints
 from .surfaces import front_surface
+from .lower import PANTS, refine_inseam
 
 
 def annotated(image, landmarks, mesh_nodes, triangles, regions=()):
@@ -37,8 +38,33 @@ def avatar_preview(layer: Image.Image) -> Image.Image:
     return Image.alpha_composite(avatar_photo(), visible)
 
 
-def inspection(output, result, cutout, original):
+def outfit_views(output, result, bottom, tucked):
+    metadata = json.loads((bottom / "result.json").read_text(encoding="utf-8"))
+    lower = metadata["structure"]
+    upper = result.metadata["structure"]
+    if lower.get("category") != "Bottoms" or metadata["avatarVersion"] != result.metadata["avatarVersion"]:
+        raise ValueError("Choose a bottom inspected on the same avatar.")
+    waist = lower["targetWaistY"]
+    overlap = tucked or (lower["waistRise"] == "high" and
+                         upper.get("targetRange") in ("micro-cropped", "cropped", "waist-length")
+                         and upper["targetHemY"] >= waist-12)
+    with Image.open(bottom / "fitted.png") as image:
+        pants = image.convert("RGBA")
+    shirt = result.image.copy()
+    pants.save(output / "bottom.png")
+    ImageChops.multiply(shirt.getchannel("A"), pants.getchannel("A")).save(output / "waist-overlap.png")
+    if tucked:
+        w, h = shirt.size
+        shirt.paste((0, 0, 0, 0), (round(.235*w), waist+30, round(.735*w), h))
+    stack = (shirt, pants) if overlap else (pants, shirt)
+    avatar_preview(Image.alpha_composite(*stack)).save(output / "outfit.png")
+    return {"backToFront": ["top", "bottom"] if overlap else ["bottom", "top"], "tucked": tucked}
+
+
+def inspection(output, result, cutout, original, bottom=None, tucked=False):
     family = result.metadata.get("resolvedProfile", result.metadata["profile"])
+    if family in PANTS | {"bottom"}:
+        cutout = refine_inseam(cutout)
     front, rear = front_surface(cutout, family, result.mesh.source_landmarks)
     front.getchannel("A").save(output / "front-mask.png")
     rear.save(output / "rear-mask.png")
@@ -49,10 +75,22 @@ def inspection(output, result, cutout, original):
     length_overlay(avatar_preview(result.image)).save(output / "length-lines.png")
     files = (["original"] if original else []) + [
         "processed", "mask", "front-mask", "rear-mask", "source-mesh", "target-mesh",
-        "length-lines", "fitted", "body-coverage", "visible-base", "preview"]
+        "avatar-landmarks", "length-lines", "fitted", "body-coverage", "visible-base", "preview"]
+    details = {"anchorsPx": length_anchors(), **result.metadata}
+    if bottom:
+        details["overlap"] = outfit_views(output, result, bottom, tucked)
+        files += ["bottom", "waist-overlap", "outfit"]
+    contours = result.metadata.get("targetLegContours")
+    if contours:
+        legs = avatar_preview(result.image)
+        draw = ImageDraw.Draw(legs)
+        for index in range(1, 5):
+            draw.line([(row[index], row[0]) for row in contours],
+                      fill="#1ba595" if index < 3 else "#b45376", width=3)
+        legs.save(output / "leg-seams.png")
+        files.append("leg-seams")
     figures = "".join(f'<figure><figcaption>{name}</figcaption><a href="{name}.png">'
                       f'<img alt="{name}" src="{name}.png"></a></figure>' for name in files)
-    details = {"anchorsPx": length_anchors(), **result.metadata}
     page = f"""<!doctype html><meta charset="utf-8"><title>Fit inspection</title>
     <style>body{{font:16px system-ui;margin:2em}}section{{display:flex;flex-wrap:wrap}}
     figure{{margin:8px}}img{{width:270px;height:440px;object-fit:contain;background:#e6dcd2}}
@@ -64,7 +102,7 @@ def inspection(output, result, cutout, original):
 
 
 def run(profile: str, original: Path | None, processed: Path, mask: Path, landmarks: Path | None, output: Path,
-        metadata: Path | None = None):
+        metadata: Path | None = None, bottom: Path | None = None, tucked=False):
     output.mkdir(parents=True, exist_ok=True)
     if original:
         with Image.open(original) as photo:
@@ -89,7 +127,7 @@ def run(profile: str, original: Path | None, processed: Path, mask: Path, landma
                                                              for name in required}, indent=2), encoding="utf-8")
     with Image.open(processed) as cutout:
         annotated(cutout, mesh.source_landmarks, mesh.source, mesh.triangles, mesh.region_lengths).save(output / "source-mesh.png")
-        inspection(output, result, cutout.convert("RGBA"), original)
+        inspection(output, result, cutout.convert("RGBA"), original, bottom, tucked)
     annotated(avatar_photo(), mesh.target_landmarks, mesh.target, mesh.triangles,
               mesh.region_lengths).save(output / "target-mesh.png")
     result.image.save(output / "fitted.png")
@@ -104,10 +142,13 @@ if __name__ == "__main__":
     parser.add_argument("mask", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--original", type=Path)
+    parser.add_argument("--bottom", type=Path, help="Output folder of an inspected bottom to combine with this top.")
+    parser.add_argument("--tucked", action="store_true", help="Inspect an explicit tuck with --bottom.")
     parser.add_argument("--metadata", type=Path, help="Wardrobe row or evaluator result.json for recognition and length hints.")
     parser.add_argument("--landmarks", type=Path, help="Optional correction JSON with two normalized points per required row.")
     args = parser.parse_args()
     try:
-        run(args.profile, args.original, args.processed, args.mask, args.landmarks, args.output, args.metadata)
+        run(args.profile, args.original, args.processed, args.mask, args.landmarks, args.output, args.metadata,
+            args.bottom, args.tucked)
     except FitError as error:
         parser.exit(1, str(error) + "\n")
