@@ -153,6 +153,12 @@ def extract_sleeves(alpha: Image.Image, *, off_shoulder: bool = False) -> Sleeve
         # Below the seam use the observed central span to exclude a flared hem.
         inside = np.array([span if span is not None else (-1, width) for span in spans])
         beyond &= (yy < join) | (side * (xx - inside[yy, index]) > 1)
+        # Do not let side ties disconnected from the sleeve drive its angle.
+        # The torso trim panel below still samples these pixels.
+        occupied = np.bincount(yy[beyond], minlength=height) > 0
+        gaps = np.flatnonzero(~occupied[join:-1] & ~occupied[join+1:])
+        if len(gaps):
+            beyond &= yy < join + gaps[0]
         points = np.column_stack((xx[beyond], yy[beyond]))
         if len(points) < .022 * body_width ** 2:
             raise FitError("A sleeve is folded, cropped, or hidden in the mask.")

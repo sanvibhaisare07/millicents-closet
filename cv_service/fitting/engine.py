@@ -114,7 +114,7 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         raise FitError("The mask does not isolate a garment from its background. Reprocess the photo in Wardrobe.", "segmentation")
     resolved, mesh = garment_mesh(alpha, profile, correction, hints)
     front, rear = front_surface(cutout, resolved, mesh.source_landmarks)
-    if rear.getbbox() and "neckline" in mesh.source_landmarks:
+    if resolved == "tee" and rear.getbbox() and "neckline" in mesh.source_landmarks:
         # Replace the rear edge used for initial detection with the visible seam.
         seam = mesh.source_landmarks["neckline"].copy()
         for point in seam:
@@ -148,7 +148,8 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         "processedAt": datetime.now(timezone.utc).isoformat(),
     }
     if mesh.proportions:
-        metadata["surface"] = {"method": "paired-binding" if rear.getbbox() else "source-alpha",
+        method = "strap-ridges" if resolved == "camisole" else rear.info.get("method", "paired-binding")
+        metadata["surface"] = {"method": method if rear.getbbox() else "source-alpha",
                                "rearBounds": rear.getbbox(), "rearPixels": int((np.asarray(rear) >= 128).sum())}
         metadata["structure"] = mesh.proportions.structure
         metadata["measurements"] = mesh.proportions.measurements

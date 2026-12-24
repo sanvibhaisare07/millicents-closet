@@ -7,6 +7,28 @@ from cv_service.fitting.surfaces import front_surface
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_only_strap_with_a_sustained_split_loses_a_ridge(self):
+        cloth = np.zeros((120, 120, 4), dtype=np.uint8)
+        cloth[10:50, 8:15] = cloth[10:50, 104:111] = [42, 33, 30, 255]
+        cloth[16:44, 11] = [192, 188, 180, 172]
+        cloth[50:99, 8:112] = [42, 33, 30, 255]
+        anchors = {**self.shoulders, "neckline": self.shoulders["shoulder"] + [0, 50]}
+        front, rear = front_surface(Image.fromarray(cloth), "camisole", anchors)
+        self.assertEqual(rear.getpixel((9, 25)), 255)
+        self.assertEqual(front.getpixel((13, 25))[3], 255)
+        np.testing.assert_array_equal(np.asarray(front)[:, 100:], cloth[:, 100:])
+        np.testing.assert_array_equal(np.asarray(front)[50:], cloth[50:])
+
+    def test_collar_label_needs_continuous_flanking_fabric(self):
+        p = np.array(self.collar(single=True))
+        p[10:, :, :3] = 100
+        p[20:22, 54:66, :3] = 200
+        for changed in (False, True):
+            if changed:
+                p[23:, :, :3] = 220
+            front, _ = front_surface(Image.fromarray(p), "tee", self.shoulders)
+            self.assertEqual(front.getpixel((60, 20))[3], 255 if changed else 0)
+
     shoulders = {"shoulder": np.array([[10., 10.], [110., 10.]])}
 
     def collar(self, *, striped=False, single=False):

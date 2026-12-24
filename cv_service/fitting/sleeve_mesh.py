@@ -23,6 +23,14 @@ def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, bod
         axis = unit(shoulder - pit)
         normal = side * np.array((-axis[1], axis[0]))
         sector = float(np.clip(sleeve.stations[-1] + .38, 1.32, 2.19))
+        # Guide a small fitted cuff toward the upper arm normal. Retain
+        # greater sweep and width for loose and gathered sleeves.
+        arm = np.array([body[f"upperArmOuter{name}"], body[f"upperArmInner{name}"]])
+        direction = unit(arm.mean(axis=0) - shoulder)
+        outward = side * np.array([direction[1], -direction[0]])
+        angle_to_arm = np.arccos(np.clip(axis @ outward, -1, 1))
+        fitted = np.interp(sleeve.length * scale, [65, 102], [.76, 0])
+        sector += fitted * (angle_to_arm - sector)
         root_radius = np.linalg.norm(shoulder - pit)
         cuff_width = float(np.clip(sleeve.length * scale, 54, 104))
         source_root = np.linalg.norm(sleeve.sections[0][0] - sleeve.sections[0][1])
@@ -30,7 +38,8 @@ def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, bod
         for source, station in zip(sleeve.sections[1:], sleeve.stations[1:]):
             progress = station / sleeve.stations[-1]
             angle = progress * sector
-            relative_scale = (1 - progress) * root_radius / source_root + progress * cuff_width / sleeve.length
+            blend = progress * progress * (3 - 2 * progress)
+            relative_scale = (1 - blend) * root_radius / source_root + blend * cuff_width / sleeve.length
             radius = np.linalg.norm(source[0] - source[1]) * relative_scale
             outer = pit + radius * (np.cos(angle) * axis + np.sin(angle) * normal)
             sections.append(np.array((outer, pit)))
