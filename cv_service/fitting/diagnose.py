@@ -10,8 +10,6 @@ from .calibration import avatar_photo, calibration_preview, garment_visibility, 
 from .engine import ALGORITHM, fit_garment
 from .profiles import FitError, PROFILES
 from .proportions import fitting_hints
-from .surfaces import front_surface
-from .lower import PANTS, refine_inseam
 
 
 def annotated(image, landmarks, mesh_nodes, triangles, regions=()):
@@ -63,9 +61,11 @@ def outfit_views(output, result, bottom, tucked):
 
 def inspection(output, result, cutout, original, bottom=None, tucked=False):
     family = result.metadata.get("resolvedProfile", result.metadata["profile"])
-    if family in PANTS | {"bottom"}:
-        cutout = refine_inseam(cutout)
-    front, rear = front_surface(cutout, family, result.mesh.source_landmarks)
+    surface = result.wearable
+    front, rear = surface.image, surface.rear
+    surface.interior.save(output / "interior.png")
+    surface.openings.save(output / "openings.png")
+    front.save(output / "wearable.png")
     front.getchannel("A").save(output / "front-mask.png")
     rear.save(output / "rear-mask.png")
     layer = ImageChops.multiply(result.image.getchannel("A"), garment_visibility())
@@ -74,7 +74,7 @@ def inspection(output, result, cutout, original, bottom=None, tucked=False):
     ImageChops.multiply(base, ImageOps.invert(layer)).save(output / "visible-base.png")
     length_overlay(avatar_preview(result.image)).save(output / "length-lines.png")
     files = (["original"] if original else []) + [
-        "processed", "mask", "front-mask", "rear-mask", "source-mesh", "target-mesh",
+        "processed", "mask", "front-mask", "rear-mask", "interior", "openings", "wearable", "source-mesh", "target-mesh",
         "avatar-landmarks", "length-lines", "fitted", "body-coverage", "visible-base", "preview"]
     details = {"anchorsPx": length_anchors(), **result.metadata}
     if bottom:

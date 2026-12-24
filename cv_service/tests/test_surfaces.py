@@ -3,6 +3,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
+from cv_service.fitting.wearable import opening_mask, return_edge
 from cv_service.fitting.surfaces import front_surface
 
 
@@ -57,3 +58,26 @@ class SurfaceTests(unittest.TestCase):
             front, rear = front_surface(photo, family, self.shoulders)
             self.assertIsNone(rear.getbbox())
             self.assertEqual(front.tobytes(), photo.tobytes())
+
+    def test_openings_preserve_empty_inseam_and_enclosed_hole(self):
+        mask = np.zeros((90, 80), np.uint8)
+        mask[5:86, 10:70] = 255
+        mask[45:, 35:45] = mask[15:20, 22:28] = 0
+        openings = np.asarray(opening_mask(Image.fromarray(mask)))
+        np.testing.assert_array_equal(openings[5:86, 10:70], 255-mask[5:86, 10:70])
+        self.assertFalse(openings[:, :10].any())
+
+    def test_return_requires_a_converging_inner_seam_and_keeps_trim(self):
+        cloth = np.zeros((120, 120, 4), np.uint8)
+        cloth[:80] = [145, 130, 120, 255]
+        cloth[74:80, :, :3] = 55
+        args = (np.array([10, 76]), np.array([110, 76]), 12)
+        self.assertIsNone(return_edge(cloth, *args, hem=True))
+        cloth[74:80, :, :3] = [145, 130, 120]
+        for x in range(25, 96):
+            cloth[80-round(6*(1-((x-60)/35)**2)):80, x, :3] = 55
+        cloth[80:103, 5:9] = 255
+        patch = return_edge(cloth, *args, hem=True)
+        self.assertEqual(patch[77, 60], 255)
+        self.assertFalse(patch[:, :10].any())
+        self.assertFalse(patch[:74].any())

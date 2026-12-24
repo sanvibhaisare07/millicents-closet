@@ -172,15 +172,130 @@ def _straps(cutout, landmarks):
     return Image.fromarray(pixels), Image.fromarray(rear)
 
 
+def _v_seam(cutout, shoulders):
+    """A shallow back rim with a compact tag above two matching diagonal seams."""
+    span = np.ptp(shoulders[:, 0])
+    cx = round(shoulders[:, 0].mean())
+    radius = round(.38*span)
+    if span < 60 or cx-radius < 0 or cx+radius >= cutout.width:
+        return
+    alpha = np.asarray(cutout.getchannel("A"))
+    cols = alpha[:, cx-radius:cx+radius+1] >= 128
+    if not cols.any(axis=0).all():
+        return
+    rim = cols.argmax(axis=0)
+    y = int(np.median(rim[radius-2:radius+3]))
+    if y+.5*span >= cutout.height or not .04*span < y-rim.min() < .15*span:
+        return
+    luma = np.asarray(cutout.convert("L"), float)
+    band = luma[y+2:y+round(.085*span), cx-radius//2:cx+radius//2+1]
+    hits = abs(band-np.median(band, axis=1, keepdims=True)) > 36
+    if sum(.055*span <= len(xs) <= .16*span and np.ptp(xs) <= 1.45*len(xs)
+           and abs(xs.mean()-radius//2) < .04*span for xs in map(np.flatnonzero, hits)) < 2:
+        return
+    # Test symmetric slopes. Require consistent evidence well away from
+    # both the apex and the outer edge, on both sides independently.
+    dx = np.arange(round(.035*span), round(.215*span))
+    step = max(1, round(.017*span))
+    best = .58
+    edge = None
+    for slope in np.linspace(.68, 1.34, 15):
+        for apex in range(y+round(.24*span), y+round(.43*span), step):
+            yy = np.rint(apex-slope*dx).astype(int)
+            if yy.min() < y+step:
+                continue
+            xx = cx + np.array([[-1], [1]])*dx
+            contrast = luma[yy+step, xx]-luma[yy-step, xx]
+            support = np.min(((contrast > 7) & (contrast < 55)).mean(axis=1))
+            if support > best:
+                best = support
+                edge = apex-slope*np.abs(np.arange(-radius, radius+1))
+    if edge is None:
+        return
+    # Join the observed shoulder peaks rather than extending the V
+    # into the straps. Taper the outer slopes to meet the back edge.
+    for direction in (-1, 1):
+        indices = radius + direction*np.arange(radius+1)
+        peak = np.argmin(rim[indices])
+        if peak < .20*span:
+            return
+        side = indices[peak//2:]
+        join = np.clip((np.arange(len(side)) / (peak-peak//2)), 0, 1)
+        edge[side] -= join**2 * (edge[indices[peak]]-rim[indices[peak]])
+        edge[indices[peak:]] = rim[indices[peak:]]
+    mask = np.zeros_like(alpha)
+    for x, start, stop in zip(range(cx-radius, cx+radius+1), rim, edge):
+        if stop > start:
+            mask[:int(stop), x] = alpha[:int(stop), x]
+            mask[int(stop), x] = round(alpha[int(stop), x]*(stop % 1))
+    return Image.fromarray(mask)
+
+
+def _crew_seam(cutout, shoulders):
+    """Locate a second, converging seam inside a shallow round back rim."""
+    width = np.ptp(shoulders[:, 0])
+    cx = round(shoulders[:, 0].mean())
+    radius = round(.22*width)
+    if radius < 14 or cx-radius < 0 or cx+radius >= cutout.width:
+        return
+    x = np.arange(cx-radius, cx+radius+1)
+    alpha = np.asarray(cutout.getchannel("A"))
+    solid = alpha[:, x] >= 128
+    if not solid.any(axis=0).all():
+        return
+    rim = solid.argmax(axis=0)
+    u = (x-cx)/radius
+    middle = abs(u) < .25
+    rise = np.median(rim[middle])-np.array([rim[:radius//4].min(), rim[-radius//4:].min()])
+    if min(rise) < .014*width or max(rise) > .068*width or np.ptp(rise) > .029*width:
+        return
+    light = np.asarray(cutout.convert("L"), float)
+    gap = max(2, round(.022*width))
+    if rim.max()+.12*width+gap >= cutout.height:
+        return
+    # Look for a seam valley narrower than the binding, curving up
+    # independently of any horizontal stripes. Reject strong panel changes.
+    candidates = []
+    edge = np.convolve(np.pad(rim, 2, mode="edge"), np.ones(5)/5, mode="valid")
+    for depth in range(max(3, round(.035*width)), round(.10*width)+1):
+        curve = edge + depth*(1-u*u)
+        y = np.rint(curve).astype(int)
+        back, seam, face = (light[y+d, x] for d in (-gap, 0, gap))
+        valid = (y-gap >= rim) & (abs(face-back) < 42) & (alpha[y, x] > 210)
+        evidence = valid & (face-seam >= 7) & (back-seam >= 3)
+        supports = [evidence[zone].mean() for zone in
+                    (middle, (u < -.25) & (u > -.82), (u > .25) & (u < .82))]
+        if min(supports) >= .28 and evidence.mean() >= .39:
+            candidates.append((evidence.sum(), curve))
+    if not candidates:
+        return
+    curve = max(candidates, key=lambda c: c[0])[1]
+    out = np.zeros_like(alpha)
+    for col, start, end in zip(x, rim, curve):
+        stop = max(start, end - .5)
+        out[:int(stop), col] = alpha[:int(stop), col]
+        out[int(stop), col] = round(alpha[int(stop), col]*(stop % 1))
+    return Image.fromarray(out)
+
+
 def front_surface(cutout, family, landmarks):
     if family == "camisole":
         return _straps(cutout, landmarks)
     rear = rear_binding_mask(cutout, family, landmarks)
     if family == "tee" and not rear.getbbox() and "shoulder" in landmarks:
+        vee = _v_seam(cutout, landmarks["shoulder"])
         label = _tagged_collar(cutout, landmarks["shoulder"])
-        if label is not None:
+        if vee is not None:
+            rear = vee
+            rear.info["method"] = "converging-v-seam"
+        elif label is not None:
             rear = label
             rear.info["method"] = "scoop-label"
+        else:
+            seam = _crew_seam(cutout, landmarks["shoulder"])
+            if seam is not None:
+                rear = seam
+                rear.info["method"] = "converging-crew-seam"
     if rear.getbbox() is None:
         return cutout, rear
     front = cutout.copy()

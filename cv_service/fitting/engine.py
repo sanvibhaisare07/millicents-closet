@@ -11,12 +11,13 @@ from PIL import Image, UnidentifiedImageError
 from ..config import OUTPUT_EDGE
 from ..images import png_bytes
 from ..segmentation import shoulder_structure
-from .surfaces import front_surface
+from .wearable import Wearable, wearable_surface
+from PIL import ImageChops
 from .coverage import inspect_coverage
 from .calibration import AVATAR, AVATAR_SIZE, ROOT
 from .landmarks import extract
-from .lower import PANTS, SKIRTS, lower_mesh, refine_inseam
-from .mesh import Mesh, build_mesh, fitting_image, project_node
+from .lower import PANTS, SKIRTS, lower_mesh
+from .mesh import Mesh, build_mesh, fitting_image
 from .profiles import FitError, SLEEVED_PROFILES
 from .proportions import measure
 from .bodice import BODICES, OUTER, bodice_mesh, underlayer_outline
@@ -32,6 +33,7 @@ class FittedGarment:
     image: Image.Image
     mesh: Mesh
     metadata: dict
+    wearable: Wearable
 
     @property
     def png(self) -> bytes:
@@ -112,24 +114,10 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     coverage = (np.asarray(alpha) >= 128).mean()
     if not .015 < coverage < .995:
         raise FitError("The mask does not isolate a garment from its background. Reprocess the photo in Wardrobe.", "segmentation")
-    if profile in PANTS | {"bottom"}:
-        cutout = refine_inseam(cutout)
-        alpha = cutout.getchannel("A")
-    resolved, mesh = garment_mesh(alpha, profile, correction, hints)
-    front, rear = front_surface(cutout, resolved, mesh.source_landmarks)
-    if resolved == "tee" and rear.getbbox() and "neckline" in mesh.source_landmarks:
-        # Replace the rear edge used for initial detection with the visible seam.
-        seam = mesh.source_landmarks["neckline"].copy()
-        for point in seam:
-            column = np.flatnonzero(np.asarray(rear)[:, round(point[0])])
-            if len(column):
-                point[1] = column[-1] + 1
-        mesh.source_landmarks["neckline"] = seam
-        mesh.target_landmarks["neckline"] = np.array([
-            project_node(point, mesh.source, mesh.target, mesh.triangles) for point in seam])
-        if mesh.proportions:
-            m = mesh.proportions.measurements
-            m["necklineToHem"] = float(m["hemY"] - seam[:, 1].mean())
+    wearable = wearable_surface(cutout, profile, correction, hints)
+    front = wearable.image
+    visible = ImageChops.subtract(front.getchannel("A"), wearable.interior)
+    resolved, mesh = garment_mesh(visible, profile, correction, hints)
     try:
         fitted, validation = fitting_image(front, mesh)
         if mesh.proportions:
@@ -150,10 +138,8 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         "elapsedMs": round((perf_counter() - start) * 1000),
         "processedAt": datetime.now(timezone.utc).isoformat(),
     }
+    metadata["surface"] = wearable.evidence
     if mesh.proportions:
-        method = "strap-ridges" if resolved == "camisole" else rear.info.get("method", "paired-binding")
-        metadata["surface"] = {"method": method if rear.getbbox() else "source-alpha",
-                               "rearBounds": rear.getbbox(), "rearPixels": int((np.asarray(rear) >= 128).sum())}
         metadata["structure"] = mesh.proportions.structure
         metadata["measurements"] = mesh.proportions.measurements
     if mesh.lower:
@@ -171,4 +157,4 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         outline = underlayer_outline(fitted, mesh)
         if outline:
             metadata["underlayerOutline"] = outline
-    return FittedGarment(fitted, mesh, metadata)
+    return FittedGarment(fitted, mesh, metadata, wearable)
