@@ -3,6 +3,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
+from cv_service.fitting.edges import clean_edges
 from cv_service.fitting.wearable import opening_mask, return_edge
 from cv_service.fitting.surfaces import front_surface
 
@@ -81,3 +82,20 @@ class SurfaceTests(unittest.TestCase):
         self.assertEqual(patch[77, 60], 255)
         self.assertFalse(patch[:, :10].any())
         self.assertFalse(patch[:74].any())
+
+    def test_edge_unmixing_preserves_alpha_thin_details_and_contrast_trim(self):
+        for fabric, matte in [(22, 246), (246, 22)]:
+            raw = np.zeros((12, 16, 4), np.uint8)
+            raw[:, :, :3] = matte
+            raw[:, 6:10] = [fabric]*3+[255]
+            raw[:, 5] = [134, 134, 134, 128]
+            raw[:, 10] = [240, 50, 80, 121]
+            raw[:, 1] = [122, 100, 90, 180]
+            photo = Image.fromarray(raw)
+            refined, stats = clean_edges(photo, photo)
+            result = np.array(refined)
+            self.assertEqual(stats["correctedPixels"], 12)
+            np.testing.assert_array_equal(result[:, :, 3], raw[:, :, 3])
+            np.testing.assert_array_equal(result[:, 5, :3], fabric)
+            np.testing.assert_array_equal(result[:, 6:], raw[:, 6:])
+            np.testing.assert_array_equal(result[:, :5], raw[:, :5])

@@ -11,6 +11,7 @@ from PIL import Image, UnidentifiedImageError
 from ..config import OUTPUT_EDGE
 from ..images import png_bytes
 from ..segmentation import shoulder_structure
+from .edges import clean_edges
 from .wearable import Wearable, wearable_surface
 from PIL import ImageChops
 from .coverage import inspect_coverage
@@ -115,6 +116,8 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     if not .015 < coverage < .995:
         raise FitError("The mask does not isolate a garment from its background. Reprocess the photo in Wardrobe.", "segmentation")
     wearable = wearable_surface(cutout, profile, correction, hints)
+    if profile not in OUTER and (profile not in BODICES or profile == "asymmetric"):
+        wearable.image, wearable.evidence["edges"] = clean_edges(wearable.image, cutout)
     front = wearable.image
     visible = ImageChops.subtract(front.getchannel("A"), wearable.interior)
     resolved, mesh = garment_mesh(visible, profile, correction, hints)
