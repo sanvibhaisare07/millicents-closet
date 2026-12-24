@@ -89,7 +89,11 @@ def return_edge(pixels, start, end, depth, *, hem=False):
     u = (x-left[0])/span
     middle = (u > .31) & (u < .69)
     wings = (u < .16) | (u > .84)
-    if matched[middle].mean() < .78 or matched[wings].mean() > .48:
+    # An angled cuff may converge at just the underarm end. Require
+    # support at its centre and an actual taper on the other side.
+    one_sided = (not hem and min(matched[u < .16].mean(), matched[u > .84].mean()) <= .2
+                 and np.median(width[middle]) > np.median(np.where(matched, width, 0)[wings]))
+    if matched[middle].mean() < .78 or (matched[wings].mean() > .48 and not one_sided):
         return
     if np.median(width[middle & matched]) < max(2, depth*.16):
         return
@@ -106,6 +110,11 @@ def return_edge(pixels, start, end, depth, *, hem=False):
         return
     result = np.zeros(pixels.shape[:2], np.uint8)
     take = matched[:, None] & (offsets[None, :]+depth > seam[:, None]) & solid
+    # Include the translucent fringe of the same return. Stop at
+    # the first clear pixel to avoid concealing a separate thread.
+    beyond = (offsets[None, :]+depth > last[:, None])
+    clear = np.maximum.accumulate(beyond & (strip[:, :, 3] == 0), axis=1)
+    take |= matched[:, None] & beyond & ~clear
     result[y[take], np.broadcast_to(x[:, None], y.shape)[take]] = strip[:, :, 3][take]
     return result
 

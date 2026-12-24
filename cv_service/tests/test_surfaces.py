@@ -126,3 +126,15 @@ class SurfaceTests(unittest.TestCase):
         validation = {"coverage": {"review": ["new disconnected cloth"]}}
         with self.assertRaisesRegex(FitError, "separated"):
             quality_gates(surface, layer, validation, blank, image.getchannel("A"))
+
+    def test_angled_cuff_can_narrow_at_one_end_without_clipping_a_thread(self):
+        pixels = np.zeros((60, 100, 4), np.uint8)
+        pixels[:43] = [141, 130, 124, 255]
+        pixels[39:43, :75, :3] = 53
+        pixels[43, :75] = [75, 68, 65, 89]
+        pixels[46, 46] = [76, 71, 60, 80]
+        args = (np.array([0, 41]), np.array([99, 41]), 8)
+        patch = return_edge(pixels, *args)
+        self.assertEqual(patch[43, 46], 89)
+        self.assertEqual(patch[46, 46], 0)
+        self.assertIsNone(return_edge(pixels, *args, hem=True))
