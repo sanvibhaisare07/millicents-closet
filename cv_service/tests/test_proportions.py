@@ -7,7 +7,7 @@ from cv_service.fitting.engine import fit_garment
 from cv_service.fitting.coverage import inspect_coverage
 from cv_service.fitting.profiles import FitError
 from cv_service.fitting.landmarks import extract
-from cv_service.fitting.proportions import measure
+from cv_service.fitting.proportions import length_ranges, measure
 from cv_service.fitting.sleeves import extract_sleeves
 from cv_service.images import png_bytes
 
@@ -38,6 +38,19 @@ def shirt(end, sleeve=0):
 
 
 class ProportionTests(unittest.TestCase):
+    def test_six_rendered_shirts_keep_their_hems_in_the_requested_bands(self):
+        for end, (name, (start, stop)) in zip((100, 117, 134, 160, 200, 265), length_ranges().items(), strict=True):
+            with self.subTest(length=name):
+                result = fitted(shirt(end), "tee")
+                validation = result.metadata["validation"]
+                self.assertEqual(result.metadata["structure"]["targetRange"], name)
+                coverage = validation["coverage"]
+                self.assertTrue(start <= coverage["centerHemY"] <= stop)
+                self.assertEqual(coverage["armContact"], [True, True])
+                self.assertEqual(coverage["shoulderContact"], [True, True])
+                self.assertGreater(coverage["bands"]["bust"]["fraction"], .95)
+                self.assertIn("rightSleeve", validation["regionalScale"])
+
     def test_coverage_is_length_and_family_specific(self):
         for end, waist in ((124, False), (173, True)):
             result = fitted(tank(end), "tank")
