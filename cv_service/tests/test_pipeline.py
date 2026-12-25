@@ -25,6 +25,28 @@ class VisionTests(unittest.TestCase):
             confirm_top_structure(prediction, mask)
             self.assertEqual(prediction["subcategory"], "Tank Top" if wearer else "T-shirt")
 
+    def test_skirt_needs_two_cuffs_and_competing_top_evidence_to_change_category(self):
+        mask = Image.new("L", (280, 360))
+        draw = ImageDraw.Draw(mask)
+        draw.rectangle((20, 20, 260, 260), 255)
+        scores = [{"label": "Bottoms", "similarity": .31}, {"label": "Tops", "similarity": .29}]
+        prediction = {"category": "Bottoms", "subcategory": "Skirt", "scores": scores, "reviewReason": None}
+        confirm_top_structure(prediction, mask)
+        self.assertEqual(prediction["category"], "Bottoms")
+        draw.rectangle((20, 220, 59, 332), 255)
+        draw.rectangle((218, 220, 260, 332), 255)
+        confirm_top_structure(prediction, mask)
+        self.assertEqual(prediction["subcategory"], "Off-Shoulder Top")
+        self.assertEqual(prediction["category"], "Tops")
+
+    def test_a_cropped_detail_is_not_a_strapless_top(self):
+        mask = Image.new("L", (240, 340))
+        ImageDraw.Draw(mask).rectangle((0, 34, 239, 339), 255)
+        pred = {"category": "Tops", "subcategory": "Strapless Top", "scores": [], "reviewReason": None}
+        confirm_top_structure(pred, mask)
+        self.assertIsNone(pred["subcategory"])
+        self.assertIn("hem", pred["reviewReason"])
+
     def test_dark_shades_keep_chromatic_dyes(self):
         for rgb, name in [((69, 47, 39), "Chocolate"), ((27, 37, 56), "Navy"),
                           ((36, 34, 35), "Black"), ((61, 60, 61), "Charcoal")]:

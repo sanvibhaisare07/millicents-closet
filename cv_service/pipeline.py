@@ -1,6 +1,7 @@
 """Coordinate original-pixel extraction, recognition, and generated names."""
 from dataclasses import dataclass
 
+import numpy as np
 from PIL import Image
 
 from .bundled_sources import intact_bundled_source
@@ -9,6 +10,7 @@ from .colour import dominant_palette
 from .config import CLIP_REVISION, THUMBNAIL_EDGE
 from .download_models import checked_models
 from .images import PhotoError, decode_photo, png_bytes
+from .fitting.hanging import outline
 from .fitting.landmarks import extract
 from .fitting.profiles import FitError
 from .fitting.sleeves import extract_sleeves
@@ -16,13 +18,58 @@ from .pattern import stripe_evidence
 from .segmentation import Segmenter, has_separate_foregrounds, shoulder_structure
 
 
+def foldover_band(mask):
+    """A broad, scooped yoke projects on both sides above a narrower body."""
+    solid = np.asarray(mask) >= 128
+    y, x = np.nonzero(solid)
+    if not len(x):
+        return False
+    patch = solid[y.min():y.max()+1, x.min():x.max()+1]
+    h, w = patch.shape
+    if min(h, w) < 60 or not .52 < h/w < 1.25:
+        return False
+    rim = patch.argmax(axis=0)
+    middle = np.median(rim[round(.4*w):round(.6*w)])
+    arms = [np.min(side[:round(.13*w)]) for side in (rim, rim[::-1])]
+    if min(middle-arms) < .15*h or middle > .37*h:
+        return False
+    for side in (patch, patch[:, ::-1]):
+        wing = side[:, :round(.09*w)].mean(axis=1)
+        if np.mean(wing[round(.25*h):round(.47*h)]) < .56 or np.mean(wing[round(.64*h):]) > .1:
+            return False
+    return patch[round(.4*h):round(.9*h), round(.2*w):round(.8*w)].mean() > .95
+
+
 def confirm_top_structure(prediction: dict, mask: Image.Image) -> None:
-    if (prediction["category"] != "Tops" or prediction.get("containsWearer")
-            or prediction["reviewReason"] not in (None, CATEGORY_REVIEW)
-            or prediction["subcategory"] not in (None, "T-shirt", "Tank Top", "Blouse", "Crop Top")):
+    if prediction.get("containsWearer") or prediction["reviewReason"] not in (None, CATEGORY_REVIEW):
         return
     scores = prediction["scores"]
+    if prediction["category"] == "Bottoms" and prediction["subcategory"] == "Skirt":
+        # Require competing evidence for a top plus two narrow hanging
+        # cuffs below a separate, much higher central hem.
+        if scores[1].get("label") == "Tops" and scores[0]["similarity"]-scores[1]["similarity"] < .04:
+            box = outline(mask, off=True)
+            if box and shoulder_structure(mask) == "Strapless" and box[4] < .87*box[3]:
+                l, t, w, h, _ = box
+                ends = np.asarray(mask)[t+round(.89*h), l:l+w] >= 128
+                if .18 < ends.mean() < .5 and not ends[w//4:3*w//4].any():
+                    prediction.update(category="Tops", subcategory="Off-Shoulder Top", reviewReason=None)
+        return
+    if prediction["category"] != "Tops":
+        return
+    solid = np.asarray(mask) >= 128
+    if min(solid[:, 0].mean(), solid[:, -1].mean(), solid[-1].mean()) > .50:
+        prediction.update(subcategory=None, reviewReason="Show the full neckline, both sides and hem in one photo.")
+        return
+    if prediction["subcategory"] not in (None, "T-shirt", "Tank Top", "Blouse", "Crop Top"):
+        return
     if scores[0]["similarity"] < .24 or scores[0]["similarity"] - scores[1]["similarity"] < .003:
+        return
+    if foldover_band(mask):
+        prediction.update(reviewReason=None, subcategory="Off-Shoulder Top")
+        return
+    if prediction["subcategory"] is None and outline(mask):
+        prediction.update(reviewReason=None, subcategory="Long-Sleeved Top")
         return
     try:
         if shoulder_structure(mask) == "Strapless":
@@ -120,6 +167,6 @@ class GarmentPipeline:
                 "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
                 "attributePolicy": "clip-multiview-v4",
                 "colour": "foreground-weighted-lab-v3",
-                "recognition": "millicent-4.0",
+                "recognition": "millicent-5.0",
             },
         }
