@@ -29,3 +29,25 @@ def rail(xs, y):
 
 def padded(xs, pad):
     return [xs[0] - pad, *xs, xs[-1] + pad]
+
+def connected_mesh(parts, scale, coverage):
+    """Weld identical control vertices, including the two halves of a crotch rail.
+
+    Require agreement in both spaces. A shared texture point alone is not a
+    seam if the panels intentionally separate on the body.
+    """
+    indices, source, target, triangles = {}, [], [], []
+    src, dst = {}, {}
+    for part in parts:
+        src.update(part.source_landmarks)
+        dst.update(part.target_landmarks)
+        mapping = []
+        for a, b in zip(part.source, part.target, strict=True):
+            key = (*a, *b)
+            if key not in indices:
+                indices[key] = len(source)
+                source.append(a)
+                target.append(b)
+            mapping.append(indices[key])
+        triangles.extend(tuple(mapping[i] for i in face) for face in part.triangles)
+    return Mesh(np.array(source), np.array(target), triangles, src, dst, float(scale), coverage=coverage)

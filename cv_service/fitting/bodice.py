@@ -5,7 +5,7 @@ from .calibration import body_landmarks
 from .landmarks import Silhouette
 from .lower import lower_mesh, split_row
 from .mesh import Mesh, pair
-from .panels import rail, rail_mesh
+from .panels import connected_mesh, rail, rail_mesh
 from .profiles import FitError
 
 DRESSES = {"dress", "mini-dress", "midi-dress", "maxi-dress", "jumpsuit"}
@@ -70,11 +70,7 @@ def joined_one_piece(alpha, waist_seam, top_mesh, hints):
     lower.paste(0, (0, 0, alpha.width, int(waist_seam[0][0, 1])))
     short = str(hints.get("subcategory") or "").lower() in {"romper", "playsuit"}
     pants = lower_mesh(lower, "shorts" if short else "pants", waist_seam, hints=hints)
-    offset = len(top_mesh.source)
-    return Mesh(np.vstack((top_mesh.source, pants.source)), np.vstack((top_mesh.target, pants.target)),
-                top_mesh.triangles + [tuple(index + offset for index in triangle) for triangle in pants.triangles],
-                {**top_mesh.source_landmarks, **pants.source_landmarks},
-                {**top_mesh.target_landmarks, **pants.target_landmarks}, top_mesh.scale, coverage="full")
+    return connected_mesh([top_mesh, pants], top_mesh.scale, "full")
 
 
 def bodice_mesh(alpha, profile, hints=None):

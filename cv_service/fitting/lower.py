@@ -8,7 +8,7 @@ from PIL import Image
 from .calibration import AVATAR, body_landmarks
 from .landmarks import Silhouette
 from .mesh import Mesh, pair
-from .panels import padded, rail, rail_mesh
+from .panels import connected_mesh, padded, rail, rail_mesh
 from .profiles import FitError
 from .construction import ease_profile
 from .proportions import torso_extent
@@ -178,13 +178,7 @@ def join_legs(rows, sections, src, dst, scale):
         columns = slice(0, 4) if side == 0 else slice(3, 7)
         root = tuple(points[columns] for points in rows[-1])
         meshes.append(rail_mesh([root, *sections[side]], src, dst, scale, "lower"))
-    triangles = []
-    offset = 0
-    for mesh in meshes:
-        triangles.extend(tuple(index + offset for index in triangle) for triangle in mesh.triangles)
-        offset += len(mesh.source)
-    return Mesh(np.vstack([mesh.source for mesh in meshes]), np.vstack([mesh.target for mesh in meshes]),
-                triangles, src, dst, float(scale), coverage="lower")
+    return connected_mesh(meshes, scale, "lower")
 
 
 def lower_structure(shape, profile, split, short, waist_width, hip_row, hints):

@@ -160,7 +160,7 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     if not .015 < coverage < .995:
         raise FitError("The mask does not isolate a garment from its background. Reprocess the photo in Wardrobe.", "segmentation")
     wearable = wearable_surface(cutout, profile, correction, hints)
-    if profile not in OUTER and (profile not in BODICES or profile == "asymmetric"):
+    if profile not in DRESSES | OUTER:
         wearable.image, wearable.evidence["edges"] = clean_edges(wearable.image, cutout)
     front = wearable.image
     visible = ImageChops.subtract(front.getchannel("A"), wearable.interior)
@@ -171,7 +171,7 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         fitted, hidden = conceal_returns(raw, projection)
         if mesh.proportions:
             validation["coverage"] = inspect_coverage(front, fitted, mesh)
-        if profile not in BODICES or profile == "asymmetric":
+        if profile not in DRESSES | OUTER:
             validation["quality"] = quality_gates(wearable, fitted, validation, hidden, alpha)
     except FitError as error:
         raise FitError(str(error), "transformation") from error
