@@ -67,6 +67,17 @@ export function waistPolygon(top: unknown, bottom: unknown, tucked: boolean) {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
+// The underlayer mask remains just inside the photographed sleeve edge.
+// Apply a small allowance only to the outer layer of the current outfit.
+export function outerAllowance(inner: unknown, coat: unknown) {
+  const base = structure(inner);
+  const outer = structure(coat);
+  if (!base || outer?.category !== "Outerwear" || outer.family === "vest") return 1;
+  const bulky = /oversized|loose|boxy|sweater|sweatshirt|hoodie/i.test(
+    [base.fit, base.subcategory, base.silhouette].join(" "));
+  return bulky ? 1.045 : 1.02;
+}
+
 // The waist decision belongs to the combination. Never bake it into either PNG.
 export function waistOverlap(top: unknown, bottom: unknown, tuck: "auto" | "tucked" | "untucked" = "auto") {
   const shirt = structure(top);

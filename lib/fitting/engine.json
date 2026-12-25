@@ -1,11 +1,11 @@
 {
   "versions": {
     "asymmetric": "natural-v7",
-    "outer": "bodice-v3",
-    "open": "bodice-v3",
-    "vest": "bodice-v2",
-    "coat": "bodice-v3",
-    "cropped-outer": "bodice-v3",
+    "outer": "outer-v4",
+    "open": "outer-v4",
+    "vest": "outer-v4",
+    "coat": "outer-v4",
+    "cropped-outer": "outer-v4",
     "dress": "continuous-v1",
     "mini-dress": "continuous-v1",
     "midi-dress": "continuous-v1",

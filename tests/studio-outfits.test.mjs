@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fittingProfile } from "../lib/fitting/contract.ts";
-import { availableLayers, filterGarments, removeGarment, selectGarment, waistOverlap } from "../lib/studio/outfits.ts";
+import { outerAllowance, availableLayers, filterGarments, removeGarment, selectGarment, waistOverlap } from "../lib/studio/outfits.ts";
 
 const garment = (id, category) => ({ id, category, name: id, metadata: {} });
 
@@ -111,4 +111,12 @@ test("dungarees retain an independent inner top in either order and on restore",
   assert.deepEqual(selectGarment({ Tops: "shirt", Bottoms: "jeans" }, overalls), expected);
   assert.deepEqual(selectGarment({ Dresses: "bib" }, top, overalls), expected);
   assert.deepEqual(availableLayers(expected, new Map([["shirt", top], ["bib", overalls]])), expected);
+});
+test("outerwear allowance follows the inner garment and clears on removal", () => {
+  const coat = { structure: { category: "Outerwear", family: "coat" } };
+  const shirt = { structure: { fit: "fitted" } };
+  const sweater = { structure: { subcategory: "Sweater" } };
+  assert.equal(outerAllowance(undefined, coat), 1);
+  assert.equal(outerAllowance(sweater, undefined), 1);
+  assert.ok(outerAllowance(sweater, coat) > outerAllowance(shirt, coat));
 });

@@ -3,7 +3,7 @@ import base from "@/assets/millicents-closet-assets/doll/base.png";
 import baseVisibility from "@/assets/millicents-closet-assets/doll/base-visibility.png";
 import visibility from "@/assets/millicents-closet-assets/doll/garment-visibility.png";
 import calibration from "@/lib/fitting/avatar.json";
-import { waistOverlap } from "@/lib/studio/outfits";
+import { outerAllowance, waistOverlap } from "@/lib/studio/outfits";
 import type { AvatarAppearance, AvatarLayer, GarmentCategory, SelectedGarmentLayers } from "@/lib/studio/outfits";
 
 const defaultAppearance: AvatarAppearance = {
@@ -43,6 +43,8 @@ export default function Avatar({
     return [category, id ? resolveFitting?.(id) : undefined] as const;
   });
   const outerClip = fittedLayers.find(([slot]) => slot === "Outerwear")?.[1]?.underlayerClip;
+  const allowance = outerAllowance(fittedLayers[2][1]?.fitting ?? fittedLayers[1][1]?.fitting,
+    fittedLayers[3][1]?.fitting);
   const overlap = waistOverlap(fittedLayers[1][1]?.fitting, fittedLayers[0][1]?.fitting, tuck);
   if (overlap.waistbandInFront && !overlap.mask) {
     [fittedLayers[0], fittedLayers[1]] = [fittedLayers[1], fittedLayers[0]];
@@ -72,6 +74,8 @@ export default function Avatar({
             top: 100 * layer.y / appearance.height + "%",
             width: 100 * layer.width / appearance.width + "%",
             height: 100 * layer.height / appearance.height + "%",
+            transform: name === "Outerwear" && allowance > 1 ? `scaleX(${allowance})` : undefined,
+            transformOrigin: name === "Outerwear" ? `${100 * calibration.landmarks.waistCenter[0]}% center` : undefined,
             filter: contactShadow && name === "Tops" && layers.Bottoms && !overlap.waistbandInFront
               ? "drop-shadow(0 1px 1px rgba(55, 34, 23, .14))" : undefined,
             clipPath: name === "Tops" || name === "Dresses" ? outerClip : undefined,

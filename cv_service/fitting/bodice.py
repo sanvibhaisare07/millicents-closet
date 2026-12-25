@@ -13,6 +13,20 @@ OUTER = {"outer", "coat", "open", "vest", "cropped-outer"}
 BODICES = DRESSES | OUTER | {"asymmetric"}
 
 
+def observed_front(alpha):
+    """Require a sustained centre opening with material on both sides."""
+    shape = Silhouette(alpha)
+    stations = [shape.row(f) for f in np.linspace(.23, .91, 40)]
+    centre = round(shape.center)
+    half = max(1, round(.012*shape.width))
+    rows = shape.solid[stations]
+    band = rows[:, centre-half:centre+half+1]
+    supported = (rows[:, :centre-half].sum(axis=1) > .12*shape.width) & (
+        rows[:, centre+half:].sum(axis=1) > .12*shape.width)
+    fraction = float((supported & ~band.any(axis=1)).mean())
+    return "open" if fraction >= .4 else "continuous" if band.mean() > .96 else "uncertain"
+
+
 def underlayer_outline(fitted, mesh):
     """Clip inner sleeves to the coat sides, keeping its front opening and hem clear."""
     if "shoulder" not in mesh.target_landmarks:
@@ -86,9 +100,7 @@ def bodice_mesh(alpha, profile, hints=None):
     if is_dress and style == "strapless dress":
         kind = "bare"
     if profile == "open":
-        centre = round(shape.center)
-        gap = ~shape.solid[shape.row(.25):shape.row(.90), centre]
-        if gap.mean() < .4:
+        if observed_front(alpha) != "open":
             raise FitError("The front opening is hidden. Lay the panels apart to show the layer underneath.")
     y0 = {"bare": 416, "halter": 315, "single": 348}.get(kind, 307 if is_outer else 332)
     if is_outer:

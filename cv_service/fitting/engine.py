@@ -23,7 +23,7 @@ from .mesh import Mesh, build_mesh, fitting_image
 from .profiles import FitError, SLEEVED_PROFILES
 from .construction import describe
 from .proportions import measure
-from .bodice import BODICES, DRESSES, OUTER, bodice_mesh, underlayer_outline
+from .bodice import BODICES, DRESSES, OUTER, bodice_mesh, observed_front, underlayer_outline
 from .sleeve_mesh import build_sleeved_mesh
 from .sleeves import extract_sleeves
 
@@ -214,6 +214,11 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
                                  "targetWaistY": round(float(marks["waist"][:, 1].mean())),
                                  "continuousWaist": True}
     if profile in OUTER:
+        metadata["structure"] = {
+            "family": profile, "category": "Outerwear", "subcategory": (hints or {}).get("subcategory"),
+            "frontSurface": observed_front(visible), "targetHemY": int(validation["alphaBounds"][3]),
+            "fit": (hints or {}).get("fit") or "relaxed",
+        }
         outline = underlayer_outline(fitted, mesh)
         if outline:
             metadata["underlayerOutline"] = outline

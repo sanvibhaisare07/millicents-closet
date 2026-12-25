@@ -327,6 +327,14 @@ def _inner_label(cutout, shoulders):
 
 
 def front_surface(cutout, family, landmarks):
+    if family in {"outer", "coat", "cropped-outer"}:
+        from .lapels import lapel_interior
+        lining = lapel_interior(cutout)
+        if lining is not None:
+            front = cutout.copy()
+            front.putalpha(Image.fromarray(np.asarray(cutout.getchannel("A")) - np.asarray(lining)))
+            lining.info["method"] = "paired-lapels"
+            return front, lining
     if family == "camisole":
         return _straps(cutout, landmarks)
     if family in {"dress", "mini-dress", "midi-dress", "maxi-dress"}:

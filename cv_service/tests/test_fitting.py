@@ -74,6 +74,19 @@ class FittingTests(unittest.TestCase):
         second = fit_garment(source(mask), png_bytes(mask), "coat")
         self.assertEqual(first.metadata["targetLandmarks"], second.metadata["targetLandmarks"])
 
+    def test_dark_lining_requires_converging_lapels(self):
+        from cv_service.fitting.lapels import lapel_interior
+        photo = Image.new("RGBA", (400, 550))
+        draw = ImageDraw.Draw(photo)
+        draw.rectangle((40, 20, 360, 505), "#646160")
+        draw.rectangle((195, 20, 205, 505), "#242322")
+        self.assertIsNone(lapel_interior(photo))
+        draw.polygon([(174, 20), (226, 20), (226, 44), (200, 136), (174, 44)], "#292420")
+        interior = lapel_interior(photo)
+        self.assertEqual(interior.getpixel((200, 66)), 255)
+        self.assertEqual(interior.getpixel((200, 180)), 0)
+        self.assertEqual(interior.getpixel((150, 55)), 0)
+
     def test_open_front_and_single_shoulder_use_source_transparency(self):
         mask = Image.new("L", (260, 320))
         draw = ImageDraw.Draw(mask)
@@ -82,6 +95,7 @@ class FittingTests(unittest.TestCase):
             fit_garment(source(mask), png_bytes(mask), "open")
         draw.rectangle((110, 50, 150, 280), fill=0)
         opened = fit_garment(source(mask), png_bytes(mask), "open")
+        self.assertEqual(opened.metadata["structure"]["frontSurface"], "open")
         self.assertEqual(opened.image.getpixel((366, 540))[3], 0)
         draw.rectangle((110, 50, 150, 280), fill=255)
         draw.polygon([(75, 20), (230, 20), (230, 115)], fill=0)
