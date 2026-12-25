@@ -4,7 +4,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-from .calibration import AVATAR, AVATAR_SIZE, avatar_photo, body_landmarks, garment_visibility
+from .calibration import AVATAR_SIZE, avatar_photo, stations, garment_visibility
 from .profiles import FitError
 
 
@@ -13,17 +13,9 @@ def body_core():
     """Exclude rear hair and negative space from the torso and arm occluders."""
     mask = Image.new("L", AVATAR_SIZE)
     draw = ImageDraw.Draw(mask)
-    core = AVATAR["sleevelessTorsoOutlinePixels"]
-    draw.polygon([(left, y) for y, left, _ in core]+[(right, y) for y, _, right in reversed(core)], fill=255)
-    body = body_landmarks()
-    for side in ("Left", "Right"):
-        outer = [body[key+side] for key in ("shoulderEdge", "sleeveOuter", "upperArmOuter")]
-        inner = [body["armpit"+side], body["upperArmInner"+side]]
-        for key, radius in (("elbow", 31), ("wrist", 22)):
-            dx = -radius if side == "Left" else radius
-            outer.append(np.asarray(body[key+side])+[dx, 0])
-            inner.append(np.asarray(body[key+side])-[dx, 0])
-        draw.polygon([tuple(p) for p in outer+inner[::-1]], fill=255)
+    for name in ("support", "torso", "armLeft", "armRight", "legLeft", "legRight"):
+        core = stations(name)
+        draw.polygon([(left, y) for y, left, _ in core]+[(right, y) for y, _, right in reversed(core)], fill=255)
     return ImageChops.multiply(mask.filter(ImageFilter.GaussianBlur(1)), avatar_photo().getchannel("A"))
 
 

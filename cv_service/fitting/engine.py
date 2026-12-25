@@ -21,7 +21,7 @@ from .landmarks import extract
 from .lower import PANTS, SKIRTS, lower_mesh
 from .mesh import Mesh, build_mesh, fitting_image
 from .profiles import FitError, SLEEVED_PROFILES
-from .construction import describe
+from .construction import describe, structural_record
 from .proportions import measure
 from .bodice import BODICES, DRESSES, OUTER, bodice_mesh, observed_front, underlayer_outline
 from .sleeve_mesh import build_sleeved_mesh
@@ -224,4 +224,6 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
             metadata["underlayerOutline"] = outline
     structure = metadata.setdefault("structure", {"family": resolved})
     metadata["estimated"] = describe(structure, hints or {}, wearable.evidence, correction is not None)
+    structural_record(structure, hints or {}, metadata.get("measurements", {}),
+                      metadata["sourceLandmarks"], metadata["estimated"])
     return FittedGarment(fitted, mesh, metadata, wearable, raw, hidden)

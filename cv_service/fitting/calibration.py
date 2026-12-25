@@ -19,6 +19,44 @@ def body_landmarks() -> dict[str, tuple[float, float]]:
     return {name: (x * width, y * height) for name, (x, y) in AVATAR["landmarks"].items()}
 
 
+def contours():
+    """Normalized [y, left, right] stations. Pixels exist only on the reference canvas."""
+    result = {}
+    for key, name in (("neckShoulderPixels", "support"), ("sleevelessTorsoOutlinePixels", "torso"),
+                      ("armContoursPixels", "arm"), ("legContoursPixels", "leg")):
+        rows = np.array(AVATAR[key], dtype=float)
+        rows /= [AVATAR_SIZE[1]] + [AVATAR_SIZE[0]]*(rows.shape[1]-1)
+        if rows.shape[1] == 3:
+            result[name] = rows
+        else:
+            result[name+"Left"], result[name+"Right"] = rows[:, :3], rows[:, [0, 3, 4]]
+    return result
+
+
+@lru_cache(maxsize=None)
+def stations(region):
+    rows = contours()[region] * [AVATAR_SIZE[1], AVATAR_SIZE[0], AVATAR_SIZE[0]]
+    rows.setflags(write=False)
+    return rows
+
+
+def extent(region, y):
+    levels, left, right = stations(region).T
+    return np.array([np.interp(y, levels, side) for side in (left, right)])
+
+
+def direction(region, y, radius=12):
+    rows = stations(region)
+    start, end = np.clip(y, rows[0, 0], rows[-1, 0]) + np.array([-radius, radius])
+    start, end = max(start, rows[0, 0]), min(end, rows[-1, 0])
+    axis = np.array([(extent(region, end)-extent(region, start)).mean(), end-start])
+    return axis / np.linalg.norm(axis)
+
+
+def torso_extent(y):
+    return extent("torso", y)
+
+
 def length_anchors() -> dict[str, float]:
     body = body_landmarks()
     names = {

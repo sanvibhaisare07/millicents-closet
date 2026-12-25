@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .calibration import AVATAR, length_anchors
+from .calibration import length_anchors, torso_extent
 from .profiles import FitError
 
 
@@ -36,11 +36,6 @@ def length_name(value):
             "crop": "cropped", "cropped": "cropped", "waist length": "waist-length",
             "regular": "regular", "regular length": "regular", "hip length": "hip-length",
             "longline": "longline", "long line": "longline"}.get(label)
-
-
-def torso_extent(y):
-    levels, left, right = np.asarray(AVATAR["sleevelessTorsoOutlinePixels"]).T
-    return np.array([np.interp(y, levels, side) for side in (left, right)])
 
 
 def fitting_hints(row):

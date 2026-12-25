@@ -65,3 +65,26 @@ def describe(structure, hints, surface, manual):
                        "landmarks": "manual" if manual else structure.get("structuralConfidence", "unrated"),
                        "length": structure.get("lengthEvidence", "estimated")},
     }
+
+def structural_record(structure, hints, measurements, landmarks, evidence):
+    """Complete each family's record. Null means unknown or unobserved."""
+    family = structure["family"]
+    if structure.get("category") == "Bottoms":
+        support = ["waistband", "hip"]
+    elif family == "strapless" or "shoulder" not in landmarks:
+        support = ["neckline", "bust", "waist"]
+    else:
+        support = ["shoulder", "bust"]
+    structure["supports"] = [key for key in support if key in landmarks]
+    for key in ("category", "subcategory", "fit", "garmentLength", "neckline", "sleeveType",
+                "sleeveLength", "strapType", "waistRise", "legSilhouette", "skirtSilhouette",
+                "hemShape", "waistShaping", "opening", "fastening", "pattern"):
+        structure.setdefault(key, hints.get(key))
+    structure.setdefault("fabricAppearance", hints.get("fabric"))
+    structure["shoulderConstruction"] = evidence.get("shoulder")
+    structure["armholes"] = landmarks.get("armpit")
+    structure["bustShaping"] = None
+    structure["hipToWaist"] = (round(measurements["hipWidth"]/measurements["waistbandWidth"], 3)
+                               if measurements.get("waistbandWidth") else None)
+    structure["recognition"] = hints.get("recognition")
+    structure["confidence"] = evidence["confidence"]

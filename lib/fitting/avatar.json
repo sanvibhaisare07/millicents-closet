@@ -2,7 +2,7 @@
   "assetId": "millicent-hair-back-png",
   "assetPath": "assets/millicents-closet-assets/doll/base.png",
   "assetSha256": "d4f498e4a2b4ed74ff5a14dc4f6e38addfe7fd3d0d0523be5020fb538748b0c9",
-  "version": "hair-back-v3",
+  "version": "hair-back-v4",
   "width": 780,
   "height": 2016,
   "coordinates": "Origin at upper-left of original canvas. Landmark x and y are divided by full width and height. Left and right refer to the viewer.",
@@ -15,6 +15,8 @@
   },
   "bootCenterX": 382,
   "landmarks": {
+    "collarboneLeft": [0.3948718, 0.1676587],
+    "collarboneRight": [0.5743590, 0.1676587],
     "upperAbdomen": [0.4846154, 0.2842262],
     "navel": [0.4846154, 0.3422619],
     "fullHipLeft": [0.2576923, 0.4444444],
@@ -82,6 +84,15 @@
     "sleeveOuterRight": [0.7217949, 0.2375992]
   },
   "occludedLandmarks": [],
+  "depthOrder": ["rearHair", "interior", "body", "garment", "handsAndHead"],
+  "neckShoulderPixels": [[280,344,421],[310,338,428],[325,305,460],[338,251,515],[354,216,543],[380,201,560]],
+  "armContoursPixels": [
+    [380,201,263,495,560],[416,196,254,502,565],[451,198,258,499,564],
+    [479,199,257,498,562],[523,199,269,487,560],[550,198,263,495,561],
+    [622,193,256,503,566],[650,185,255,504,574],[690,174,246,510,585],
+    [735,167,231,523,591],[771,163,217,536,594],[820,156,199,554,599],
+    [865,147,184,568,605],[896,141,187,566,619]
+  ],
   "coveragePixels": {
     "upper": [75, 278, 725, 1100],
     "lower": [30, 580, 748, 1930],

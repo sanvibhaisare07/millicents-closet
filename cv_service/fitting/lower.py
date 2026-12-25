@@ -5,7 +5,7 @@ import re
 import numpy as np
 from PIL import Image
 
-from .calibration import AVATAR, body_landmarks
+from .calibration import extent, body_landmarks
 from .landmarks import Silhouette
 from .mesh import Mesh, pair
 from .panels import connected_mesh, padded, rail, rail_mesh
@@ -150,8 +150,8 @@ def leg_widths(shape, y, target_y, scale, cut):
                     nearby.append(abs(shape.span(row)[:, 0] - seam) * scale)
         if nearby:
             widths = np.median(nearby, axis=0)
-    contour = np.array(AVATAR["legContoursPixels"]).T
-    left, inner_left, inner_right, right = [np.interp(target_y, contour[0], edge) for edge in contour[1:]]
+    left, inner_left = extent("legLeft", target_y)
+    inner_right, right = extent("legRight", target_y)
     centre = (inner_left + inner_right) / 2
     space = max(0, (inner_right-inner_left)/2 - 4)
     clearance = min(3, np.ptp(gap) * scale / 2)

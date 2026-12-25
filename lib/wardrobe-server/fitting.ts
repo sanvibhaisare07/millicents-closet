@@ -65,7 +65,12 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
         message: "Confirm this garment’s category in Wardrobe before fitting." } as FittingStatus };
     }
     const attributes = garment.attributes as GarmentAnalysis["attributes"] | null;
+    const prediction = garment.prediction as GarmentAnalysis["prediction"] | null;
     const hints = {
+      recognition: prediction ? {
+        review: prediction.reviewReason,
+        candidates: prediction.scores?.slice(0, 2),
+      } : null,
       category: garment.category, subcategory: garment.subcategory,
       garmentLength: garment.garmentLength ?? attributes?.garmentLength?.value,
       pattern: garment.pattern ?? attributes?.pattern?.value,
@@ -80,7 +85,6 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     };
     const profile = fittingProfile(garment.category, garment.subcategory, hints);
     const previous = garment.garmentFitting;
-    const prediction = garment.prediction as GarmentAnalysis["prediction"] | null;
     const message = prediction?.reviewReason;
     if (!profile) {
       const message = garment.category === "Tops" ?
