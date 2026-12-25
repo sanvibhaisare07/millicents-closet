@@ -181,7 +181,7 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
                 {garments.map((garment) => (
                   <li key={garment.id}>
                     <GarmentCard garment={garment} selected={!!garment.category && layers[garment.category] === garment.id}
-                      compact onSelect={() => { setLayers(selectGarment(layers, garment)); setStatus(""); }} />
+                      compact onSelect={() => { setLayers(selectGarment(layers, garment, layers.Dresses ? byId.get(layers.Dresses) : undefined)); setStatus(""); }} />
                   </li>
                 ))}
               </ul>

@@ -24,7 +24,7 @@
     "mini-dress": ["Mini Dress"],
     "midi-dress": ["Midi Dress"],
     "maxi-dress": ["Maxi Dress"],
-    "jumpsuit": ["Jumpsuit", "Romper", "Playsuit"]
+    "jumpsuit": ["Jumpsuit", "Romper", "Playsuit", "Dungarees", "Overalls"]
   },
   "Outerwear": {
     "outer": ["Jacket", "Closed Jacket", "Denim Jacket", "Leather Jacket", "Bomber Jacket", "Blazer", "Cardigan", "Closed Cardigan", "Puffer Jacket", "Zip-Up Hoodie"],

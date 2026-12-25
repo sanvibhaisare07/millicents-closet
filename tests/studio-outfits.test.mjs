@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fittingProfile } from "../lib/fitting/contract.ts";
-import { filterGarments, removeGarment, selectGarment, waistOverlap } from "../lib/studio/outfits.ts";
+import { availableLayers, filterGarments, removeGarment, selectGarment, waistOverlap } from "../lib/studio/outfits.ts";
 
 const garment = (id, category) => ({ id, category, name: id, metadata: {} });
 
@@ -102,4 +102,13 @@ test("upper-body fitting uses a shared sleeve profile and requires structure for
   assert.equal(fittingProfile("Tops", "Bell-Sleeve Blouse"), "tee");
   assert.equal(fittingProfile("Tops", "Structured Crop Top"), "strapless");
   assert.equal(fittingProfile("Tops", "Jacket", { sleeveLength: "Long Sleeves" }), undefined);
+});
+test("dungarees retain an independent inner top in either order and on restore", () => {
+  const overalls = { ...garment("bib", "Dresses"), metadata: { subcategory: "Dungarees" } };
+  const top = garment("shirt", "Tops");
+  const expected = { Dresses: "bib", Tops: "shirt" };
+  assert.equal(fittingProfile("Dresses", "Dungarees"), "jumpsuit");
+  assert.deepEqual(selectGarment({ Tops: "shirt", Bottoms: "jeans" }, overalls), expected);
+  assert.deepEqual(selectGarment({ Dresses: "bib" }, top, overalls), expected);
+  assert.deepEqual(availableLayers(expected, new Map([["shirt", top], ["bib", overalls]])), expected);
 });

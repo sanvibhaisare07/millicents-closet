@@ -108,6 +108,15 @@ class FittingTests(unittest.TestCase):
         self.assertTrue(all(result.image.getpixel((366, y))[3] > 240 for y in range(620, 645)))
         self.assertIn("openings", result.mesh.source_landmarks)
 
+    def test_romper_preserves_short_legs_and_continuous_waist(self):
+        mask = Image.new("L", (220, 400))
+        ImageDraw.Draw(mask).polygon([(40, 10), (180, 10), (164, 160), (190, 270), (183, 354),
+                                     (127, 354), (110, 280), (94, 354), (37, 354), (30, 270), (56, 160)], 255)
+        result = fit_garment(source(mask), png_bytes(mask), "jumpsuit", hints={"subcategory": "Romper"})
+        self.assertTrue(result.metadata["structure"]["continuousWaist"])
+        self.assertLess(result.metadata["structure"]["targetHemY"], 1288)
+        self.assertTrue(all(result.image.getpixel((366, y))[3] > 240 for y in range(620, 645)))
+
     def test_lower_mesh_requires_two_legs_only_for_trousers(self):
         mask = Image.new("L", (200, 420))
         draw = ImageDraw.Draw(mask)

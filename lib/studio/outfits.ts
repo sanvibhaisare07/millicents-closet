@@ -134,14 +134,18 @@ export interface SavedOutfit extends Outfit {
   savedAt: string;
 }
 
-export function selectGarment(layers: SelectedGarmentLayers, garment: Garment): SelectedGarmentLayers {
+function allowsInnerTop(garment?: Garment) {
+  return garment?.category === "Dresses" && /^(dungarees|overalls)$/i.test(garment.metadata.subcategory ?? "");
+}
+
+export function selectGarment(layers: SelectedGarmentLayers, garment: Garment, currentDress?: Garment): SelectedGarmentLayers {
   if (!garment.category) return layers;
   const next = { ...layers, [garment.category]: garment.id };
   if (garment.category === "Dresses") {
-    delete next.Tops;
+    if (!allowsInnerTop(garment)) delete next.Tops;
     delete next.Bottoms;
   } else if (garment.category === "Tops" || garment.category === "Bottoms") {
-    delete next.Dresses;
+    if (garment.category === "Bottoms" || !allowsInnerTop(currentDress)) delete next.Dresses;
   }
   return next;
 }

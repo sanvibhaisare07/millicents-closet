@@ -49,12 +49,13 @@ def attachment(shape, profile):
     return "shoulder"
 
 
-def joined_one_piece(alpha, waist_seam, top_mesh):
+def joined_one_piece(alpha, waist_seam, top_mesh, hints):
     # Share the exact waist seam with the trouser mesh. Both parts sample
     # the same original canvas and meet on the same target row.
     lower = alpha.copy()
     lower.paste(0, (0, 0, alpha.width, int(waist_seam[0][0, 1])))
-    pants = lower_mesh(lower, "pants", waist_seam)
+    short = str(hints.get("subcategory") or "").lower() in {"romper", "playsuit"}
+    pants = lower_mesh(lower, "shorts" if short else "pants", waist_seam, hints=hints)
     offset = len(top_mesh.source)
     return Mesh(np.vstack((top_mesh.source, pants.source)), np.vstack((top_mesh.target, pants.target)),
                 top_mesh.triangles + [tuple(index + offset for index in triangle) for triangle in pants.triangles],
@@ -63,6 +64,7 @@ def joined_one_piece(alpha, waist_seam, top_mesh):
 
 
 def bodice_mesh(alpha, profile, hints=None):
+    hints = hints or {}
     shape = Silhouette(alpha)
     # A detached speck below an otherwise complete hem must not stretch
     # the measurement canvas. Retain the original mask for sampling.
@@ -80,6 +82,9 @@ def bodice_mesh(alpha, profile, hints=None):
     if not .53 <= ratio <= 4.8 or (is_dress and ratio < .95):
         raise FitError("The full garment outline is unclear. Try a straight, front-facing photo.")
     kind = attachment(shape, profile)
+    style = str(hints.get("subcategory") or "").lower()
+    if is_dress and style == "strapless dress":
+        kind = "bare"
     if profile == "open":
         centre = round(shape.center)
         gap = ~shape.solid[shape.row(.25):shape.row(.90), centre]
@@ -93,8 +98,10 @@ def bodice_mesh(alpha, profile, hints=None):
         if profile == "vest":
             end_y = np.clip(340 + ratio * 300, 625, 825)
     elif is_dress:
-        end_y = {"mini-dress": 1080, "midi-dress": 1470, "maxi-dress": 1760}.get(
-            profile, np.clip(y0 + ratio * 545, 1030, 1800))
+        length = str(hints.get("garmentLength") or "").lower().replace("-", " ").removesuffix(" length")
+        ends = {"mini": 1080, "knee": body["kneeLeft"][1], "midi": 1470,
+                "ankle": body["ankleLeft"][1], "maxi": 1760, "full": 1780}
+        end_y = ends.get(profile.removesuffix("-dress"), ends.get(length, np.clip(y0 + ratio * 545, 1030, 1800)))
     else:
         end_y = np.clip(y0 + ratio * 263, 548, 791)
         if hints:
@@ -159,6 +166,14 @@ def bodice_mesh(alpha, profile, hints=None):
         else:
             minimum = np.interp(ty, [320, 490, 632, 815, 945, 1200], [254, 260, 198, 346, 372, 350])
             width = max(minimum, min(651, np.ptp(outer) * scale))
+        if is_dress and not has_sleeve and ty > waist_y:
+            # Keep a single continuous waist. Only gradually release the
+            # skirt below the full hip, with a floor for body coverage.
+            release = np.clip((ty-body["fullHipLeft"][1])/max(1, end_y-body["fullHipLeft"][1]), 0, 1)
+            if style in {"fit-and-flare dress", "a-line dress"}:
+                width = min(640, width*(1+.13*release))
+            elif style == "bodycon dress":
+                width = min(width, np.interp(ty, [630, 815, 945, 1288, 1800], [221, 365, 386, 305, 287]))
         # The central panel follows the torso, while the lateral strips
         # preserve additional sleeve volume and the photographed opening.
         if has_sleeve and abs(fraction - cuff) <= .045:
@@ -207,5 +222,5 @@ def bodice_mesh(alpha, profile, hints=None):
         grid.append((rail(last[:, 0], shape.y1 + 3), rail(fitted[:, 0], end_y + 3 * scale)))
     mesh = rail_mesh(grid, source, target, scale, "full")
     if profile == "jumpsuit":
-        return joined_one_piece(alpha, grid[-1], mesh)
+        return joined_one_piece(alpha, grid[-1], mesh, hints)
     return mesh

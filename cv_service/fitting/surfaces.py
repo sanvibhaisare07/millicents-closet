@@ -329,6 +329,17 @@ def _inner_label(cutout, shoulders):
 def front_surface(cutout, family, landmarks):
     if family == "camisole":
         return _straps(cutout, landmarks)
+    if family in {"dress", "mini-dress", "midi-dress", "maxi-dress"}:
+        box = cutout.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()
+        if box:
+            left, top, right, _ = box
+            seats = np.array([[x, top] for x in np.linspace(left, right, 5)[1::2]])
+            label = _inner_label(cutout, seats)
+            if label is not None:
+                front = cutout.copy()
+                front.putalpha(Image.fromarray(np.asarray(cutout.getchannel("A")) - np.asarray(label)))
+                label.info["method"] = "scoop-label"
+                return front, label
     rear = rear_binding_mask(cutout, family, landmarks)
     if family == "tee" and not rear.getbbox() and "shoulder" in landmarks:
         vee = _v_seam(cutout, landmarks["shoulder"])
