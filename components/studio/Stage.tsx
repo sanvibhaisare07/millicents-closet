@@ -6,8 +6,9 @@ import resetIcon from "@/assets/millicents-closet-assets/icons/reference-crops/r
 import Avatar, { stageAvatarPlacement } from "./Avatar";
 import type { AvatarLayer, SelectedGarmentLayers } from "@/lib/studio/outfits";
 
-export default function Stage({ layers, onReset, resolveFitting, onFittingError, zoom }: {
+export default function Stage({ layers, tuck, onReset, resolveFitting, onFittingError, zoom }: {
   layers: SelectedGarmentLayers;
+  tuck?: "auto" | "untucked" | "tucked";
   onReset: () => void;
   resolveFitting: (id: string) => AvatarLayer | undefined;
   onFittingError: (asset: string) => void;
@@ -29,7 +30,7 @@ export default function Stage({ layers, onReset, resolveFitting, onFittingError,
       </div>
       <div className="fashion-podium" aria-hidden="true"><span /></div>
       <div className="fashion-stage-avatar" style={placement}>
-        <Avatar layers={layers} resolveFitting={resolveFitting} onFittingError={onFittingError} />
+        <Avatar layers={layers} tuck={tuck} resolveFitting={resolveFitting} onFittingError={onFittingError} />
       </div>
       <button type="button" className="fashion-button fashion-reset" onClick={onReset}
         aria-label="Reset outfit" title="Reset outfit">

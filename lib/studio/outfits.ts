@@ -1,9 +1,12 @@
+import type { Adjustment } from "./adjustments.ts";
+
 export const garmentCategories = ["Tops", "Bottoms", "Dresses", "Outerwear"] as const;
 export type GarmentCategory = (typeof garmentCategories)[number];
 
 export interface AvatarLayer {
   src: string;
   fitting?: unknown;
+  adjustment?: Adjustment;
   underlayerClip?: string;
   x: number;
   y: number;

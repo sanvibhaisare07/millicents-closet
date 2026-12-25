@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { adjustmentKey, fitContext, layerTransform, readAdjustment } from "../lib/studio/adjustments.ts";
 import { fittingProfile } from "../lib/fitting/contract.ts";
 import { outerAllowance, availableLayers, filterGarments, removeGarment, selectGarment, waistOverlap } from "../lib/studio/outfits.ts";
 
@@ -119,4 +120,20 @@ test("outerwear allowance follows the inner garment and clears on removal", () =
   assert.equal(outerAllowance(undefined, coat), 1);
   assert.equal(outerAllowance(sweater, undefined), 1);
   assert.ok(outerAllowance(sweater, coat) > outerAllowance(shirt, coat));
+});
+test("fit memory isolates outfit, wearing mode, version, source revision and avatar", () => {
+  const row = { id: "top", result: { status: "ready", profile: "tee", revision: "r1",
+    result: { avatarVersion: "current", algorithmVersion: "current" } } };
+  const context = fitContext([row]);
+  assert.ok(context);
+  assert.equal(fitContext([{ id: "loading" }]), undefined);
+  assert.notEqual(context, fitContext([row, { ...row, id: "pants" }]));
+  assert.notEqual(context, fitContext([{ ...row, result: { ...row.result, revision: "r2" } }]));
+  for (const field of ["avatarVersion", "algorithmVersion"]) {
+    const result = { ...row.result, result: { ...row.result.result, [field]: "old" } };
+    assert.notEqual(context, fitContext([{ ...row, result }]));
+  }
+  assert.notEqual(adjustmentKey(context, "top", "auto"), adjustmentKey(context, "top", "tucked"));
+  assert.equal(layerTransform(readAdjustment('{"rotation":100,"vertical":null}')), undefined);
+  assert.equal(layerTransform(readAdjustment('{"rotation":2,"length":105}')), "rotate(2deg) scale(1, 1.05)");
 });

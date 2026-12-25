@@ -9,6 +9,7 @@ import refreshIcon from "@/assets/millicents-closet-assets/icons/reference-crops
 import searchIcon from "@/assets/millicents-closet-assets/icons/reference-crops/search.png";
 import avatar from "@/lib/fitting/avatar.json";
 import { underlayerClip } from "@/lib/fitting/contract";
+import { useFitControls } from "./FitControls";
 import Advice from "./Advice";
 import GarmentCard from "./GarmentCard";
 import GarmentFilters, { type GarmentFilter } from "./GarmentFilters";
@@ -85,6 +86,7 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
     useFitting(selectedGarment(layers.Dresses)),
     useFitting(selectedGarment(layers.Outerwear)),
   ];
+  const fit = useFitControls(fittings, Boolean(layers.Tops && layers.Bottoms), popup === "filter");
   const fitting = fittings.find(item => item.result?.status === "failed") ??
     fittings.find(item => item.id && item.result?.status !== "ready");
   const result = fitting?.result;
@@ -125,13 +127,13 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
 
   return (
     <div className="fashion-studio">
-      <Stage layers={layers} zoom={zoomLevels[zoom]} onReset={() => { setLayers({}); setStatus("Outfit reset."); }}
+      <Stage layers={layers} tuck={fit.mode} zoom={zoomLevels[zoom]} onReset={() => { setLayers({}); setStatus("Outfit reset."); }}
         onFittingError={asset => fittings.find(item => item.result?.asset === asset)?.reportRenderFailure(asset)}
         resolveFitting={(id) => {
           const layer = fittings.find(item => item.id === id)?.result;
           return layer?.status === "ready" && layer.asset ?
             { src: layer.asset, x: 0, y: 0, width: avatar.width, height: avatar.height,
-              fitting: layer.result, underlayerClip: underlayerClip(layer.result) } : undefined;
+              adjustment: fit.adjustment(id), fitting: layer.result, underlayerClip: underlayerClip(layer.result) } : undefined;
         }} />
       <section className="fashion-dressing" aria-label="Create a look">
         <div className="studio-workspace">
@@ -162,7 +164,7 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
             )}
             searchIcon={<Image src={searchIcon} alt="" width={22} height={22} />}
             searchAction={<StudioPopup id="studio-filter-menu" label="Filter garments" open={popup === "filter"}
-              setOpen={(open) => setPopup(open ? "filter" : null)}
+              setOpen={(open) => { fit.dismiss(); setPopup(open ? "filter" : null); }}
               icon={<Image src={filterIcon} alt="" width={24} height={24} />}>
               <label><input type="checkbox" checked={selectedOnly} onChange={(event) => setSelectedOnly(event.target.checked)} />
                 Selected garments only
@@ -172,6 +174,10 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
                 <label><input type="radio" name="studio-collection" checked={!samples} onChange={() => switchCollection(false)} />Your wardrobe</label>
                 <label><input type="radio" name="studio-collection" checked={samples} onChange={() => switchCollection(true)} />Sample garments</label>
               </fieldset>
+              {fit.panel(selected.flatMap(slot => {
+                const garment = selectedGarment(layers[slot]);
+                return garment ? [garment] : [];
+              }))}
             </StudioPopup>}
           />
           <div className="fashion-scroll studio-scroll" tabIndex={0} role="region"
