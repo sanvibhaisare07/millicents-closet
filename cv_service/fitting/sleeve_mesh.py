@@ -1,6 +1,7 @@
 """Build a shared-seam torso and two independently articulated sleeve panels."""
 import numpy as np
 
+from .construction import ease_profile
 from .calibration import AVATAR, body_landmarks
 from .mesh import Mesh, pair, project_node
 from .profiles import FitError
@@ -118,12 +119,9 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
     body = body_landmarks()
     bust_width = np.diff(source["bust"][:, 0])[0]
     waist_width = np.diff(source["waist"][:, 0])[0]
-    ease = float(np.clip(1.02 + (waist_width / bust_width - .85) * .62, 1.02, 1.19))
     fit = str(plan.structure["fit"]).lower()
-    if fit in ("oversized", "oversized fit", "loose", "relaxed fit"):
-        ease = max(ease, 1.19 if fit.startswith("oversized") else 1.13)
-    elif fit in ("slim fit", "bodycon", "tight", "fitted", "fitted fit"):
-        ease = min(ease, 1.06)
+    allowance = ease_profile(fit)["ease"]
+    ease = 1 + allowance["bust"] + np.clip((waist_width / bust_width - .96) * .25, -.025, .035)
     bust_left, bust_y = body["bustLeft"]
     bust_right = body["bustRight"][0]
     centre = (bust_left + bust_right) / 2
@@ -142,7 +140,7 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         edges = np.array([body["shoulderEdgeLeft"][0], body["shoulderEdgeRight"][0]])
         target_shoulder[:, 0] += .64 * relaxed * (edges - target_shoulder[:, 0])
         target_shoulder[:, 1] += 21*relaxed
-        scale *= 1 + .17 * relaxed
+        scale *= 1 + .15 * relaxed
         target_armpit[:, 0] += np.array([-1, 1]) * (6 + 28 * relaxed)
         shoulder_y = target_shoulder[:, 1].mean()
         bust_y = shoulder_y + (source["bust"][0, 1] - top) * scale

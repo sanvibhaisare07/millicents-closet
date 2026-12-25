@@ -10,6 +10,7 @@ from .landmarks import Silhouette
 from .mesh import Mesh, pair
 from .panels import padded, rail, rail_mesh
 from .profiles import FitError
+from .construction import ease_profile
 from .proportions import torso_extent
 
 PANTS = {"pants", "wide", "flare", "shorts"}
@@ -326,6 +327,7 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
         details["measurements"]["hipWidth"] = float(np.ptp(shape.span(hip_row)[:, 0]))
         skirt_shape(shape, structure, details["measurements"], label)
     structure.update(targetWaistY=round(float(waist_y)), targetHemY=round(float(end_y)))
+    allowance = ease_profile((hints or {}).get("fit") or cut)["ease"]
     pad = max(3, .055 * shape.width)
     src, dst, rows = {}, {}, []
 
@@ -348,7 +350,7 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
         rows.append(waist_seam)
         src["waistband"], dst["waistband"] = (points[[1, -2]] for points in waist_seam)
     hip_y = max(812, waist_y + .62 * (crotch_y-waist_y)) if pants else 812
-    band("hip", hip_row, hip_y, max(341, np.ptp(torso_extent(hip_y))+16))
+    band("hip", hip_row, hip_y, max(341, np.ptp(torso_extent(hip_y))*(1+allowance["hips"])))
     if pants:
         if short:
             # Follow angled cuffs past the outer leg edge without dragging
@@ -373,6 +375,10 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
                 knee = body["kneeLeft"][1]
                 ty = np.interp(f, [0, .46, 1], [crotch_y, knee, end_y])
             edges, gap, centre, widths, clearance = leg_widths(shape, y, ty, scale, cut)
+            leg_ease = np.interp(ty, [body[k+"Left"][1] for k in ("thighOuter", "knee", "ankle")],
+                                 [allowance[k] for k in ("thigh", "knee", "lowerLeg")])
+            # Let the photographed silhouette dominate the cut.
+            widths *= 1 + .12 * max(0, leg_ease - .10)
             left, right = centre - clearance - widths[0], centre + clearance + widths[1]
             target_legs.append([round(float(n), 2) for n in (ty, left, centre-clearance, centre+clearance, right)])
             for side, direction in enumerate((-1, 1)):

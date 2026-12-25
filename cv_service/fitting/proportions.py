@@ -31,7 +31,8 @@ def length_ranges():
 
 def length_name(value):
     label = " ".join(str(value or "").lower().replace("-", " ").split())
-    return {"micro cropped": "micro-cropped", "micro crop": "micro-cropped",
+    return {"underbust crop": "micro-cropped", "short crop": "cropped", "regular crop": "cropped",
+            "upper hip length": "regular", "thigh length": "longline", "micro cropped": "micro-cropped", "micro crop": "micro-cropped",
             "crop": "cropped", "cropped": "cropped", "waist length": "waist-length",
             "regular": "regular", "regular length": "regular", "hip length": "hip-length",
             "longline": "longline", "long line": "longline"}.get(label)
@@ -48,7 +49,7 @@ def fitting_hints(row):
     if isinstance(row.get("fit"), dict):
         row = {**row, "fit": row.get("wardrobeFit")}
     fields = ("garmentLength", "fit", "silhouette", "sleeveLength", "sleeveType", "neckline", "category", "subcategory",
-              "strapType", "fabric", "pattern", "trim")
+              "strapType", "fabric", "pattern", "trim", "opening", "fastening")
     return {**{k: row.get(k) or (attributes.get(k) or {}).get("value") for k in fields},
             "manualLength": bool(row.get("garmentLength"))}
 
