@@ -4,6 +4,7 @@ from html import escape
 import json
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 from .calibration import avatar_photo, calibration_preview, garment_visibility, length_anchors, length_overlay
@@ -43,6 +44,7 @@ def outfit_views(output, result, bottom, tucked):
     if lower.get("category") != "Bottoms" or metadata["avatarVersion"] != result.metadata["avatarVersion"]:
         raise ValueError("Choose a bottom inspected on the same avatar.")
     waist = lower["targetWaistY"]
+    tucked = tucked and upper["targetHemY"] >= waist-12
     overlap = tucked or (lower["waistRise"] == "high" and
                          upper.get("targetRange") in ("micro-cropped", "cropped", "waist-length")
                          and upper["targetHemY"] >= waist-12)
@@ -65,6 +67,13 @@ def outfit_views(output, result, bottom, tucked):
         hem = result.metadata["targetLandmarks"].get("hem")
 
         def side(index, x):
+            boundary = result.metadata["composition"].get("sleeveBoundary")
+            if tucked and boundary:
+                points = np.array([row[index] for row in boundary])
+                y = edge[index][1]
+                if points[0, 1] <= y < points[-1, 1]:
+                    contact = np.interp(y, points[:, 1], points[:, 0])
+                    return [(contact, y), *map(tuple, points[points[:, 1] > y]), (x, points[-1, 1]+.003)]
             # On a dropped sleeve the cuff may fall below a high waist.
             # Start the cut at the underarm and taper toward the hem.
             if tucked and arm and hem and hem[index][1] > arm[index][1] > edge[index][1]:
@@ -97,7 +106,25 @@ def outfit_views(output, result, bottom, tucked):
             "hem": "rose", "waistband": "blue"}
 
 
-def inspection(output, result, cutout, original, bottom=None, tucked=False):
+def strain_overlay(result):
+    """Axis ratio of the source-to-avatar Jacobian on each individual triangle."""
+    mesh = result.mesh
+    base = avatar_preview(result.image)
+    overlay = Image.new("RGBA", base.size)
+    draw = ImageDraw.Draw(overlay)
+    for triangle in mesh.triangles:
+        src = mesh.source[list(triangle)]
+        dst = mesh.target[list(triangle)]
+        transform = (dst[1:]-dst[0]).T @ np.linalg.inv((src[1:]-src[0]).T)
+        major, minor = np.linalg.svd(transform, compute_uv=False)
+        ratio = major/minor
+        colour = (200, 45, 45, 165) if ratio >= 3 else (232, 160, 34, 145) if ratio >= 2 else (21, 161, 141, 100)
+        draw.polygon(list(map(tuple, dst)), fill=colour, outline=(40, 33, 45, 140))
+    overlay.putalpha(ImageChops.multiply(overlay.getchannel("A"), result.image.getchannel("A")))
+    return Image.alpha_composite(base, overlay)
+
+
+def inspection(output, result, cutout, original, bottom=None, tucked=False, baseline=None, recognition=None):
     family = result.metadata.get("resolvedProfile", result.metadata["profile"])
     surface = result.wearable
     front, rear = surface.image, surface.rear
@@ -123,7 +150,17 @@ def inspection(output, result, cutout, original, bottom=None, tucked=False):
         "processed", "mask", "front-mask", "rear-mask", "interior", "openings", "wearable", "refined-alpha", "source-mesh", "target-mesh",
         "before-occlusion", "hidden-interior", "body-occlusion", "after-occlusion",
         "avatar-landmarks", "length-lines", "fitted", "body-coverage", "visible-base", "preview"]
-    details = {"anchorsPx": length_anchors(), **result.metadata}
+    strain_overlay(result).save(output / "stretch.png")
+    files.insert(files.index("target-mesh")+1, "stretch")
+    if baseline:
+        with Image.open(baseline) as previous:
+            previous.convert("RGBA").save(output / "previous-preview.png")
+        files.insert(files.index("preview"), "previous-preview")
+    supports = {name: pair for name, pair in result.metadata["targetLandmarks"].items()
+                if name in ("shoulder", "neckline", "bust", "waistband", "hip", "waist")}
+    details = {"anchorsPx": length_anchors(), "supportPoints": supports,
+               "recognition": recognition or "No classifier scores supplied",
+               "estimates": result.metadata.get("estimated"), **result.metadata}
     if bottom:
         details["overlap"] = outfit_views(output, result, bottom, tucked)
         files += ["top", "bottom", "boundaries", "waist-overlap", "outfit-visibility", "outfit"]
@@ -144,12 +181,14 @@ def inspection(output, result, cutout, original, bottom=None, tucked=False):
     pre{{white-space:pre-wrap}}</style><h1>{escape(family)} fitting</h1>
     <p>Visible base includes the hair baked into this avatar. An isolated hair matte is unavailable.
     A black rear mask means no rear fabric was separated. Landmarks are normalized to each image.</p>
+    <p>Local stretch compares the two principal scales. Green is below 2×,
+    amber is 2–3× and red is at least 3×. Select any panel for full resolution.</p>
     <section>{figures}</section><pre>{escape(json.dumps(details, indent=2))}</pre>"""
     (output / "index.html").write_text(page, encoding="utf-8")
 
 
 def run(profile: str, original: Path | None, processed: Path, mask: Path, landmarks: Path | None, output: Path,
-        metadata: Path | None = None, bottom: Path | None = None, tucked=False):
+        metadata: Path | None = None, bottom: Path | None = None, tucked=False, baseline: Path | None = None):
     output.mkdir(parents=True, exist_ok=True)
     if original:
         with Image.open(original) as photo:
@@ -160,7 +199,9 @@ def run(profile: str, original: Path | None, processed: Path, mask: Path, landma
         segment.save(output / "mask.png")
     calibration_preview().save(output / "avatar-landmarks.png")
     correction = json.loads(landmarks.read_text(encoding="utf-8-sig")) if landmarks else None
-    hints = fitting_hints(json.loads(metadata.read_text(encoding="utf-8-sig"))) if metadata else None
+    record = json.loads(metadata.read_text(encoding="utf-8-sig")) if metadata else {}
+    hints = fitting_hints(record) if record else None
+    recognition = record.get("prediction") or (record.get("analysis") or {}).get("prediction")
     try:
         result = fit_garment(processed.read_bytes(), mask.read_bytes(), profile, correction, hints)
     except FitError as error:
@@ -174,7 +215,7 @@ def run(profile: str, original: Path | None, processed: Path, mask: Path, landma
                                                              for name in required}, indent=2), encoding="utf-8")
     with Image.open(processed) as cutout:
         annotated(result.wearable.image, mesh.source_landmarks, mesh.source, mesh.triangles, mesh.region_lengths).save(output / "source-mesh.png")
-        inspection(output, result, cutout.convert("RGBA"), original, bottom, tucked)
+        inspection(output, result, cutout.convert("RGBA"), original, bottom, tucked, baseline, recognition)
     annotated(avatar_photo(), mesh.target_landmarks, mesh.target, mesh.triangles,
               mesh.region_lengths).save(output / "target-mesh.png")
     result.image.save(output / "fitted.png")
@@ -189,6 +230,7 @@ if __name__ == "__main__":
     parser.add_argument("mask", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--original", type=Path)
+    parser.add_argument("--baseline", type=Path, help="Previous rendered preview for visual comparison.")
     parser.add_argument("--bottom", type=Path, help="Output folder of an inspected bottom to combine with this top.")
     parser.add_argument("--tucked", action="store_true", help="Inspect an explicit tuck with --bottom.")
     parser.add_argument("--metadata", type=Path, help="Wardrobe row or evaluator result.json for recognition and length hints.")
@@ -196,6 +238,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         run(args.profile, args.original, args.processed, args.mask, args.landmarks, args.output, args.metadata,
-            args.bottom, args.tucked)
+            args.bottom, args.tucked, args.baseline)
     except FitError as error:
         parser.exit(1, str(error) + "\n")
