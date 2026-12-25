@@ -66,9 +66,9 @@ def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, bod
         sector += fitted * (angle_to_arm - sector)
         # Keep some of the source cuff slope at a dropped seam. A tight
         # cap needs more rotation than a broad sleeve near the elbow.
-        sector -= drop * .17
+        sector -= drop * .075
         root_radius = np.linalg.norm(shoulder - pit)
-        cuff_width = float(np.clip(sleeve.length * scale, 54, 104 + 14*drop))*volume
+        cuff_width = float(np.clip(sleeve.length * scale, 54, 104 + 9*drop))*volume
         source_root = np.linalg.norm(sleeve.sections[0][0] - sleeve.sections[0][1])
         sections = [root]
         for source, station in zip(sleeve.sections[1:], sleeve.stations[1:]):
@@ -130,16 +130,22 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
     target_armpit = np.array([body["armpitLeft"], body["armpitRight"]])
     _, top, _, bottom = shape.bounds
     if off_shoulder:
-        target_shoulder[:, 1] += 66
-        target_armpit[:, 1] += 20
+        # A foldover yoke rests across both upper arms. Its depth comes
+        # from the front panel above the observed lower sleeve corners.
+        target_shoulder[:, 1] = body["shoulderEdgeLeft"][1] - 10
+        target_shoulder[:, 0] += np.array([-1, 1])*26
+        depth = (source["armpit"][:, 1]-source["shoulder"][:, 1])*scale
+        target_armpit[:, 1] = np.clip(target_shoulder[:, 1]+depth*.74,
+                                       body["armpitLeft"][1]+16, body["underbust"][1]-8)
+        target_armpit[:, 0] += np.array([-1, 1])*10
     elif all(sleeve.short for sleeve in shape.sleeves):
         target_shoulder = np.array(AVATAR["teeShoulderSeamsPixels"], dtype=float)
         relaxed = plan.dropped
         # A dropped sleeve turns down farther out on the rounded shoulder.
         # Move the shared seam with it so the sleeve still covers the joint.
         edges = np.array([body["shoulderEdgeLeft"][0], body["shoulderEdgeRight"][0]])
-        target_shoulder[:, 0] += .64 * relaxed * (edges - target_shoulder[:, 0])
-        target_shoulder[:, 1] += 21*relaxed
+        target_shoulder[:, 0] += .85 * relaxed * (edges - target_shoulder[:, 0])
+        target_shoulder[:, 1] += 19*relaxed
         scale *= 1 + .15 * relaxed
         target_armpit[:, 0] += np.array([-1, 1]) * (6 + 28 * relaxed)
         shoulder_y = target_shoulder[:, 1].mean()
@@ -199,7 +205,7 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
     cap_source = pair(*source["shoulder"][:, 0], top - pad)
     cap_y = target_shoulder[:, 1].mean() - (source["shoulder"][:, 1].mean() - top + pad) * scale
     minimum_top = 303+14*plan.dropped if all(s.short for s in shape.sleeves) else 315
-    cap_target = pair(*target_shoulder[:, 0], max(minimum_top if not off_shoulder else 415, cap_y))
+    cap_target = pair(*target_shoulder[:, 0], cap_y if off_shoulder else max(minimum_top, cap_y))
     sample_end = bottom + shape.trim_depth + pad
     bottom_source = pair(*source["hem"][:, 0], sample_end)
     bottom_target = pair(*torso_target["hem"][:, 0], bust_y + (sample_end - bust_source_y) * vertical)

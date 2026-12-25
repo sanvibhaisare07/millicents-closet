@@ -32,6 +32,19 @@ class HangingTests(unittest.TestCase):
                 x, y = body["elbow"+side]
                 self.assertGreater(result.image.getpixel((round(x), round(y)))[3], 220)
 
+    def test_foldover_band_stays_across_the_upper_arms(self):
+        mask = Image.new("L", (340, 340))
+        ImageDraw.Draw(mask).polygon([(30, 30), (80, 63), (155, 84), (220, 79), (300, 32),
+                                      (308, 155), (278, 151), (271, 262), (63, 262),
+                                      (56, 151), (25, 154)], 255)
+        cutout = Image.new("RGBA", mask.size, "#4b3f54")
+        cutout.putalpha(mask)
+        result = fit_garment(png_bytes(cutout), png_bytes(mask), "off-shoulder")
+        coverage = result.metadata["validation"]["coverage"]
+        self.assertEqual(coverage["armContact"], [True, True])
+        self.assertGreater(coverage["centerNeckY"], body_landmarks()["shoulderLeft"][1])
+        self.assertLess(coverage["centerNeckY"], body_landmarks()["bustCenter"][1])
+
     def test_rejects_incomplete_views_and_solid_blocks(self):
         self.assertIsNone(outline(pullover().crop((0, 0, 340, 300))))
         mask = Image.new("L", (340, 400))
