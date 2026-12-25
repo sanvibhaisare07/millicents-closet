@@ -230,6 +230,9 @@ class FittingTests(unittest.TestCase):
                                           (48, depth), (8, depth - 20)], fill=255)
             result = fit_garment(source(mask), png_bytes(mask), "tee")
             if depth == 129:
+                support = result.metadata["structure"]["chestSupportPixels"]
+                self.assertAlmostEqual(np.mean(support, axis=0)[1], length_anchors()["bust"], delta=1)
+                self.assertGreater(np.ptp(support, axis=0)[0], 280)
                 for shoulder in [(221, 362), (535, 362)]:
                     self.assertGreater(result.image.getpixel(shoulder)[3], 235)
             return result.metadata["validation"]["alphaBounds"][3]

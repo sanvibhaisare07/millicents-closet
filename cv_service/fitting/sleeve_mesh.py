@@ -157,6 +157,11 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         # scale. Distribute surplus stretch over the taller chest panel.
         expected = plan.target-remaining
         bust_y += relaxed * .78 * (expected-bust_y)
+        # Balance vertical strain above and below a low join. Leaving
+        # the whole height error in the yoke elongates prints and cuffs.
+        natural = target_shoulder[:, 1].mean() + (source["bust"][0, 1] - source["shoulder"][:, 1].mean())*scale
+        stiffness = .75 if plan.structure["construction"] == "structured" else .45
+        bust_y -= min(.16*remaining, max(0, bust_y-natural)*stiffness)*relaxed
         bust_y = min(bust_y, plan.target - .78 * remaining)
         # Retain the measured seam-to-bust interval even on very low armholes.
         gap = (source["bust"][0, 1] - source["armpit"][:, 1]) * scale
@@ -197,7 +202,7 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         if key == "waist" and fit in ("fitted", "tight", "slim fit", "bodycon"):
             width = max(np.ptp(torso_extent(y))+6, width*.95)
         elif key == "hem" and plan.dropped:
-            width *= 1+.028*plan.dropped
+            width *= 1+.012*plan.dropped
         if y > body["waistCenter"][1]:
             width = max(width, np.ptp(torso_extent(y)) + 6 + 2 * abs(offset))
         torso_target[key] = pair(centre + offset - width / 2, centre + offset + width / 2, y)
@@ -248,6 +253,11 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         best = None
         for after in choices:
             target = [point for section in after for point in np.linspace(section[0], section[1], columns)]
+            # The side seams may slope differently. Level the inner
+            # stations only, keeping neckline binding and sleeve joins fixed.
+            if columns == 5 and "chestSupportPixels" in plan.structure:
+                for column in (1, 2, 3):
+                    target[2*columns+column][1] = body["bustCenter"][1]
             winners = [min(((distortion(option, target), option) for option in options), key=lambda x: x[0])
                        for options in patches]
             score = max(item[0] for item in winners)
@@ -277,7 +287,30 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         cuffs_source.append(sleeve.cuff.mean(axis=0))
         cuffs_target.append(targets[-1 if sleeve.short else -2].mean(axis=0))
 
-    panel([cap_source, *source.values(), bottom_source], [[cap_target, *torso_target.values(), bottom_target]], 5)
+    before = [cap_source, *source.values(), bottom_source]
+    after = [cap_target, *torso_target.values(), bottom_target]
+    if not off_shoulder and plan.dropped > .45 and all(s.short for s in shape.sleeves):
+        # Split the yoke at the anatomical bust. The side vertices stay
+        # exactly on the two shared sleeve edges. Preserve horizontal
+        # features by distributing the vertical load across the entire row.
+        start, end = target_shoulder[:, 1].mean(), target_armpit[:, 1].mean()
+        chest = body["bustCenter"][1]
+        if start+25 < chest < end-25:
+            t = (chest-start)/(end-start)
+            row = source["shoulder"] + t*(source["armpit"]-source["shoulder"])
+            fitted_row = target_shoulder + t*(target_armpit-target_shoulder)
+            before.insert(2, row)
+            after.insert(2, fitted_row)
+            plan.structure["chestSupportPixels"] = fitted_row.round(2).tolist()
+            # Relax the width below the attachment towards a vertical hang.
+            # Keep the photographed slope for shaping, flares and side ties.
+            straight = str(plan.structure["silhouette"]).lower() in ("straight", "boxy")
+            if straight and not plan.structure["asymmetricHem"]:
+                for key in ("bust", "waist", "hem"):
+                    section = torso_target[key]
+                    rest = target_armpit[:, 0]+(source[key][:, 0]-source["armpit"][:, 0])*scale
+                    section[:, 0] += .48*plan.dropped*(rest-section[:, 0])
+    panel(before, [after], 5)
     src, dst = np.array(src), np.array(dst)
     original = {**source, "sleeve": np.array(cuffs_source)}
     fitted = {**torso_target, "sleeve": np.array(cuffs_target)}
