@@ -75,7 +75,8 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       silhouette: garment.silhouette ?? attributes?.silhouette?.value,
       neckline: garment.neckline ?? attributes?.neckline?.value,
       sleeveLength: garment.sleeveLength ?? attributes?.sleeveLength?.value,
-      sleeveType: attributes?.sleeveType?.value, strapType: attributes?.strapType?.value,
+      waistRise: garment.waistRise,
+      sleeveType: garment.sleeveType ?? attributes?.sleeveType?.value, strapType: attributes?.strapType?.value,
     };
     const profile = fittingProfile(garment.category, garment.subcategory, hints);
     const previous = garment.garmentFitting;

@@ -13,6 +13,8 @@ export const textFields = {
   fabric: "Fabric",
   neckline: "Neckline",
   sleeveLength: "Sleeve length",
+  sleeveType: "Sleeve construction",
+  waistRise: "Waist rise (high, mid or low)",
   garmentLength: "Garment length",
   silhouette: "Silhouette",
   fit: "Fit",

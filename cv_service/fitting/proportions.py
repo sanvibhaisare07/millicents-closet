@@ -49,7 +49,7 @@ def fitting_hints(row):
     if isinstance(row.get("fit"), dict):
         row = {**row, "fit": row.get("wardrobeFit")}
     fields = ("garmentLength", "fit", "silhouette", "sleeveLength", "sleeveType", "neckline", "category", "subcategory",
-              "strapType", "fabric", "pattern", "trim", "opening", "fastening")
+              "strapType", "fabric", "pattern", "trim", "opening", "fastening", "waistRise")
     return {**{k: row.get(k) or (attributes.get(k) or {}).get("value") for k in fields},
             "manualLength": bool(row.get("garmentLength"))}
 

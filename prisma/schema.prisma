@@ -41,6 +41,8 @@ model Garment {
   fabric           String?
   neckline         String?
   sleeveLength     String?
+  sleeveType       String?
+  waistRise        String?
   garmentLength    String?
   silhouette       String?
   fit              String?

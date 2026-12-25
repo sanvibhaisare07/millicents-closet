@@ -193,6 +193,10 @@ def lower_structure(shape, profile, split, short, waist_width, hip_row, hints):
     description = re.sub(r"[-_‐‑–—]+", " ", (subtype or "").lower())
     explicit = re.search(r"\b(high|low|mid|medium) (?:rise|waisted)\b", description)
     rise = explicit.group(1).replace("medium", "mid") if explicit else None
+    override = re.fullmatch(r"(high|mid|medium|low)(?:[ -](?:rise|waisted))?", str(hints.get("waistRise") or "").lower())
+    if override:
+        rise = override.group(1).replace("medium", "mid")
+        explicit = override
     hip = shape.span(hip_row)[:, 0]
     waistband = shape.span(shape.row(.025))[:, 0]
     data = {"waistbandWidth": float(np.ptp(waistband)), "waistbandCenter": float(waistband.mean()),

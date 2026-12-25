@@ -200,7 +200,16 @@ try {
   assert.equal(sharedSleeve.result.sleeveRegions, 2);
   assert.deepEqual(await fitting.asset(job.id, sharedSleeve.revision), overlay);
 
-  await repo.update(job.id, { subcategory: null, sleeveLength: null });
+  const corrected = await repo.update(job.id, { sleeveType: "Bell Sleeve" });
+  assert.equal(corrected.metadata.sleeveType, "Bell Sleeve");
+  assert.equal((await fitting.status(job.id)).status, "idle");
+  await fitting.request(job.id);
+  const bell = await fitting.claim();
+  assert.equal(bell.hints.sleeveType, "Bell Sleeve");
+  await fitting.finish(job.id, bell.lease, sharedSleeve.result, photo(overlay));
+  await repo.update(job.id, { waistRise: "High" });
+  assert.equal((await fitting.status(job.id)).status, "idle");
+  await repo.update(job.id, { subcategory: null, sleeveLength: null, sleeveType: null, waistRise: null });
   assert.equal((await fitting.request(job.id)).profile, "auto");
   const untypedFit = await fitting.claim();
   const inferredFit = { ...result, profile: "auto", resolvedProfile: "tee", algorithmVersion: algorithm.versions.auto,

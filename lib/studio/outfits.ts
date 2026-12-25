@@ -112,6 +112,8 @@ export interface GarmentMetadata {
   fabric?: string;
   neckline?: string;
   sleeveLength?: string;
+  sleeveType?: string;
+  waistRise?: string;
   garmentLength?: string;
   silhouette?: string;
   fit?: string;
