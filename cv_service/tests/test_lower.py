@@ -1,8 +1,10 @@
 import unittest
 
+import numpy as np
 from PIL import Image, ImageDraw
 
 from cv_service.fitting.lower import lower_mesh, refine_inseam
+from cv_service.fitting.occlusion import band_height
 from cv_service.fitting.engine import fit_garment
 from cv_service.images import png_bytes
 
@@ -15,6 +17,16 @@ def trousers():
 
 
 class LowerTests(unittest.TestCase):
+    def test_waist_seam_requires_horizontal_support(self):
+        photo = Image.new("L", (240, 150), 60)
+        draw = ImageDraw.Draw(photo)
+        columns = np.arange(30, 211)
+        edge = np.full(len(columns), 25)
+        draw.rectangle((116, 42, 123, 51), 160)
+        self.assertIsNone(band_height(photo, columns, edge))
+        draw.rectangle((30, 55, 210, 57), 120)
+        self.assertAlmostEqual(band_height(photo, columns, edge), 30, delta=2)
+
     def test_angled_skirt_preserves_slit_and_has_no_leg_requirement(self):
         mask = Image.new("L", (300, 480))
         ImageDraw.Draw(mask).polygon([(65, 12), (226, 12), (264, 452), (154, 440),

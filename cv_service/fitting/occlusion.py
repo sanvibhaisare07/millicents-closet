@@ -36,6 +36,23 @@ def conceal_returns(layer, interior):
     return front, hidden
 
 
+def band_height(image, columns, edge):
+    """Estimate the lower seam below the measured top, in fitted pixels."""
+    light = np.asarray(image.convert("L"), dtype=float)
+    depth = np.arange(8, round(.22*np.ptp(columns)))
+    if not len(depth):
+        return None
+    y = edge[:, None]+depth
+    # Compare across the band, ignoring isolated buttons and pocket edges.
+    change = abs(light[y+2, columns[:, None]]-light[y-2, columns[:, None]])
+    support = np.mean(change > 12, axis=0)
+    score = np.median(change, axis=0)*support
+    peak = int(score.argmax())
+    if support[peak] < .42 or score[peak] < 5:
+        return None
+    return int(depth[peak])
+
+
 def composition_guides(image, mesh):
     """Capture the actual upper edge of a waistband, including small slopes."""
     w, h = image.size
@@ -51,13 +68,20 @@ def composition_guides(image, mesh):
         keep = top <= np.median(top)+10
         x, top = x[keep], top[keep]
         stations = np.linspace(0, len(x)-1, 25).round().astype(int)
-        return {"waistEdge": [[round(float(x[i]/w), 6), round(float(top[i]/h), 6)] for i in stations]}
+        return {"waistbandHeightPixels": band_height(image, x, top),
+                "waistEdge": [[round(float(x[i]/w), 6), round(float(top[i]/h), 6)] for i in stations]}
     if mesh.proportions:
         hem = mesh.target_landmarks["hem"]
         # Keep sleeves outside the tuck region, even on a long pullover.
         pad = .018*w
         sides = [max(0., (hem[0, 0]-pad)/w), min(1., (hem[1, 0]+pad)/w)]
-        return {"torsoSpan": [round(float(x), 6) for x in sides]}
+        guide = {"torsoSpan": [round(float(x), 6) for x in sides]}
+        if mesh.proportions.structure.get("sleeveLayout") == "hanging":
+            # Keep the wrist and sleeve on the foreground side of a tuck.
+            guide["sleeveBoundary"] = [
+                (mesh.target_landmarks[key]/AVATAR_SIZE).round(6).tolist()
+                for key in ("bust", "waist", "hem")]
+        return guide
     return {}
 
 

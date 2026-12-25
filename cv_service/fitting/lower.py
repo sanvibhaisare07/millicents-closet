@@ -200,7 +200,7 @@ def lower_structure(shape, profile, split, short, waist_width, hip_row, hints):
         data.update(crotchDepth=int(split-shape.y0), legLength=int(shape.y1-split), riseRatio=round(float(ratio), 4))
         # An apparently late split may be overlapping seams, not a tall waistband.
         if not explicit and ratio <= 1.14:
-            rise = "high" if ratio >= .86 else "low" if ratio < .61 else None
+            rise = "high" if ratio >= .86 else "low" if ratio < .61 else "mid"
         stations = {}
         for key, fraction in (("thigh", .15), ("knee", .46), ("calf", .68), ("opening", .93)):
             if short and key in ("knee", "calf"):

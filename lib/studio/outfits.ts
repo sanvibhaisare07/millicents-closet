@@ -42,7 +42,18 @@ export function waistPolygon(top: unknown, bottom: unknown, tucked: boolean) {
   const seam = edge.filter(([x]) => x > left && x < right);
   const arms = guide(top, "armpit", "targetLandmarks");
   const hems = guide(top, "hem", "targetLandmarks");
+  const boundary = guide(top, "sleeveBoundary");
   function side(index: number, x: number, y: number) {
+    if (tucked && Array.isArray(boundary) && boundary.length === 3) {
+      const edge = boundary.map(row => Array.isArray(row) && row[index]);
+      if (edge.every(unitPair) && edge[0][1] < edge[1][1] && edge[1][1] < edge[2][1] &&
+          edge[0][1] <= y && edge[2][1] > y) {
+        const start = y < edge[1][1] ? 0 : 1;
+        const [x0, y0] = edge[start], [x1, y1] = edge[start+1];
+        const contact = x0 + (x1-x0)*(y-y0)/(y1-y0);
+        return [[contact, y], ...edge.slice(start+1), [x, edge[2][1]+.003]];
+      }
+    }
     const arm = Array.isArray(arms) && arms[index];
     const hem = Array.isArray(hems) && hems[index];
     if (tucked && unitPair(arm) && unitPair(hem) && arm[1] > y && hem[1] > arm[1]) {
@@ -62,6 +73,9 @@ export function waistOverlap(top: unknown, bottom: unknown, tuck: "auto" | "tuck
   const pants = structure(bottom);
   const waist = pants?.targetWaistY;
   if (!shirt || typeof waist !== "number" || !Number.isFinite(waist) || tuck === "untucked") {
+    return { waistbandInFront: false };
+  }
+  if (typeof shirt.targetHemY === "number" && shirt.targetHemY < waist - 12) {
     return { waistbandInFront: false };
   }
   if (tuck === "tucked") return { waistbandInFront: true, mask: waistPolygon(top, bottom, true) };

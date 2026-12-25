@@ -36,6 +36,13 @@ test("waist overlap follows both fitted layers and never alters either asset", (
   assert.equal(waistOverlap(torso, { ...band, composition: { waistEdge: [[-1, .3]] } }, "tucked").mask, undefined);
   assert.equal(waistOverlap(crop, high, "untucked").waistbandInFront, false);
   assert.equal(waistOverlap(long, undefined, "tucked").waistbandInFront, false);
+  assert.equal(waistOverlap(crop, low, "tucked").waistbandInFront, false);
+  const pullover = { ...torso, composition: { ...torso.composition, sleeveBoundary: [
+    [[.33, .24], [.67, .24]], [[.34, .30], [.66, .30]], [[.31, .40], [.69, .40]],
+  ] } };
+  const cuffSafe = decodeURIComponent(waistOverlap(pullover, band, "tucked").mask);
+  assert.match(cuffSafe, /3100,4000 3370,3100 3600,3100/);
+  assert.match(cuffSafe, /6100,3100 6630,3100 6900,4000/);
   assert.equal(long.structure.targetHemY, 950);
 });
 
