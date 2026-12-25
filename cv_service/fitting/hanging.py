@@ -123,7 +123,9 @@ def hanging_mesh(alpha, family, hints):
     plan = measure(alpha, family, measurement_rows, hints=hints)
     plan.measurements["shoulderWidth"] = float(np.ptp(src["shoulder"][:, 0]))
     body = body_landmarks()
-    fit = ease_profile(hints.get("fit") or ("relaxed" if max(seams) > .21 else "regular"))
+    style = str(hints.get("subcategory") or "").lower().split()
+    default = "relaxed" if max(seams) > .21 else "regular"
+    fit = ease_profile(hints.get("fit") or (style[0] if style else None), default)
     ease = fit["ease"]
     centre = body["bustCenter"][0]
     seat = body["neckBase"][1] + (49 if off else -11)
@@ -138,10 +140,12 @@ def hanging_mesh(alpha, family, hints):
     dst = {}
     for key, y in zip(levels, heights):
         span = max(width, np.ptp(torso_extent(y))+12)
+        if off:
+            span = max(span, np.interp(y, [bust, plan.target], [width, np.ptp(torso_extent(plan.target))+12]))
         if key == "shoulder":
             span = width*(.91 if off else .80)
         if key == "waist":
-            span = max(span*.98, np.ptp(torso_extent(y))+12)
+            span = max(span*(1 if off else .98), np.ptp(torso_extent(y))+12)
         dst[key] = pair(centre-span/2, centre+span/2, y)
     rows = [(pair(*src["shoulder"][:, 0], t-.02*hem), pair(*dst["shoulder"][:, 0], seat-.02*(pit-seat)/.32)),
             *zip(src.values(), dst.values()),
@@ -151,7 +155,10 @@ def hanging_mesh(alpha, family, hints):
         # before the torso runs out, so no cuff pixels follow the hips.
         front, _ = rows[-3]
         front[:, 0] += .86*(src["hem"][:, 0]-front[:, 0])
-    torso = rail_mesh(rows, src, dst, scale, "upper")
+    # Keep folds and plackets near the centre vertical even as the
+    # side panels widen over the hips. Distribute shear symmetrically.
+    torso_rows = [(np.linspace(*a, 5), np.linspace(*b, 5)) for a, b in rows]
+    torso = rail_mesh(torso_rows, src, dst, scale, "upper")
     panels, tips, ends = [], [], []
     for index, (name, sign) in enumerate((("Left", -1), ("Right", 1))):
         stations = []

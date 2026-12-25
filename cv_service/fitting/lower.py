@@ -108,6 +108,10 @@ def trouser_cut(details, profile, waist):
         return "fitted"
     if any(x in description for x in ("jogger", "tapered", "sweatpant")):
         return "tapered"
+    if "mom jeans" in description:
+        return "tapered"
+    if "straight" in description or "formal trousers" in description:
+        return "straight"
     if "cargo" in description or "relaxed" in description:
         return "relaxed"
     if profile == "wide":
@@ -377,6 +381,11 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
             edges, gap, centre, widths, clearance = leg_widths(shape, y, ty, scale, cut)
             leg_ease = np.interp(ty, [body[k+"Left"][1] for k in ("thighOuter", "knee", "ankle")],
                                  [allowance[k] for k in ("thigh", "knee", "lowerLeg")])
+            # Gathered jogger cuffs narrow below the calf. Keep the
+            # knee and thigh relaxed even when the cuff is very small.
+            if "jogger" in label or "mom jeans" in label:
+                volume = .12 if "jogger" in label else .07
+                widths *= 1 + volume*np.interp(f, [.15, .60, .9], [1, .62, 0])
             # Let the photographed silhouette dominate the cut.
             widths *= 1 + .12 * max(0, leg_ease - .10)
             left, right = centre - clearance - widths[0], centre + clearance + widths[1]
@@ -417,7 +426,9 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
                 continue
             width = np.ptp(shape.span(y)[:, 0]) * scale
             if structure["skirtSilhouette"] == "flared":
-                width *= 1 + .12 * f
+                # The folds already carry volume. Limit added flare
+                # where it would spread photographed pleats apart.
+                width *= 1 + (.045 if structure["pleated"] else .12) * f
             elif structure["skirtSilhouette"] == "pencil":
                 width = min(width, 377 - 38*f)
             band("hem" if f == .93 else None, y, ty, max(367 if ty < 1100 else 300, width))

@@ -58,6 +58,12 @@ class LowerTests(unittest.TestCase):
         self.assertEqual(result.getpixel((132, 312))[3], 255)
         self.assertEqual(photo.getpixel((132, 290))[3], 197)
 
+    def test_relaxed_taper_preserves_knee_volume_and_cuff(self):
+        simple, mom = [lower_mesh(trousers(), "pants", hints={"subcategory": style})
+                       for style in ("Tapered Trousers", "Mom Jeans")]
+        self.assertGreater(mom.target_landmarks["knee"][1, 0], simple.target_landmarks["knee"][1, 0])
+        np.testing.assert_allclose(mom.target_landmarks["hem"], simple.target_landmarks["hem"])
+
     def test_rise_moves_waist_only(self):
         meshes = [lower_mesh(trousers(), "wide", hints={"subcategory": f"{rise}-rise Wide-leg Jeans"})
                   for rise in ("High", "Mid", "Low")]
