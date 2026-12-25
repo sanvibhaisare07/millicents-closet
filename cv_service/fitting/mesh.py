@@ -231,14 +231,20 @@ def fitting_image(cutout: Image.Image, mesh: Mesh, *, interior=None, projected=N
         if smallest < .25 * mesh.scale or largest > 3.6 * mesh.scale or distortion > 4.2:
             raise FitError("The fitting mesh would stretch a garment region too far.")
         distortions.append(float(distortion))
-        if mesh.proportions:
-            y = dst[:, 1].mean()
+        y = dst[:, 1].mean()
+        if mesh.coverage == "lower" or (mesh.coverage == "full" and y > body["waistCenter"][1]):
+            waist = mesh.target_landmarks.get("waistband", mesh.target_landmarks.get("waist"))
+            region = ("waistband" if waist is not None and y < waist[0, 1]+36 else
+                      "hips" if y < body["crotch"][1] else
+                      "skirt" if "crotch" not in mesh.target_landmarks else
+                      "leftLeg" if dst[:, 0].mean() < body["crotch"][0] else "rightLeg")
+        else:
             region = ("upper" if y < body["bustLeft"][1] else
                       "torso" if y < body["waistCenter"][1] else "lower")
             if mesh.region_lengths and index <= sum(mesh.region_lengths[:2]):
                 region = "leftSleeve" if index <= mesh.region_lengths[0] else "rightSleeve"
-            horizontal, vertical = np.linalg.norm(transform, axis=0) / mesh.scale
-            regions.setdefault(region, []).append((horizontal, vertical, horizontal / vertical, distortion))
+        horizontal, vertical = np.linalg.norm(transform, axis=0) / mesh.scale
+        regions.setdefault(region, []).append((horizontal, vertical, horizontal / vertical, distortion))
         x0, y0 = np.maximum(0, np.floor(dst.min(axis=0)).astype(int))
         x1, y1 = np.minimum((width - 1, height - 1), np.ceil(dst.max(axis=0)).astype(int))
         yy, xx = np.mgrid[y0:y1 + 1, x0:x1 + 1]

@@ -3,6 +3,7 @@ import unittest
 import numpy as np
 from PIL import Image, ImageDraw
 
+from cv_service.fitting.waistband import band_surface
 from cv_service.fitting.lower import lower_mesh, refine_inseam
 from cv_service.fitting.occlusion import band_height
 from cv_service.fitting.engine import fit_garment
@@ -17,6 +18,22 @@ def trousers():
 
 
 class LowerTests(unittest.TestCase):
+    def test_rear_band_requires_bilateral_edge_and_preserves_holes(self):
+        photo = Image.new("RGBA", (240, 210))
+        for x in range(20, 221):
+            depth = 1-((x-120)/100)**2
+            ImageDraw.Draw(photo).line((x, 10+round(6*depth), x, 195), (40, 40, 40, 255))
+        self.assertIsNone(band_surface(photo)[1].getbbox())
+        for x in range(20, 221):
+            photo.putpixel((x, 10+round(16*(1-((x-120)/101)**2))), (170, 170, 170, 255))
+        photo.putpixel((120, 102), (0, 0, 0, 0))
+        front, rear = band_surface(photo)
+        self.assertIsNotNone(rear.getbbox())
+        self.assertEqual(front.getpixel((120, 20))[3], 0)
+        self.assertEqual(photo.getpixel((120, 20))[3], 255)
+        self.assertEqual(front.getpixel((120, 102))[3], 0)
+        self.assertEqual(front.getpixel((120, 26)), photo.getpixel((120, 26)))
+
     def test_waist_seam_requires_horizontal_support(self):
         photo = Image.new("L", (240, 150), 60)
         draw = ImageDraw.Draw(photo)

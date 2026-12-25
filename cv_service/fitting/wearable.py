@@ -7,7 +7,8 @@ from PIL import Image, ImageChops
 from ..segmentation import shoulder_structure
 from .hanging import sleeve_surface
 from .landmarks import extract
-from .lower import PANTS, refine_inseam
+from .waistband import band_surface
+from .lower import PANTS, SKIRTS, refine_inseam
 from .profiles import FitError
 from .sleeves import extract_sleeves
 from .spill import recover_tank
@@ -131,6 +132,8 @@ def wearable_surface(cutout, profile, correction=None, hints=None):
             family = "tee"
     recovery = recover_tank(cutout) if profile in {"tank", "auto"} and not regions and correction is None else None
     front, rear = recovery or front_surface(cutout, family, regions)
+    if profile in PANTS | SKIRTS | {"bottom"}:
+        front, rear = band_surface(cutout)
     method = "backdrop-and-scoop" if recovery else rear.info.get("method", "strap-ridges" if family == "camisole" else "paired-binding")
     interior = Image.new("L", cutout.size)
     found = []
@@ -156,5 +159,5 @@ def wearable_surface(cutout, profile, correction=None, hints=None):
                 "rearBounds": rear.getbbox(), "rearPixels": int((np.asarray(rear) >= 128).sum()),
                 "rearConfidence": "moderate" if rear.getbbox() else "unknown",
                 "frontConfidence": "estimated", "interiorRegions": found,
-                "unresolved": "Retain ambiguous fabric and decorative construction."}
+                "unresolved": "Retain uncertain lining, leg returns, sheer areas and decorative construction."}
     return Wearable(front, rear, interior, opening_mask(front.getchannel("A")), evidence)
