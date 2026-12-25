@@ -59,6 +59,14 @@ export function waistPolygon(top: unknown, bottom: unknown, tucked: boolean) {
     }
     const arm = Array.isArray(arms) && arms[index];
     const hem = Array.isArray(hems) && hems[index];
+    const band = index === 0 ? first : last;
+    // Where a loose top hangs beyond the band, turn the exposed corners
+    // inwards below the cuff. Keep the original curved waist edge intact.
+    if (tucked && unitPair(arm) && unitPair(hem) && arm[1] < y - .012 &&
+        Math.abs(band[0] - x) > .04 && hem[1] >= y - .012) {
+      const drop = Math.min(.024, .85*(y-arm[1]));
+      return [[x+.45*(band[0]-x), y-.19*drop], [x+.26*(band[0]-x), y-.47*drop], [x, y-drop]];
+    }
     if (tucked && unitPair(arm) && unitPair(hem) && arm[1] > y && hem[1] > arm[1]) {
       return [arm, [x, hem[1]]];
     }

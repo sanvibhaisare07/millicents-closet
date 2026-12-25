@@ -76,6 +76,11 @@ def outfit_views(output, result, bottom, tucked):
                     return [(contact, y), *map(tuple, points[points[:, 1] > y]), (x, points[-1, 1]+.003)]
             # On a dropped sleeve the cuff may fall below a high waist.
             # Start the cut at the underarm and taper toward the hem.
+            bx, y = edge[index]
+            if (tucked and arm and hem and arm[index][1] < y-.012 and
+                    abs(bx-x) > .04 and hem[index][1] >= y-.012):
+                drop = min(.024, .85*(y-arm[index][1]))
+                return [(x+.45*(bx-x), y-.19*drop), (x+.26*(bx-x), y-.47*drop), (x, y-drop)]
             if tucked and arm and hem and hem[index][1] > arm[index][1] > edge[index][1]:
                 return [tuple(arm[index]), (x, hem[index][1])]
             return [(x, edge[index][1])]
