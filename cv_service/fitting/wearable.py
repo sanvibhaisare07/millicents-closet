@@ -5,6 +5,7 @@ import numpy as np
 from PIL import Image, ImageChops
 
 from ..segmentation import shoulder_structure
+from .hanging import sleeve_surface
 from .landmarks import extract
 from .lower import PANTS, refine_inseam
 from .profiles import FitError
@@ -48,8 +49,7 @@ def coarse_regions(alpha, profile, correction):
             outline = extract_sleeves(alpha)
             return "tee", outline.rows, outline.sleeves
         except FitError:
-            if profile == "tee":
-                raise
+            pass
     return profile, {}, ()
 
 
@@ -124,6 +124,10 @@ def wearable_surface(cutout, profile, correction=None, hints=None):
         cutout = refine_inseam(cutout)
     alpha = cutout.getchannel("A")
     family, regions, sleeves = coarse_regions(alpha, profile, correction)
+    if profile in {"tee", "auto", "off-shoulder", "tank"} and not regions and correction is None:
+        cutout, regions = sleeve_surface(cutout, profile == "off-shoulder")
+        if regions and profile != "off-shoulder":
+            family = "tee"
     front, rear = front_surface(cutout, family, regions)
     method = rear.info.get("method", "strap-ridges" if family == "camisole" else "paired-binding")
     interior = Image.new("L", cutout.size)

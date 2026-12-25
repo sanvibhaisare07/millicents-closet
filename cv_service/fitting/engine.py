@@ -16,6 +16,7 @@ from .wearable import Wearable, wearable_surface
 from .occlusion import composition_guides, conceal_returns, quality_gates
 from .coverage import inspect_coverage
 from .calibration import AVATAR, AVATAR_SIZE, ROOT
+from .hanging import hanging_mesh, outline
 from .landmarks import extract
 from .lower import PANTS, SKIRTS, lower_mesh
 from .mesh import Mesh, build_mesh, fitting_image
@@ -80,13 +81,20 @@ def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None, hint
 
     if profile in SLEEVED_PROFILES:
         off_shoulder = profile == "off-shoulder"
-        sleeves = extract_sleeves(alpha, off_shoulder=off_shoulder)
+        try:
+            sleeves = extract_sleeves(alpha, off_shoulder=off_shoulder)
+        except FitError:
+            if outline(alpha, off_shoulder):
+                return profile, hanging_mesh(alpha, profile, hints or {})
+            raise
         return profile, articulated(sleeves, profile)
 
     if profile == "auto":
         try:
             sleeves = extract_sleeves(alpha)
         except FitError:
+            if outline(alpha):
+                return "tee", hanging_mesh(alpha, "tee", hints or {})
             resolved = STRAP_PROFILES.get(shoulder_structure(alpha))
             if not resolved:
                 raise FitError("The garment outline does not show two sleeves, clear straps, or an intact strapless neckline.") from None
@@ -101,6 +109,8 @@ def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None, hint
         try:
             sleeves = extract_sleeves(alpha)
         except FitError:
+            if outline(alpha):
+                return "tee", hanging_mesh(alpha, "tee", hints or {})
             raise original_error from None
         return "tee", articulated(sleeves)
     return profile, contour(shape, profile)
