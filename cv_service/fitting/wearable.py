@@ -10,6 +10,7 @@ from .landmarks import extract
 from .lower import PANTS, refine_inseam
 from .profiles import FitError
 from .sleeves import extract_sleeves
+from .spill import recover_tank
 from .surfaces import front_surface
 
 
@@ -128,8 +129,9 @@ def wearable_surface(cutout, profile, correction=None, hints=None):
         cutout, regions = sleeve_surface(cutout, profile == "off-shoulder")
         if regions and profile != "off-shoulder":
             family = "tee"
-    front, rear = front_surface(cutout, family, regions)
-    method = rear.info.get("method", "strap-ridges" if family == "camisole" else "paired-binding")
+    recovery = recover_tank(cutout) if profile in {"tank", "auto"} and not regions and correction is None else None
+    front, rear = recovery or front_surface(cutout, family, regions)
+    method = "backdrop-and-scoop" if recovery else rear.info.get("method", "strap-ridges" if family == "camisole" else "paired-binding")
     interior = Image.new("L", cutout.size)
     found = []
     if family == "tee" and sleeves:

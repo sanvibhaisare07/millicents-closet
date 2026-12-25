@@ -267,6 +267,15 @@ def _crew_seam(cutout, shoulders):
                     (middle, (u < -.25) & (u > -.82), (u > .25) & (u < .82))]
         if min(supports) >= .28 and evidence.mean() >= .39:
             candidates.append((evidence.sum(), curve))
+        elif gap == 2 and depth >= 5:
+            # In a thumbnail a binding can occupy just one sample. Allow
+            # one pixel of uncertainty, with a stronger two-sided contrast
+            # requirement across the centre and both flanks.
+            valley = np.minimum(seam, light[y+1, x])
+            present = valid & (face-valley > 14) & (back-valley > 4)
+            zones = (middle, (u < -.25) & (u > -.76), (u > .25) & (u < .76))
+            if present[middle].mean() >= .8 and min(present[zone].mean() for zone in zones) >= .25:
+                candidates.append((present.sum(), curve))
     if not candidates:
         return
     curve = max(candidates, key=lambda c: c[0])[1]
@@ -278,6 +287,45 @@ def _crew_seam(cutout, shoulders):
     return Image.fromarray(out)
 
 
+def _inner_label(cutout, shoulders):
+    """Locate a compact high-contrast tag between two darker neckline flanks."""
+    alpha = np.asarray(cutout.getchannel("A"))
+    light = np.asarray(cutout.convert("L"), dtype=float)
+    width = np.ptp(shoulders[:, 0])
+    mid = round(shoulders[:, 0].mean())
+    radius = round(.22*width)
+    if radius < 32 or mid-radius < 0 or mid+radius >= cutout.width:
+        return
+    x = np.arange(mid-radius, mid+radius+1)
+    rim = (alpha[:, x] >= 128).argmax(axis=0)
+    y = int(np.median(rim[radius-3:radius+4]))
+    rises = y-np.array([rim[:radius//3].min(), rim[-radius//3:].min()])
+    if rises.min() < round(.012*width) or rises.max() > .115*width:
+        return
+    patch = light[y+2:y+round(.20*width), x]
+    if len(patch) < 8:
+        return
+    flank = np.median(np.column_stack((patch[:, :radius//3], patch[:, -radius//3:])), axis=1)
+    bright = patch > flank[:, None]+63
+    run = np.flatnonzero((bright[:, radius//2:3*radius//2].mean(axis=1) > .075)
+                         & (bright[:, :radius//2].mean(axis=1) < .05)
+                         & (bright[:, 3*radius//2:].mean(axis=1) < .05))
+    if len(run) < 3 or run[0] < 2 or run[-1] >= len(patch)-3 or np.max(np.diff(run)) > .02*width:
+        return
+    hits = np.flatnonzero(bright[run].mean(axis=0) > .30)
+    if not len(hits) or abs(hits.mean()-radius) > .055*width or np.ptp(hits) > .20*width:
+        return
+    depth = run[-1]+round(.023*width)+2
+    u = (x-mid)/radius
+    edge = rim + depth*np.maximum(0, 1-u*u)**.65
+    if edge.max() >= cutout.height or np.any(edge[hits] < y+run[-1]):
+        return
+    rear = np.zeros_like(alpha)
+    fade = np.clip(edge-np.arange(cutout.height)[:, None], 0, 1)
+    rear[:, x] = np.rint(alpha[:, x]*fade).astype('uint8')
+    return Image.fromarray(rear)
+
+
 def front_surface(cutout, family, landmarks):
     if family == "camisole":
         return _straps(cutout, landmarks)
@@ -285,6 +333,8 @@ def front_surface(cutout, family, landmarks):
     if family == "tee" and not rear.getbbox() and "shoulder" in landmarks:
         vee = _v_seam(cutout, landmarks["shoulder"])
         label = _tagged_collar(cutout, landmarks["shoulder"])
+        if label is None and landmarks.get("hanging"):
+            label = _inner_label(cutout, landmarks["shoulder"])
         if vee is not None:
             rear = vee
             rear.info["method"] = "converging-v-seam"

@@ -76,7 +76,7 @@ def sleeve_surface(image, off=False):
                                 line[x] = True
                                 x += direction
                 strip[gap, 3] = 0
-    return Image.fromarray(pixels), {"shoulder": pair(l+.19*w, l+.81*w, t+.08*h)}
+    return Image.fromarray(pixels), {"shoulder": pair(l+.19*w, l+.81*w, t+.08*h), "hanging": True}
 
 
 def hanging_mesh(alpha, family, hints):

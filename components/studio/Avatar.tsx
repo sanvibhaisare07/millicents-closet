@@ -27,11 +27,13 @@ export default function Avatar({
   appearance = defaultAppearance,
   layers = {},
   tuck = "auto",
+  contactShadow = true,
   resolveFitting,
   onFittingError,
 }: {
   appearance?: AvatarAppearance;
   layers?: SelectedGarmentLayers;
+  contactShadow?: boolean;
   tuck?: "auto" | "tucked" | "untucked";
   resolveFitting?: (id: string) => AvatarLayer | undefined;
   onFittingError?: (asset: string) => void;
@@ -70,6 +72,8 @@ export default function Avatar({
             top: 100 * layer.y / appearance.height + "%",
             width: 100 * layer.width / appearance.width + "%",
             height: 100 * layer.height / appearance.height + "%",
+            filter: contactShadow && name === "Tops" && layers.Bottoms && !overlap.waistbandInFront
+              ? "drop-shadow(0 1px 1px rgba(55, 34, 23, .14))" : undefined,
             clipPath: name === "Tops" || name === "Dresses" ? outerClip : undefined,
             ...(mask ? { maskImage: `url(${mask})`, maskMode: "alpha", maskSize: "100% 100%", maskRepeat: "no-repeat" } : {}),
             ...(cut ? {
