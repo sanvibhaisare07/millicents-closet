@@ -8,7 +8,7 @@ import type { AvatarLayer, SelectedGarmentLayers } from "@/lib/studio/outfits";
 
 export default function Stage({ layers, tuck, onReset, resolveFitting, onFittingError, zoom }: {
   layers: SelectedGarmentLayers;
-  tuck?: "auto" | "untucked" | "tucked";
+  tuck?: "auto" | "untucked" | "tucked" | "front";
   onReset: () => void;
   resolveFitting: (id: string) => AvatarLayer | undefined;
   onFittingError: (asset: string) => void;

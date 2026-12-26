@@ -9,7 +9,7 @@ export const controls = {
   rotation: ["Rotation", -5, 5, 0],
 } as const;
 export type Adjustment = Record<keyof typeof controls, number>;
-export type WearingMode = "auto" | "untucked" | "tucked";
+export type WearingMode = "auto" | "untucked" | "tucked" | "front";
 export const fields = Object.keys(controls) as (keyof Adjustment)[];
 
 export function readAdjustment(value?: string | null): Adjustment {

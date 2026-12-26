@@ -27,7 +27,7 @@ export function useFitControls(records: { id?: string; result?: FittingStatus }[
   const snapshot = useSyncExternalStore(subscribe, () => {
     if (!context) return "";
     const stored = pair && read(context);
-    const mode = stored === "tucked" || stored === "untucked" ? stored : "auto";
+    const mode = stored === "tucked" || stored === "untucked" || stored === "front" ? stored : "auto";
     return JSON.stringify([mode, ...records.map(({ id }) => id && read(adjustmentKey(context, id, mode)))]);
   }, () => "");
   const [mode, ...saved] = (snapshot ? JSON.parse(snapshot) : ["auto"]) as [WearingMode, ...string[]];
@@ -58,6 +58,7 @@ export function useFitControls(records: { id?: string; result?: FittingStatus }[
         <select value={mode} onChange={event => store(context, event.target.value)}>
           <option value="auto">Automatic</option>
           <option value="untucked">Untucked</option>
+          <option value="front">Front tuck</option>
           <option value="tucked">Fully tucked</option>
         </select>
       </label>}

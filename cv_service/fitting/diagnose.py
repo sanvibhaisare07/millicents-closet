@@ -2,12 +2,13 @@
 import argparse
 from html import escape
 import json
+import subprocess
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
-from .calibration import avatar_photo, calibration_preview, garment_visibility, length_anchors, length_overlay
+from .calibration import ROOT, avatar_photo, calibration_preview, garment_visibility, length_anchors, length_overlay
 from .engine import ALGORITHM, fit_garment
 from .profiles import FitError, PROFILES
 from .proportions import fitting_hints
@@ -43,11 +44,17 @@ def outfit_views(output, result, bottom, tucked):
     upper = result.metadata["structure"]
     if lower.get("category") != "Bottoms" or metadata["avatarVersion"] != result.metadata["avatarVersion"]:
         raise ValueError("Choose a bottom inspected on the same avatar.")
-    waist = lower["targetWaistY"]
-    tucked = tucked and upper["targetHemY"] >= waist-12
-    overlap = tucked or (lower["waistRise"] == "high" and
-                         upper.get("targetRange") in ("micro-cropped", "cropped", "waist-length")
-                         and upper["targetHemY"] >= waist-12)
+    # Use Studio's own pure function so inspection and actual layering agree.
+    script = """
+      import { waistOverlap } from './lib/studio/outfits.ts';
+      import { readFileSync } from 'node:fs';
+      console.log(JSON.stringify(waistOverlap(...JSON.parse(readFileSync(0, 'utf8')))));
+    """
+    mode = "front" if tucked == "front" else "tucked" if tucked else "auto"
+    decision = json.loads(subprocess.check_output(
+        ["node", "--experimental-strip-types", "--input-type=module", "-e", script], cwd=ROOT,
+        input=json.dumps([result.metadata, metadata, mode]).encode()))
+    overlap = decision["waistbandInFront"]
     with Image.open(bottom / "fitted.png") as image:
         pants = image.convert("RGBA")
     shirt = result.image.copy()
@@ -59,34 +66,12 @@ def outfit_views(output, result, bottom, tucked):
     span = result.metadata.get("composition", {}).get("torsoSpan")
     edge = metadata.get("composition", {}).get("waistEdge")
     visibility = Image.new("L", shirt.size, 255)
-    if overlap and edge and span:
-        left, right = span
-        if not tucked:
-            left, right = max(left, edge[0][0]), min(right, edge[-1][0])
-        arm = result.metadata["targetLandmarks"].get("armpit")
-        hem = result.metadata["targetLandmarks"].get("hem")
-
-        def side(index, x):
-            boundary = result.metadata["composition"].get("sleeveBoundary")
-            if tucked and boundary:
-                points = np.array([row[index] for row in boundary])
-                y = edge[index][1]
-                if points[0, 1] <= y < points[-1, 1]:
-                    contact = np.interp(y, points[:, 1], points[:, 0])
-                    return [(contact, y), *map(tuple, points[points[:, 1] > y]), (x, points[-1, 1]+.003)]
-            # On a dropped sleeve the cuff may fall below a high waist.
-            # Start the cut at the underarm and taper toward the hem.
-            bx, y = edge[index]
-            if (tucked and arm and hem and arm[index][1] < y-.012 and
-                    abs(bx-x) > .04 and hem[index][1] >= y-.012):
-                drop = min(.024, .85*(y-arm[index][1]))
-                return [(x+.45*(bx-x), y-.19*drop), (x+.26*(bx-x), y-.47*drop), (x, y-drop)]
-            if tucked and arm and hem and hem[index][1] > arm[index][1] > edge[index][1]:
-                return [tuple(arm[index]), (x, hem[index][1])]
-            return [(x, edge[index][1])]
-        seam = [*reversed(side(0, left)), *[(x, y) for x, y in edge if left < x < right],
-                *side(-1, right), (right, 1), (left, 1)]
-        ImageDraw.Draw(visibility).polygon([(x*w, y*h) for x, y in seam], fill=0)
+    if decision.get("bottomClip"):
+        keep = Image.new("L", pants.size)
+        ImageDraw.Draw(keep).polygon([(x*w, y*h) for x, y in decision["bottomClip"]], fill=255)
+        pants.putalpha(ImageChops.multiply(pants.getchannel("A"), keep))
+    if decision.get("cut"):
+        ImageDraw.Draw(visibility).polygon([(x*w, y*h) for x, y in decision["cut"]], fill=0)
     elif overlap:
         visibility = ImageOps.invert(pants.getchannel("A"))
     visibility.save(output / "outfit-visibility.png")
@@ -237,12 +222,13 @@ if __name__ == "__main__":
     parser.add_argument("--original", type=Path)
     parser.add_argument("--baseline", type=Path, help="Previous rendered preview for visual comparison.")
     parser.add_argument("--bottom", type=Path, help="Output folder of an inspected bottom to combine with this top.")
+    parser.add_argument("--front", action="store_true", help="Inspect a front tuck.")
     parser.add_argument("--tucked", action="store_true", help="Inspect an explicit tuck with --bottom.")
     parser.add_argument("--metadata", type=Path, help="Wardrobe row or evaluator result.json for recognition and length hints.")
     parser.add_argument("--landmarks", type=Path, help="Optional correction JSON with two normalized points per required row.")
     args = parser.parse_args()
     try:
         run(args.profile, args.original, args.processed, args.mask, args.landmarks, args.output, args.metadata,
-            args.bottom, args.tucked, args.baseline)
+            args.bottom, "front" if args.front else args.tucked, args.baseline)
     except FitError as error:
         parser.exit(1, str(error) + "\n")

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { adjustmentKey, fitContext, layerTransform, readAdjustment } from "../lib/studio/adjustments.ts";
 import { fittingProfile } from "../lib/fitting/contract.ts";
-import { outerAllowance, availableLayers, filterGarments, removeGarment, selectGarment, waistOverlap } from "../lib/studio/outfits.ts";
+import { positionedFit, outerAllowance, availableLayers, filterGarments, removeGarment, selectGarment, waistOverlap } from "../lib/studio/outfits.ts";
 
 const garment = (id, category) => ({ id, category, name: id, metadata: {} });
 
@@ -141,4 +141,23 @@ test("fit memory isolates outfit, wearing mode, version, source revision and ava
   assert.notEqual(adjustmentKey(context, "top", "auto"), adjustmentKey(context, "top", "tucked"));
   assert.equal(layerTransform(readAdjustment('{"rotation":100,"vertical":null}')), undefined);
   assert.equal(layerTransform(readAdjustment('{"rotation":2,"length":105}')), "rotate(2deg) scale(1, 1.05)");
+});
+
+test("waist cuts use measured coverage and follow adjustments without altering source layers", () => {
+  const bottom = { structure: { targetWaistY: 630 }, composition: {
+    waistEdge: Array.from({length:25}, (_,i) => [.36+i*.01,.313]) } };
+  const top = { structure: { targetHemY: 728 }, composition: { torsoSpan: [.31,.66],
+    waistCoverage: Array.from({length:22}, (_,i) => [.305+i*.002,.35,.62]) } };
+  const before = JSON.stringify([top,bottom]);
+  const auto = waistOverlap(top,bottom);
+  assert.ok(auto.bottomClip);
+  assert.equal(auto.mask, undefined);
+  const front = waistOverlap(top,bottom,"front");
+  assert.ok(front.mask && front.bottomClip);
+  assert.ok(front.cut.every(([x]) => x > .35 && x < .61));
+  assert.equal(waistOverlap(top,bottom,"tucked").bottomClip, undefined);
+  const moved = positionedFit({fitting:bottom,adjustment:readAdjustment('{"vertical":24}')},true);
+  assert.equal(moved.structure.targetWaistY,654);
+  assert.notDeepEqual(waistOverlap(top,moved,"front").cut,front.cut);
+  assert.equal(JSON.stringify([top,bottom]),before);
 });

@@ -4,7 +4,7 @@ import baseVisibility from "@/assets/millicents-closet-assets/doll/base-visibili
 import visibility from "@/assets/millicents-closet-assets/doll/garment-visibility.png";
 import calibration from "@/lib/fitting/avatar.json";
 import { layerTransform } from "@/lib/studio/adjustments";
-import { outerAllowance, waistOverlap } from "@/lib/studio/outfits";
+import { outerAllowance, positionedFit, waistOverlap } from "@/lib/studio/outfits";
 import type { AvatarAppearance, AvatarLayer, GarmentCategory, SelectedGarmentLayers } from "@/lib/studio/outfits";
 
 const defaultAppearance: AvatarAppearance = {
@@ -35,7 +35,7 @@ export default function Avatar({
   appearance?: AvatarAppearance;
   layers?: SelectedGarmentLayers;
   contactShadow?: boolean;
-  tuck?: "auto" | "tucked" | "untucked";
+  tuck?: "auto" | "tucked" | "untucked" | "front";
   resolveFitting?: (id: string) => AvatarLayer | undefined;
   onFittingError?: (asset: string) => void;
 }) {
@@ -46,7 +46,7 @@ export default function Avatar({
   const outerClip = fittedLayers.find(([slot]) => slot === "Outerwear")?.[1]?.underlayerClip;
   const allowance = outerAllowance(fittedLayers[2][1]?.fitting ?? fittedLayers[1][1]?.fitting,
     fittedLayers[3][1]?.fitting);
-  const overlap = waistOverlap(fittedLayers[1][1]?.fitting, fittedLayers[0][1]?.fitting, tuck);
+  const overlap = waistOverlap(positionedFit(fittedLayers[1][1], false), positionedFit(fittedLayers[0][1], true), tuck);
   if (overlap.waistbandInFront && !overlap.mask) {
     [fittedLayers[0], fittedLayers[1]] = [fittedLayers[1], fittedLayers[0]];
   }
@@ -66,7 +66,19 @@ export default function Avatar({
         const mask = appearance !== defaultAppearance ? undefined
           : name === "base" ? baseVisibility.src : fitted ? visibility.src : undefined;
         const cut = name === "Tops" && mask && overlap.mask;
-        return layer && <Image key={fitted ? `${name}:${layer.src}` : name} alt="" src={layer.src}
+        if (!layer) return null;
+        const clip = name === "Bottoms" && overlap.bottomClip
+          ? "polygon(" + overlap.bottomClip.map(([x,y]) => (100*x)+"% "+(100*y)+"%").join(",") + ")"
+          : name === "Tops" || name === "Dresses" ? outerClip : undefined;
+        return <span key={fitted ? `${name}:${layer.src}` : name} style={{
+          position: "absolute", inset: 0, clipPath: clip,
+          ...(mask ? { maskImage: `url(${mask})`, maskMode: "alpha", maskSize: "100% 100%", maskRepeat: "no-repeat" } : {}),
+          ...(cut ? {
+            maskImage: `url(${mask}), ${cut}`,
+            maskComposite: "subtract", maskSize: "100% 100%, 100% 100%",
+          } : {}),
+        }}>
+          <Image alt="" src={layer.src}
           width={layer.width} height={layer.height}
           unoptimized loading={name === "base" ? "eager" : undefined} data-avatar-layer={name}
           onError={fitted && onFittingError ? () => onFittingError(layer.src) : undefined}
@@ -80,13 +92,8 @@ export default function Avatar({
               (name === "Bottoms" ? calibration.landmarks.waistCenter[1] : calibration.landmarks.neckBase[1])}%` : undefined,
             filter: contactShadow && name === "Tops" && layers.Bottoms && !overlap.waistbandInFront
               ? "drop-shadow(0 1px 1px rgba(55, 34, 23, .14))" : undefined,
-            clipPath: name === "Tops" || name === "Dresses" ? outerClip : undefined,
-            ...(mask ? { maskImage: `url(${mask})`, maskMode: "alpha", maskSize: "100% 100%", maskRepeat: "no-repeat" } : {}),
-            ...(cut ? {
-              maskImage: `url(${mask}), ${cut}`,
-              maskComposite: "subtract", maskSize: "100% 100%, 100% 100%",
-            } : {}),
           }} />
+        </span>
       })}
     </div>
   );

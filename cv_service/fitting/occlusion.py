@@ -68,6 +68,16 @@ def composition_guides(image, mesh):
         pad = .018*w
         sides = [max(0., (hem[0, 0]-pad)/w), min(1., (hem[1, 0]+pad)/w)]
         guide = {"torsoSpan": [round(float(x), 6) for x in sides]}
+        # Record only a continuous, opaque torso at the waist. Do not use a
+        # sleeve, side tie, sheer mesh or open panel to hide another layer.
+        center = round(hem[:, 0].mean())
+        traces = []
+        for y in range(round(.29*h), min(int(hem[:, 1].mean()), round(.40*h)), 4):
+            gaps = np.flatnonzero(alpha[y] < 192)
+            left, right = gaps[gaps < center], gaps[gaps >= center]
+            if len(left) and len(right) and right[0]-left[-1] > .18*w:
+                traces.append([round(y/h, 6), round((int(left[-1])+1)/w, 6), round(int(right[0])/w, 6)])
+        guide["waistCoverage"] = traces
         if mesh.proportions.structure.get("sleeveLayout") == "hanging":
             # Keep the wrist and sleeve on the foreground side of a tuck.
             guide["sleeveBoundary"] = [

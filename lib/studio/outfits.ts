@@ -1,4 +1,5 @@
-import type { Adjustment } from "./adjustments.ts";
+import calibration from "../fitting/avatar.json" with { type: "json" };
+import type { Adjustment, WearingMode } from "./adjustments.ts";
 
 export const garmentCategories = ["Tops", "Bottoms", "Dresses", "Outerwear"] as const;
 export type GarmentCategory = (typeof garmentCategories)[number];
@@ -32,7 +33,7 @@ function unitPair(value: unknown): value is [number, number] {
 
 // In normalized avatar coordinates. The photographed band covers the
 // torso only. Side sleeves stay in front even when the top is tucked.
-export function waistPolygon(top: unknown, bottom: unknown, tucked: boolean) {
+function waistPoints(top: unknown, bottom: unknown, tucked: boolean, front = false) {
   const span = guide(top, "torsoSpan");
   const edge = guide(bottom, "waistEdge");
   if (!unitPair(span) || span[0] >= span[1] || !Array.isArray(edge) || edge.length < 3 ||
@@ -42,10 +43,25 @@ export function waistPolygon(top: unknown, bottom: unknown, tucked: boolean) {
   const left = tucked ? span[0] : Math.max(first[0], span[0]);
   const right = tucked ? span[1] : Math.min(last[0], span[1]);
   if (right <= left || right <= first[0] || left >= last[0]) return;
+  if (front) {
+    const width = last[0]-first[0];
+    const arc = edge.filter(([x]) => x > first[0]+.27*width && x < last[0]-.27*width);
+    if (arc.length < 3) return;
+    const [a, y] = arc[0], [b, z] = arc[arc.length-1];
+    const hem = structure(top)?.targetHemY;
+    if (typeof hem !== "number" || hem/calibration.height < Math.max(y,z)+.006) return;
+    const sideArc = (x: number, start: number, sign: number) => Array.from({length:12}, (_,i) => {
+      const t = (i+1)/12;
+      const drop = Math.min(.08,hem/calibration.height-start+.003);
+      return [x+sign*width*.30*t, start+drop*t*t*(3-2*t)];
+    });
+    return [[a-.30*width, 1], ...sideArc(a,y,-1).reverse(), ...arc, ...sideArc(b,z,1), [b+.30*width, 1]];
+  }
   const seam = edge.filter(([x]) => x > left && x < right);
   const arms = guide(top, "armpit", "targetLandmarks");
   const hems = guide(top, "hem", "targetLandmarks");
   const boundary = guide(top, "sleeveBoundary");
+  const measured = edge, edgeLength = edge.length;
   function side(index: number, x: number, y: number) {
     if (tucked && Array.isArray(boundary) && boundary.length === 3) {
       const edge = boundary.map(row => Array.isArray(row) && row[index]);
@@ -60,6 +76,13 @@ export function waistPolygon(top: unknown, bottom: unknown, tucked: boolean) {
     const arm = Array.isArray(arms) && arms[index];
     const hem = Array.isArray(hems) && hems[index];
     const band = index === 0 ? first : last;
+    if (tucked && edgeLength > 10 && unitPair(arm) && Math.abs(arm[1]-y) < .012 &&
+        Math.abs(band[0]-x) > .05) {
+      const seat = index ? measured[measured.length-2] : measured[1];
+      const dy = Math.min(arm[1],seat[1]);
+      return [[seat[0]+.22*(arm[0]-seat[0]), seat[1]-.002],
+        [arm[0], dy-.004], [x,dy-.002]];
+    }
     // Where a loose top hangs beyond the band, turn the exposed corners
     // inwards below the cuff. Keep the original curved waist edge intact.
     if (tucked && unitPair(arm) && unitPair(hem) && arm[1] < y - .012 &&
@@ -73,9 +96,35 @@ export function waistPolygon(top: unknown, bottom: unknown, tucked: boolean) {
     return [[x, y]];
   }
   const points = [...side(0, left, first[1]).reverse(), ...seam, ...side(1, right, last[1]), [right, 1], [left, 1]];
+  return points;
+}
+
+function polygonMask(points?: number[][]) {
+  if (!points) return;
   const polygon = points.map(([x, y]) => [Math.round(x*10000), Math.round(y*10000)].join(",")).join(" ");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10000 10000" preserveAspectRatio="none"><polygon points="${polygon}"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+export function waistPolygon(top: unknown, bottom: unknown, tucked: boolean) {
+  return polygonMask(waistPoints(top, bottom, tucked));
+}
+
+// Only occlude small side returns where both sides of an opaque shirt
+// actually reach the band. Release the edge before the photographed hem.
+function coveredSides(top: unknown, waist: number) {
+  const trace = guide(top, "waistCoverage");
+  if (!Array.isArray(trace) || trace.length > 90) return;
+  const rows = trace.filter(r => Array.isArray(r) && r.length === 3 &&
+    r.every(x => typeof x === "number" && x >= 0 && x <= 1) && r[1] < r[2] &&
+    r[0] >= (waist-12)/calibration.height && r[0] <= (waist+65)/calibration.height);
+  if (rows.length < 7 || rows[0][0] > waist/calibration.height ||
+      rows.some(([y], i) => i && (y <= rows[i-1][0] || y-rows[i-1][0] > .003))) return;
+  const end = rows.pop()[0];
+  const left = rows.map(([y, x]) => [x+.001, y]);
+  const right = rows.map(([y, , x]) => [x-.001, y]);
+  return [[0, 0], [1, 0], [1, rows[0][0]], ...right, [1, end], [1, 1], [0, 1],
+    [0, end], ...left.reverse(), [0, rows[0][0]]];
 }
 
 // The underlayer mask remains just inside the photographed sleeve edge.
@@ -90,21 +139,54 @@ export function outerAllowance(inner: unknown, coat: unknown) {
 }
 
 // The waist decision belongs to the combination. Never bake it into either PNG.
-export function waistOverlap(top: unknown, bottom: unknown, tuck: "auto" | "tucked" | "untucked" = "auto") {
+export function waistOverlap(top: unknown, bottom: unknown, tuck: WearingMode = "auto") {
   const shirt = structure(top);
   const pants = structure(bottom);
   const waist = pants?.targetWaistY;
-  if (!shirt || typeof waist !== "number" || !Number.isFinite(waist) || tuck === "untucked") {
+  if (!shirt || typeof waist !== "number" || !Number.isFinite(waist) ||
+      typeof shirt.targetHemY !== "number" || shirt.targetHemY < waist-12) {
     return { waistbandInFront: false };
   }
-  if (typeof shirt.targetHemY === "number" && shirt.targetHemY < waist - 12) {
-    return { waistbandInFront: false };
-  }
-  if (tuck === "tucked") return { waistbandInFront: true, mask: waistPolygon(top, bottom, true) };
+  const full = tuck === "tucked", front = tuck === "front";
   const short = ["micro-cropped", "cropped", "waist-length"].includes(String(shirt.targetRange));
-  const waistbandInFront = short && pants?.waistRise === "high" &&
-    typeof shirt.targetHemY === "number" && shirt.targetHemY >= waist - 12;
-  return { waistbandInFront, mask: waistbandInFront ? waistPolygon(top, bottom, false) : undefined };
+  const automatic = tuck === "auto" && short && pants?.waistRise === "high" && shirt.targetHemY > waist;
+  const cut = full || front || automatic ? waistPoints(top, bottom, full, front) : undefined;
+  const waistbandInFront = full || automatic || Boolean(cut);
+  const bottomClip = !waistbandInFront || front ? coveredSides(top, waist) : undefined;
+  return { waistbandInFront, cut, bottomClip, mask: polygonMask(cut) };
+}
+
+// Project the same guides as the transformed image into the fixed body frame.
+export function positionedFit(layer: AvatarLayer | undefined, lower: boolean) {
+  const a = layer?.adjustment;
+  const fit = layer?.fitting;
+  if (!a || !fit || typeof fit !== "object" || (!a.rotation && !a.horizontal && !a.vertical &&
+      a.scale === 100 && a.width === 100 && a.length === 100)) return fit;
+  const {width:w, height:h, landmarks} = calibration;
+  const cx = landmarks.waistCenter[0], cy = lower ? landmarks.waistCenter[1] : landmarks.neckBase[1];
+  const angle = a.rotation*Math.PI/180, c = Math.cos(angle), s = Math.sin(angle);
+  const point = (x: number, y: number) => {
+    const u = (x-cx)*w*a.scale*a.width/10000, v = (y-cy)*h*a.scale*a.length/10000;
+    return [cx+(a.horizontal+c*u-s*v)/w, cy+(a.vertical+s*u+c*v)/h];
+  };
+  const row = structure(fit);
+  const key = lower ? "targetWaistY" : "targetHemY";
+  const y = row?.[key];
+  if (typeof y !== "number") return fit;
+  const composition: Record<string, unknown> = {};
+  for (const key of ["waistEdge", "sleeveBoundary"]) {
+    const values = guide(fit,key);
+    if (Array.isArray(values)) composition[key] = values.map(p => unitPair(p) ? point(...p) :
+      Array.isArray(p) ? p.filter(unitPair).map(q => point(...q)) : []);
+  }
+  const span = guide(fit, "torsoSpan");
+  if (unitPair(span)) composition.torsoSpan = span.map(x => point(x, y/h)[0]);
+  const targetLandmarks: Record<string, unknown> = {};
+  for (const key of ["armpit", "hem"]) {
+    const pair = guide(fit, key, "targetLandmarks");
+    if (Array.isArray(pair)) targetLandmarks[key] = pair.filter(unitPair).map(p => point(...p));
+  }
+  return { composition, targetLandmarks, structure: { ...row, [key]: point(cx, y/h)[1]*h } };
 }
 
 export interface GarmentMetadata {
