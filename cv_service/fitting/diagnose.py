@@ -10,6 +10,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 from .calibration import ROOT, avatar_photo, calibration_preview, garment_visibility, length_anchors, length_overlay
 from .engine import ALGORITHM, fit_garment
+from .occlusion import body_core
 from .profiles import FitError, PROFILES
 from .proportions import fitting_hints
 
@@ -116,6 +117,7 @@ def strain_overlay(result):
 
 def inspection(output, result, cutout, original, bottom=None, tucked=False, baseline=None, recognition=None):
     family = result.metadata.get("resolvedProfile", result.metadata["profile"])
+    body_core().save(output / "body-regions.png")
     surface = result.wearable
     front, rear = surface.image, surface.rear
     surface.interior.save(output / "interior.png")
@@ -139,7 +141,7 @@ def inspection(output, result, cutout, original, bottom=None, tucked=False, base
     files = (["original"] if original else []) + [
         "processed", "mask", "front-mask", "rear-mask", "interior", "openings", "wearable", "refined-alpha", "source-mesh", "target-mesh",
         "before-occlusion", "hidden-interior", "body-occlusion", "after-occlusion",
-        "avatar-landmarks", "length-lines", "fitted", "body-coverage", "visible-base", "preview"]
+        "avatar-landmarks", "body-regions", "length-lines", "fitted", "body-coverage", "visible-base", "preview"]
     strain_overlay(result).save(output / "stretch.png")
     files.insert(files.index("target-mesh")+1, "stretch")
     if baseline:
@@ -196,6 +198,10 @@ def run(profile: str, original: Path | None, processed: Path, mask: Path, landma
         result = fit_garment(processed.read_bytes(), mask.read_bytes(), profile, correction, hints)
     except FitError as error:
         (output / "result.json").write_text(json.dumps({"status": "failed", "message": str(error)}, indent=2), encoding="utf-8")
+        (output / "index.html").write_text(
+            f'<!doctype html><meta charset="utf-8"><h1>Fit failed at {escape(error.kind)}</h1>'
+            f'<p>{escape(str(error))}</p><img width="320" src="processed.png">'
+            '<img width="320" src="mask.png"><img width="320" src="avatar-landmarks.png">', encoding="utf-8")
         raise
     (output / "result.json").write_text(json.dumps({"status": "ready", **result.metadata}, indent=2), encoding="utf-8")
     mesh = result.mesh

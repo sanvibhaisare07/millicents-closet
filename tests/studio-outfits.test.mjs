@@ -156,6 +156,8 @@ test("waist cuts use measured coverage and follow adjustments without altering s
   assert.ok(front.mask && front.bottomClip);
   assert.ok(front.cut.every(([x]) => x > .35 && x < .61));
   assert.equal(waistOverlap(top,bottom,"tucked").bottomClip, undefined);
+  const raised = positionedFit({fitting:bottom,adjustment:readAdjustment('{"rise":16}')},true);
+  assert.equal(Math.round(raised.structure.targetWaistY),614);
   const moved = positionedFit({fitting:bottom,adjustment:readAdjustment('{"vertical":24}')},true);
   assert.equal(moved.structure.targetWaistY,654);
   assert.notDeepEqual(waistOverlap(top,moved,"front").cut,front.cut);

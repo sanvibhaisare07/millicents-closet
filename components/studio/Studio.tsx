@@ -96,6 +96,11 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
     else if (result.status === "queued") fittingNotice = "Fitting queued…";
     else if (result.status === "fitting") fittingNotice = "Fitting this garment…";
     else if (result.status !== "ready") fittingNotice = result.message || "Fitted preview unavailable.";
+  } else if (fittings.some(({ result }) => {
+    const data = result?.result as { validation?: { quality?: { status?: string } } } | undefined;
+    return data?.validation?.quality?.status === "review";
+  })) {
+    fittingNotice = "Check the fit. Some garment edges may need adjustment.";
   } else if (selected.length && samples) {
     fittingNotice = "Sample garments are available for outfit planning.";
   }

@@ -156,16 +156,26 @@ export function waistOverlap(top: unknown, bottom: unknown, tuck: WearingMode = 
   return { waistbandInFront, cut, bottomClip, mask: polygonMask(cut) };
 }
 
+// Anchor a local adjustment at the pelvis so the inseam and legs stay put.
+export function riseProjection(layer?: AvatarLayer) {
+  const waist = structure(layer?.fitting)?.targetWaistY;
+  const pivot = calibration.landmarks.pelvisCenter[1];
+  const depth = typeof waist === "number" ? pivot*calibration.height-waist : 0;
+  return { pivot, scale: depth > 80 ? 1+(layer?.adjustment?.rise ?? 0)/depth : 1 };
+}
+
 // Project the same guides as the transformed image into the fixed body frame.
 export function positionedFit(layer: AvatarLayer | undefined, lower: boolean) {
   const a = layer?.adjustment;
   const fit = layer?.fitting;
-  if (!a || !fit || typeof fit !== "object" || (!a.rotation && !a.horizontal && !a.vertical &&
+  if (!a || !fit || typeof fit !== "object" || (!a.rise && !a.rotation && !a.horizontal && !a.vertical &&
       a.scale === 100 && a.width === 100 && a.length === 100)) return fit;
   const {width:w, height:h, landmarks} = calibration;
   const cx = landmarks.waistCenter[0], cy = lower ? landmarks.waistCenter[1] : landmarks.neckBase[1];
+  const rise = riseProjection(layer);
   const angle = a.rotation*Math.PI/180, c = Math.cos(angle), s = Math.sin(angle);
   const point = (x: number, y: number) => {
+    if (lower && y < rise.pivot) y = rise.pivot+(y-rise.pivot)*rise.scale;
     const u = (x-cx)*w*a.scale*a.width/10000, v = (y-cy)*h*a.scale*a.length/10000;
     return [cx+(a.horizontal+c*u-s*v)/w, cy+(a.vertical+s*u+c*v)/h];
   };

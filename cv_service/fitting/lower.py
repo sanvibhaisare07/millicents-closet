@@ -10,7 +10,7 @@ from .landmarks import Silhouette
 from .mesh import Mesh, pair
 from .panels import connected_mesh, padded, rail, rail_mesh
 from .profiles import FitError
-from .construction import ease_profile
+from .construction import drape, ease_profile
 from .waistband import front_rails
 from .proportions import torso_extent
 
@@ -330,6 +330,7 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None, binding=None):
         details["measurements"]["hipWidth"] = float(np.ptp(shape.span(hip_row)[:, 0]))
         skirt_shape(shape, structure, details["measurements"], label)
     structure.update(targetWaistY=round(float(waist_y)), targetHemY=round(float(end_y)))
+    _, compliance = drape((hints or {}).get("fabric"))
     allowance = ease_profile((hints or {}).get("fit") or cut)["ease"]
     if pants and not short:
         crotch_y += np.clip((allowance["thigh"]-.08)*110, -4, 19)
@@ -364,7 +365,7 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None, binding=None):
     else:
         rows.append(waist_seam)
         src["waistband"], dst["waistband"] = (points[[1, -2]] for points in waist_seam)
-    hip_width = np.ptp(torso_extent(hip_y))*(1+allowance["hips"])
+    hip_width = np.ptp(torso_extent(hip_y))*(1+allowance["hips"]*(1-compliance))
     band("hip", hip_row, hip_y, hip_width)
     if pants:
         if short:
@@ -457,7 +458,7 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None, binding=None):
             if structure["skirtSilhouette"] == "flared":
                 # The folds already carry volume. Limit added flare
                 # where it would spread photographed pleats apart.
-                width *= 1 + (.045 if structure["pleated"] else .12) * f
+                width *= 1 + (.045 if structure["pleated"] else .12) * (1-compliance) * f
             elif structure["skirtSilhouette"] == "pencil":
                 width = min(width, 377 - 38*f)
             band("hem" if f == .93 else None, y, ty, max(367 if ty < 1100 else 300, width))

@@ -90,6 +90,24 @@ class LowerTests(unittest.TestCase):
         self.assertLess(np.ptp(mesh.target[:7, 1]), 10)
         self.assertEqual(len(set(map(tuple, np.hstack([mesh.source, mesh.target])))), len(mesh.source))
 
+    def test_material_changes_hip_ease_without_moving_waist(self):
+        jeans, leggings = [lower_mesh(trousers(), "pants", hints={"fabric": fabric})
+                           for fabric in ("denim", "stretch knit")]
+        self.assertGreater(np.ptp(jeans.target_landmarks["hip"][:, 0]),
+                           np.ptp(leggings.target_landmarks["hip"][:, 0]))
+        np.testing.assert_allclose(jeans.target_landmarks["waistband"], leggings.target_landmarks["waistband"])
+
+    def test_lower_validation_is_distinct_from_visual_approval(self):
+        mask = trousers()
+        image = Image.new("RGBA", mask.size, "black")
+        image.putalpha(mask)
+        fit = fit_garment(png_bytes(image), png_bytes(mask), "pants")
+        validation = fit.metadata["validation"]
+        self.assertTrue(validation["processed"])
+        self.assertTrue(validation["geometricallyValidated"])
+        self.assertFalse(validation["visuallyVerified"])
+        self.assertLessEqual(validation["coverage"]["support"]["sideSpikePx"], 10)
+
     def test_explicit_rise_overrides_the_inferred_cut(self):
         result = lower_mesh(trousers(), "pants", hints={"subcategory": "Low-rise jeans", "waistRise": "High"})
         self.assertEqual(result.lower["structure"]["waistRise"], "high")

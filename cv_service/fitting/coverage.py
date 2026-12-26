@@ -110,3 +110,56 @@ def inspect_coverage(source, fitted, mesh):
     return {"bands": bands, "shoulderContact": shoulder, "armContact": arms,
             "centerNeckY": neck, "centerHemY": edge, "hemError": round(delta, 2), "hemCurve": curve,
             "openings": [holes, after_holes], "components": [parts, after_parts], "review": warnings}
+
+
+def inspect_support(image, mesh, guides):
+    """Compare rendered cloth with the proposed supports, not just the bounding box."""
+    body = body_landmarks()
+    alpha = np.asarray(image.getchannel("A")) >= 128
+    marks = mesh.target_landmarks
+    review, checks = [], {}
+    if "waistEdge" in guides:
+        top = np.array(guides["waistEdge"])*image.size
+        nominal = mesh.lower["structure"]["targetWaistY"]
+        middle = np.median(top[:, 1])
+        checks["riseErrorPx"] = round(float(middle-nominal), 2)
+        checks["sideSpikePx"] = round(float(max(0, middle-top[:, 1].min())), 2)
+        if abs(middle-nominal) > 16 or checks["sideSpikePx"] > 13:
+            review.append("waistband alignment")
+        if abs(middle-nominal) > 26 or checks["sideSpikePx"] > 24:
+            raise FitError("The visible waistband misses its support or has a raised side.")
+        end = mesh.lower["structure"]["targetHemY"]
+        checks["hemErrorPx"] = int(np.where(alpha)[0].max()+1-end)
+        if abs(checks["hemErrorPx"]) > 27:
+            review.append("lower hem displacement")
+        for name in ("upperHip", "hip"):
+            if name not in marks:
+                continue
+            y = round(marks[name][:, 1].mean())
+            left, right = np.rint(torso_extent(y)).astype(int)
+            coverage = float(alpha[y-2:y+3, left+4:right-4].mean())
+            checks[name+"Coverage"] = round(coverage, 3)
+            if coverage < .84:
+                review.append(name+" coverage")
+    if "crotch" in marks:
+        y = round(marks["crotch"][:, 1].mean())
+        checks["crotchDropPx"] = round(y-body["crotch"][1])
+        if not -3 <= checks["crotchDropPx"] <= 42:
+            raise FitError("Crotch is outside the calibrated pelvis.")
+        for name in ("openings", "knee"):
+            if name not in marks:
+                continue
+            level = round(marks[name][:, 1].mean())
+            x = round(body["crotch"][0])
+            # Angled cuffs can finish above their innermost corner.
+            band = alpha[max(y-8, level-44):level+5]
+            spans = [int(part.any(axis=0).sum()) for part in (band[:, :x], band[:, x:])]
+            checks[name+"SpansPx"] = spans
+            if min(spans) < 12:
+                review.append(name+" contact")
+    if mesh.coverage == "full":
+        y = round(marks["waist"][0, 1])
+        checks["waistSpanPx"] = int(alpha[y].sum())
+        if checks["waistSpanPx"] < 45:
+            review.append("waist continuity")
+    return {"support": checks, "review": review}

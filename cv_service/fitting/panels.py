@@ -13,12 +13,29 @@ def rail_mesh(rows, source_marks, target_marks, scale, coverage):
         if np.any(np.diff(rails[:, :, 0], axis=1) <= 0) or np.any(np.diff(rails[:, :, 1], axis=0) <= 0):
             raise FitError("The visible seams cross or overlap. Try a flat, front-facing photograph.")
     columns = source.shape[1]
+    flat_source, flat_target = source.reshape(-1, 2), target.reshape(-1, 2)
+
+    def worst(faces):
+        # Compare both diagonals with the renderer's exact limits. Never
+        # change a shared edge, control position or material sample.
+        result = 0.
+        for face in faces:
+            a, b = flat_source[list(face)], flat_target[list(face)]
+            u, v = (a[1:]-a[0]).T, (b[1:]-b[0]).T
+            if min(np.linalg.det(u), np.linalg.det(v)) < 1:
+                return float("inf")
+            hi, lo = np.linalg.svd(v @ np.linalg.inv(u), compute_uv=False)
+            result = max(result, hi/(4.2*lo), hi/(3.6*scale), .25*scale/lo)
+        return result
+
     triangles = []
     for row in range(len(rows) - 1):
         for column in range(columns - 1):
             a = row * columns + column
             b = a + columns
-            triangles.extend(((a, a + 1, b), (b, a + 1, b + 1)))
+            primary = ((a, a+1, b), (b, a+1, b+1))
+            alternative = ((a, a+1, b+1), (a, b+1, b))
+            triangles.extend(min((primary, alternative), key=worst))
     return Mesh(source.reshape(-1, 2), target.reshape(-1, 2), triangles, source_marks, target_marks,
                 scale, coverage=coverage)
 
@@ -29,6 +46,7 @@ def rail(xs, y):
 
 def padded(xs, pad):
     return [xs[0] - pad, *xs, xs[-1] + pad]
+
 
 def connected_mesh(parts, scale, coverage):
     """Weld identical control vertices, including the two halves of a crotch rail.

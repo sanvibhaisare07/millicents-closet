@@ -6,6 +6,7 @@ export const controls = {
   scale: ["Scale", 90, 110, 100],
   width: ["Width", 85, 115, 100],
   length: ["Length", 85, 115, 100],
+  rise: ["Waist rise", -20, 20, 0],
   rotation: ["Rotation", -5, 5, 0],
 } as const;
 export type Adjustment = Record<keyof typeof controls, number>;

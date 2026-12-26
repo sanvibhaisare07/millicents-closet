@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 
 from .calibration import AVATAR, AVATAR_SIZE, body_landmarks
 from .landmarks import Shape
-from .construction import ease_profile
+from .construction import drape, ease_profile
 from .profiles import FitError, PROFILES
 from .proportions import Proportions, torso_extent
 
@@ -106,7 +106,7 @@ def row_targets(shape: Shape, profile_name: str, plan: Proportions) -> tuple[dic
         else:
             target_y = bust_y + (y - source_bust_y) * vertical
             body_left, body_right = torso_extent(target_y)
-            blend = profile.body_blend
+            blend = profile.body_blend*(1+drape(plan.structure["fabricAppearance"])[1])
             if plan.structure["construction"] in ("structured", "flared"):
                 blend *= .3
             width = width * (1 - blend) + (body_right - body_left) * profile.ease * blend

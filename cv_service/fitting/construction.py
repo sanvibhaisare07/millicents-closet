@@ -43,6 +43,18 @@ def length_profile(y):
     return next((name for point, name in levels if y <= body[point][1]+4), "full-length")
 
 
+def drape(value):
+    """Lateral compliance prior. Unknown fabric keeps the outline-only solution."""
+    fabric = str(value or "").lower()
+    material = next((label for label, words in (
+        ("rigid", ("denim", "leather", "canvas")), ("knit", ("knit", "wool")),
+        ("stretch", ("stretch", "elastane", "ribbed")), ("fluid", ("satin", "silk")),
+        ("light", ("chiffon", "linen")), ("cotton", ("cotton",)),
+    ) if any(word in fabric for word in words)), None)
+    return material, {"rigid": -.18, "knit": .08, "stretch": .22, "fluid": .15,
+                      "light": .1, "cotton": -.04}.get(material, 0.)
+
+
 def describe(structure, hints, surface, manual):
     fabric = str(hints.get("fabric") or "").lower()
     structured = structure.get("construction") == "structured"
@@ -55,8 +67,11 @@ def describe(structure, hints, surface, manual):
                     "structured" if structured else "dropped" if structure["shoulderDrop"] > .45 else "standard")
     if structure.get("family") == "off-shoulder":
         shoulder = "off-shoulder"
+    material, _ = drape(fabric)
     return {
-        **ease_profile(hints.get("fit") or structure.get("fit") or structure.get("legSilhouette")),
+        **ease_profile(hints.get("fit") or structure.get("fit") or structure.get("legSilhouette"),
+                       "structured" if structure.get("category") == "Outerwear" else "regular"),
+        "materialResponse": material,
         "shoulder": shoulder, "lengthProfile": length_profile(structure.get("targetHemY")),
         "stiffness": "firm" if stiff else "soft" if soft else "unknown",
         "stretch": "possible" if any(x in fabric for x in ("stretch", "elastane", "ribbed")) else "unknown",

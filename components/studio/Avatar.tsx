@@ -4,7 +4,7 @@ import baseVisibility from "@/assets/millicents-closet-assets/doll/base-visibili
 import visibility from "@/assets/millicents-closet-assets/doll/garment-visibility.png";
 import calibration from "@/lib/fitting/avatar.json";
 import { layerTransform } from "@/lib/studio/adjustments";
-import { outerAllowance, positionedFit, waistOverlap } from "@/lib/studio/outfits";
+import { outerAllowance, positionedFit, riseProjection, waistOverlap } from "@/lib/studio/outfits";
 import type { AvatarAppearance, AvatarLayer, GarmentCategory, SelectedGarmentLayers } from "@/lib/studio/outfits";
 
 const defaultAppearance: AvatarAppearance = {
@@ -67,6 +67,7 @@ export default function Avatar({
           : name === "base" ? baseVisibility.src : fitted ? visibility.src : undefined;
         const cut = name === "Tops" && mask && overlap.mask;
         if (!layer) return null;
+        const rise = riseProjection(name === "Bottoms" ? layer : undefined);
         const clip = name === "Bottoms" && overlap.bottomClip
           ? "polygon(" + overlap.bottomClip.map(([x,y]) => (100*x)+"% "+(100*y)+"%").join(",") + ")"
           : name === "Tops" || name === "Dresses" ? outerClip : undefined;
@@ -83,6 +84,7 @@ export default function Avatar({
           unoptimized loading={name === "base" ? "eager" : undefined} data-avatar-layer={name}
           onError={fitted && onFittingError ? () => onFittingError(layer.src) : undefined}
           style={{
+            clipPath: rise.scale !== 1 ? `inset(${100*rise.pivot}% 0 0)` : undefined,
             left: 100 * layer.x / appearance.width + "%",
             top: 100 * layer.y / appearance.height + "%",
             width: 100 * layer.width / appearance.width + "%",
@@ -93,7 +95,17 @@ export default function Avatar({
             filter: contactShadow && name === "Tops" && layers.Bottoms && !overlap.waistbandInFront
               ? "drop-shadow(0 1px 1px rgba(55, 34, 23, .14))" : undefined,
           }} />
-        </span>
+          {rise.scale !== 1 && <span style={{
+            position: "absolute", inset: 0,
+            transform: layerTransform(layer.adjustment, 1, calibration),
+            transformOrigin: `${100*calibration.landmarks.waistCenter[0]}% ${100*calibration.landmarks.waistCenter[1]}%`,
+          }}>
+            <Image alt="" unoptimized src={layer.src} width={layer.width} height={layer.height}
+              style={{ inset: 0, width: "100%", height: "100%",
+                transform: `scaleY(${rise.scale})`, transformOrigin: `50% ${100*rise.pivot}%`,
+                clipPath: `inset(0 0 calc(${100*(1-rise.pivot)}% - 0.5px))` }} />
+          </span>}
+        </span>;
       })}
     </div>
   );

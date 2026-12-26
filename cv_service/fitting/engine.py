@@ -1,5 +1,5 @@
 """Fit processed garment pixels independently of recognition or Studio layout."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from io import BytesIO
 import json
@@ -13,9 +13,9 @@ from ..images import png_bytes
 from ..segmentation import shoulder_structure
 from .edges import clean_edges
 from .wearable import Wearable, wearable_surface
-from .occlusion import composition_guides, conceal_returns, quality_gates
-from .coverage import inspect_coverage
-from .calibration import AVATAR, AVATAR_SIZE, ROOT
+from .occlusion import band_height, composition_guides, conceal_returns, quality_gates
+from .coverage import inspect_coverage, inspect_support
+from .calibration import AVATAR, AVATAR_SIZE, ROOT, body_landmarks
 from .hanging import hanging_mesh, outline
 from .landmarks import extract
 from .lower import PANTS, SKIRTS, lower_mesh
@@ -147,6 +147,35 @@ def anatomical_details(front, mesh):
     return details
 
 
+def render_checked(wearable, alpha, mesh):
+    projection = Image.new("L", AVATAR_SIZE)
+    raw, validation = fitting_image(wearable.image, mesh, interior=wearable.interior, projected=projection)
+    fitted, hidden = conceal_returns(raw, projection)
+    guides = composition_guides(fitted, mesh)
+    validation["coverage"] = (inspect_coverage(wearable.image, fitted, mesh) if mesh.proportions else
+                              inspect_support(fitted, mesh, guides))
+    validation["quality"] = quality_gates(wearable, fitted, validation, hidden, alpha)
+    validation.update(processed=True, geometricallyValidated=validation["quality"]["status"] == "passed",
+                      visuallyVerified=False)
+    return raw, fitted, hidden, validation, guides
+
+
+def reseat_neck(mesh, actual):
+    """One bounded correction for a slightly raised front. Pin the bust and all lower rows."""
+    neck = str(mesh.proportions.structure.get("neckline") or "").lower()
+    base = body_landmarks()["neckBase"][1]
+    if "high" in neck or "turtle" in neck or not base-26 <= actual < base-15:
+        return None
+
+    def lower(points):
+        moved = points.copy()
+        moved[:, 1] += min(12, base-10-actual)*np.clip((base+80-points[:, 1])/90, 0, 1)
+        return moved
+
+    return replace(mesh, target=lower(mesh.target),
+                   target_landmarks={name: lower(points) for name, points in mesh.target_landmarks.items()})
+
+
 def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction: dict | None = None,
                 hints: dict | None = None) -> FittedGarment:
     start = perf_counter()
@@ -160,13 +189,11 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     if not .015 < coverage < .995:
         raise FitError("The mask does not isolate a garment from its background. Reprocess the photo in Wardrobe.", "segmentation")
     wearable = wearable_surface(cutout, profile, correction, hints)
-    if profile not in DRESSES | OUTER:
-        wearable.image, wearable.evidence["edges"] = clean_edges(wearable.image, cutout)
+    wearable.image, wearable.evidence["edges"] = clean_edges(wearable.image, cutout)
     front = wearable.image
     visible = ImageChops.subtract(front.getchannel("A"), wearable.interior)
     binding = None
     if profile in PANTS | SKIRTS | {"bottom"}:
-        from .occlusion import band_height
         solid = np.asarray(visible) >= 128
         top = solid.argmax(axis=0)
         x = np.flatnonzero(solid.any(axis=0) & (top <= np.where(solid)[0].min()+.08*np.ptp(np.where(solid)[1])))
@@ -174,17 +201,26 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
             binding = band_height(front, x, top[x])
     resolved, mesh = garment_mesh(visible, profile, correction, hints, binding)
     try:
-        projection = Image.new("L", AVATAR_SIZE)
-        raw, validation = fitting_image(front, mesh, interior=wearable.interior, projected=projection)
-        fitted, hidden = conceal_returns(raw, projection)
-        if mesh.proportions:
-            validation["coverage"] = inspect_coverage(front, fitted, mesh)
-        if profile not in DRESSES | OUTER:
-            validation["quality"] = quality_gates(wearable, fitted, validation, hidden, alpha)
+        raw, fitted, hidden, validation, guides = render_checked(wearable, alpha, mesh)
+        if correction is None and "neck exposure" in validation["quality"]["review"]:
+            trial = reseat_neck(mesh, validation["coverage"]["centerNeckY"])
+            if trial is not None:
+                attempt = {"rule": "neck exposure", "accepted": False}
+                try:
+                    candidate = render_checked(wearable, alpha, trial)
+                    new, old = candidate[3], validation
+                    if (set(new["quality"]["review"]) < set(old["quality"]["review"]) and
+                            new["maxAnisotropy"] <= old["maxAnisotropy"]*1.1):
+                        mesh = trial
+                        raw, fitted, hidden, validation, guides = candidate
+                        attempt["accepted"] = True
+                except FitError as error:
+                    attempt["reason"] = str(error)
+                validation["correction"] = attempt
     except FitError as error:
         raise FitError(str(error), "transformation") from error
     metadata = {
-        "composition": composition_guides(fitted, mesh),
+        "composition": guides,
         "profile": profile,
         **({"resolvedProfile": resolved} if resolved != profile else {}),
         "avatarVersion": AVATAR["version"],

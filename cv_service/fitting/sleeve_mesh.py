@@ -1,7 +1,7 @@
 """Build a shared-seam torso and two independently articulated sleeve panels."""
 import numpy as np
 
-from .construction import ease_profile
+from .construction import drape, ease_profile
 from .calibration import AVATAR, body_landmarks, direction as arm_direction, extent as body_span
 from .mesh import Mesh, pair, project_node
 from .profiles import FitError
@@ -122,6 +122,7 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
     bust_width = np.diff(source["bust"][:, 0])[0]
     waist_width = np.diff(source["waist"][:, 0])[0]
     fit = str(plan.structure["fit"]).lower()
+    _, compliance = drape(plan.structure["fabricAppearance"])
     allowance = ease_profile(fit)["ease"]
     ease = 1 + allowance["bust"] + np.clip((waist_width / bust_width - .96) * .25, -.025, .035)
     bust_left, bust_y = body["bustLeft"]
@@ -162,7 +163,7 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         # Balance vertical strain above and below a low join. Leaving
         # the whole height error in the yoke elongates prints and cuffs.
         natural = target_shoulder[:, 1].mean() + (source["bust"][0, 1] - source["shoulder"][:, 1].mean())*scale
-        stiffness = .75 if plan.structure["construction"] == "structured" else .45
+        stiffness = .75 if plan.structure["construction"] == "structured" else .45-compliance
         bust_y -= min(.16*remaining, max(0, bust_y-natural)*stiffness)*relaxed
         bust_y = min(bust_y, plan.target - .78 * remaining)
         # Retain the measured seam-to-bust interval even on very low armholes.
@@ -283,7 +284,7 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         upper = np.array((target_shoulder[index], target_armpit[index]))
         style = str(plan.structure["sleeveType"]).lower()
         volume = 1.06 if any(word in style for word in ("puff", "bell", "balloon")) else 1.
-        volume *= 1 + .12*(allowance["upperArm"]-.14)
+        volume *= 1 + .12*(allowance["upperArm"]-.14) - .13*compliance
         chosen = [target_sleeve(sleeve, upper, side, scale, body, top, bust_width,
                                 drop=plan.dropped, volume=volume)]
         if not sleeve.short:

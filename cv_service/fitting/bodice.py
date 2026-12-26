@@ -4,7 +4,7 @@ from dataclasses import replace
 import numpy as np
 
 from .calibration import body_landmarks, extent as body_extent, torso_extent
-from .construction import ease_profile
+from .construction import drape, ease_profile
 from .landmarks import Silhouette
 from .lower import lower_mesh, split_row
 from .mesh import Mesh, pair
@@ -101,6 +101,7 @@ def bodice_mesh(alpha, profile, hints=None):
         raise FitError("The full garment outline is unclear. Try a straight, front-facing photo.")
     kind = attachment(shape, profile)
     style = str(hints.get("subcategory") or "").lower()
+    _, compliance = drape(hints.get("fabric"))
     ease = ease_profile(hints.get("fit"), "structured" if is_outer else "regular")["ease"]
     if is_dress and style == "strapless dress":
         kind = "bare"
@@ -194,6 +195,7 @@ def bodice_mesh(alpha, profile, hints=None):
             shoulder = body["shoulderEdgeRight"][0]-body["shoulderEdgeLeft"][0]
             reach = np.clip((ty-body["neckBase"][1])/130, 0, 1)
             bulk = ease["upperArm"]*(1.5 if "puffer" in style else 1)
+            bulk *= 1-compliance
             if is_outer:
                 # Include room for a base sleeve before the separate outfit allowance.
                 bulk += ease_profile("relaxed")["ease"]["upperArm"]
@@ -212,7 +214,7 @@ def bodice_mesh(alpha, profile, hints=None):
             # skirt below the full hip, with a floor for body coverage.
             release = np.clip((ty-body["fullHipLeft"][1])/max(1, end_y-body["fullHipLeft"][1]), 0, 1)
             if style in {"fit-and-flare dress", "a-line dress"}:
-                width = min(640, width*(1+.13*release))
+                width = min(640, width*(1+.13*(1-compliance)*release))
             elif style == "bodycon dress":
                 width = min(width, np.interp(ty, [630, 815, 945, 1288, 1800], [221, 365, 386, 305, 287]))
         # The central panel follows the torso, while the lateral strips

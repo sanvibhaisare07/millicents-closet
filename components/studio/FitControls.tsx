@@ -68,6 +68,11 @@ export function useFitControls(records: { id?: string; result?: FittingStatus }[
         return <details key={key}>
           <summary>{name}</summary>
           {fields.map(field => {
+            if (field === "rise") {
+              const fit = records.find(record => record.id === id)?.result?.result;
+              if (!fit || typeof fit !== "object" || !("composition" in fit) ||
+                  !fit.composition || typeof fit.composition !== "object" || !("waistEdge" in fit.composition)) return null;
+            }
             const [label, min, max] = controls[field];
             return <label key={field}>{label}
               <input type="range" min={min} max={max} value={value[field]} onChange={event => {
