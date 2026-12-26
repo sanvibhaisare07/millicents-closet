@@ -121,6 +121,10 @@ class FittingTests(unittest.TestCase):
         result = fit_garment(source(mask), png_bytes(mask), "jumpsuit")
         self.assertTrue(all(result.image.getpixel((366, y))[3] > 240 for y in range(620, 645)))
         self.assertIn("openings", result.mesh.source_landmarks)
+        self.assertIn("crotchPoint", result.metadata["measurements"])
+        self.assertIn("legSilhouette", result.metadata["legConstruction"])
+        self.assertEqual(result.metadata["structure"]["category"], "Dresses")
+        self.assertNotIn("waistEdge", result.metadata["composition"])
 
     def test_romper_preserves_short_legs_and_continuous_waist(self):
         mask = Image.new("L", (220, 400))

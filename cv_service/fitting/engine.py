@@ -220,12 +220,14 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
                                  "subcategory": (hints or {}).get("subcategory"),
                                  "targetHemY": int(validation["alphaBounds"][3]),
                                  "targetWaistY": round(float(marks["waist"][:, 1].mean())),
-                                 "continuousWaist": True}
+                                 "continuousWaist": True,
+                                 "fit": (hints or {}).get("fit"),
+                                 "legSilhouette": metadata.get("legConstruction", {}).get("legSilhouette")}
     if profile in OUTER:
         metadata["structure"] = {
             "family": profile, "category": "Outerwear", "subcategory": (hints or {}).get("subcategory"),
             "frontSurface": observed_front(visible), "targetHemY": int(validation["alphaBounds"][3]),
-            "fit": (hints or {}).get("fit") or "relaxed",
+            "fit": (hints or {}).get("fit"),
         }
         outline = underlayer_outline(fitted, mesh)
         if outline:

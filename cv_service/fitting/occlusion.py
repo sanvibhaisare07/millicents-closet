@@ -49,7 +49,7 @@ def composition_guides(image, mesh):
     """Capture the actual upper edge of a waistband, including small slopes."""
     w, h = image.size
     alpha = np.asarray(image.getchannel("A"))
-    if mesh.lower and mesh.lower["structure"].get("category") == "Bottoms":
+    if mesh.lower and mesh.lower.get("structure", {}).get("category") == "Bottoms":
         y = round(mesh.lower["structure"]["targetWaistY"])
         band = alpha[y-32:y+29] >= 128
         x = np.flatnonzero(band.any(axis=0))

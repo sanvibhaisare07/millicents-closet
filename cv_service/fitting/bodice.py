@@ -1,7 +1,10 @@
 """Shared contour grid for structured layers and one-piece garments."""
+from dataclasses import replace
+
 import numpy as np
 
-from .calibration import body_landmarks
+from .calibration import body_landmarks, extent as body_extent, torso_extent
+from .construction import ease_profile
 from .landmarks import Silhouette
 from .lower import lower_mesh, split_row
 from .mesh import Mesh, pair
@@ -70,7 +73,12 @@ def joined_one_piece(alpha, waist_seam, top_mesh, hints):
     lower.paste(0, (0, 0, alpha.width, int(waist_seam[0][0, 1])))
     short = str(hints.get("subcategory") or "").lower() in {"romper", "playsuit"}
     pants = lower_mesh(lower, "shorts" if short else "pants", waist_seam, hints=hints)
-    return connected_mesh([top_mesh, pants], top_mesh.scale, "full")
+    joined = connected_mesh([top_mesh, pants], top_mesh.scale, "full")
+    # Preserve the inseam, cuff measurements and silhouette without routing
+    # an internal seam through the separate-bottom overlap logic.
+    details = dict(pants.lower)
+    details["legConstruction"] = details.pop("structure")
+    return replace(joined, lower=details)
 
 
 def bodice_mesh(alpha, profile, hints=None):
@@ -93,6 +101,7 @@ def bodice_mesh(alpha, profile, hints=None):
         raise FitError("The full garment outline is unclear. Try a straight, front-facing photo.")
     kind = attachment(shape, profile)
     style = str(hints.get("subcategory") or "").lower()
+    ease = ease_profile(hints.get("fit"), "structured" if is_outer else "regular")["ease"]
     if is_dress and style == "strapless dress":
         kind = "bare"
     if profile == "open":
@@ -139,6 +148,16 @@ def bodice_mesh(alpha, profile, hints=None):
             raise FitError("A one-piece garment needs a visible waist and two separate legs.")
         waist_fraction = (split - shape.y0) / shape.height * .49
         span = (waist_y - y0) / waist_fraction
+    waist_source = waist_fraction
+    if is_dress:
+        # A sustained pinch near the anatomical waist is stronger evidence
+        # than total height. Avoid confusing a sleeve end for a waistband.
+        samples = np.linspace(max(.09,waist_fraction-.10), min(.89,waist_fraction+.10), 21)
+        spans = np.array([np.ptp(shape.span(shape.row(f))[:, 0]) for f in samples])
+        narrow = np.convolve(spans, np.ones(3)/3, "valid")
+        best = int(narrow.argmin())
+        if 2 <= best < len(narrow)-2 and narrow[best] < .96*min(narrow[0], narrow[-1]):
+            waist_source += float(np.clip(samples[best+1]-waist_fraction, -.04, .04))
     source, target, grid = {}, {}, []
     stations = {"neckline": min(.045, waist_fraction * .115), "bust": waist_fraction * .54, "waist": waist_fraction}
     if sleeves and is_outer:
@@ -157,7 +176,8 @@ def bodice_mesh(alpha, profile, hints=None):
         if all(abs(skirt_start - f) > .028 for f in stations.values()):
             stations["skirt"] = skirt_start
     for key, fraction in sorted(stations.items(), key=lambda item: item[1]):
-        y = shape.row(fraction)
+        source_fraction = np.interp(fraction, [0, waist_fraction, 1], [0, waist_source, 1])
+        y = shape.row(source_fraction)
         ty = y0 + fraction * span
         if key == "shoulder":
             # The photographed sleeve root sits below the collar. Map it
@@ -170,10 +190,23 @@ def bodice_mesh(alpha, profile, hints=None):
             raise FitError("The torso or hem is interrupted in the foreground mask.")
         has_sleeve = sleeves and fraction <= cuff + .035
         if has_sleeve:
-            width = np.interp(ty, [300, 370, 460, 650, 870], [356, 393, 417, 445, 500])
+            arm = np.array([body_extent("arm"+side, ty) for side in ("Left", "Right")])
+            shoulder = body["shoulderEdgeRight"][0]-body["shoulderEdgeLeft"][0]
+            reach = np.clip((ty-body["neckBase"][1])/130, 0, 1)
+            bulk = ease["upperArm"]*(1.5 if "puffer" in style else 1)
+            if is_outer:
+                # Include room for a base sleeve before the separate outfit allowance.
+                bulk += ease_profile("relaxed")["ease"]["upperArm"]
+            width = (1-reach)*shoulder*(1+ease["shoulders"]*.45) + reach*(
+                arm[1, 1]-arm[0, 0]+np.ptp(arm, axis=1).sum()*bulk)
         else:
             minimum = np.interp(ty, [320, 490, 632, 815, 945, 1200], [254, 260, 198, 346, 372, 350])
+            if body["bustCenter"][1] <= ty <= body["thighOuterLeft"][1]:
+                region = "hips" if ty > waist_y else "waist" if key == "waist" else "bust"
+                minimum = np.ptp(torso_extent(ty))*(1+ease[region])
             width = max(minimum, min(651, np.ptp(outer) * scale))
+            if is_dress and style in {"bodycon dress", "fitted dress"} and key in {"bust", "waist"}:
+                width = min(width, minimum*1.08)
         if is_dress and not has_sleeve and ty > waist_y:
             # Keep a single continuous waist. Only gradually release the
             # skirt below the full hip, with a floor for body coverage.
@@ -204,7 +237,11 @@ def bodice_mesh(alpha, profile, hints=None):
         sx = np.linspace(*bounds, columns)
         tx = np.linspace(centre - width / 2, centre + width / 2, columns)
         if has_sleeve:
-            half_body = np.interp(ty, [315, 490, 632, 830], [135, 140, 134, 171])
+            # Respect sleeve separation and the posture of both forearms.
+            envelope = np.interp(ty, [body["neckBase"][1], body["bustCenter"][1], waist_y,
+                                      body["fullHipLeft"][1]], [135, 141, 135, 175])
+            local = .5*np.ptp(torso_extent(ty))*(1+ease["torso"])
+            half_body = np.clip(.7*envelope+.3*local, 127, width/2-45)
             tx[1:-1] = np.linspace(centre - half_body, centre + half_body, columns - 2)
         if skirt_start and fraction >= cuff - .045:
             core = shape.span(shape.row(max(fraction, skirt_start)))[:, 0]

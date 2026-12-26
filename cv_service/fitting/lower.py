@@ -304,7 +304,7 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None, binding=None):
         structure["targetLength"] = ("bermuda" if end_y >= 1210 else "mid-thigh" if end_y >= 1070
                                      else "short" if end_y >= 970 else "very short")
     cut = "regular"
-    if pants and not short and waist_seam is None:
+    if pants and not short:
         cut = trouser_cut(details, profile, waist_width)
         length = (structure["garmentLength"] or "").lower()
         cropped = "cropped" in (structure["subcategory"] or "").lower() or length in ("cropped", "capri")
