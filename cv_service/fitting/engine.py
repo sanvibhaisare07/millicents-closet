@@ -20,7 +20,7 @@ from .hanging import hanging_mesh, outline
 from .landmarks import extract
 from .lower import PANTS, SKIRTS, lower_mesh
 from .mesh import Mesh, build_mesh, fitting_image
-from .profiles import FitError, SLEEVED_PROFILES
+from .profiles import fitting_stage, FitError, SLEEVED_PROFILES
 from .construction import describe, structural_record
 from .proportions import measure
 from .bodice import BODICES, DRESSES, OUTER, bodice_mesh, observed_front, underlayer_outline
@@ -150,8 +150,10 @@ def anatomical_details(front, mesh):
 def render_checked(wearable, alpha, mesh):
     projection = Image.new("L", AVATAR_SIZE)
     raw, validation = fitting_image(wearable.image, mesh, interior=wearable.interior, projected=projection)
-    fitted, hidden = conceal_returns(raw, projection)
-    guides = composition_guides(fitted, mesh)
+    with fitting_stage("occlusion"):
+        fitted, hidden = conceal_returns(raw, projection)
+    with fitting_stage("composition"):
+        guides = composition_guides(fitted, mesh)
     validation["coverage"] = (inspect_coverage(wearable.image, fitted, mesh) if mesh.proportions else
                               inspect_support(fitted, mesh, guides))
     validation["quality"] = quality_gates(wearable, fitted, validation, hidden, alpha)
@@ -188,8 +190,9 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     coverage = (np.asarray(alpha) >= 128).mean()
     if not .015 < coverage < .995:
         raise FitError("The mask does not isolate a garment from its background. Reprocess the photo in Wardrobe.", "segmentation")
-    wearable = wearable_surface(cutout, profile, correction, hints)
-    wearable.image, wearable.evidence["edges"] = clean_edges(wearable.image, cutout)
+    with fitting_stage("surface"):
+        wearable = wearable_surface(cutout, profile, correction, hints)
+        wearable.image, wearable.evidence["edges"] = clean_edges(wearable.image, cutout)
     front = wearable.image
     visible = ImageChops.subtract(front.getchannel("A"), wearable.interior)
     binding = None
@@ -218,7 +221,8 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
                     attempt["reason"] = str(error)
                 validation["correction"] = attempt
     except FitError as error:
-        raise FitError(str(error), "transformation") from error
+        error.kind = "transformation"
+        raise
     metadata = {
         "composition": guides,
         "profile": profile,

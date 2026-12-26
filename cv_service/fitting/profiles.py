@@ -1,4 +1,5 @@
 """Profile-specific constraints and the shared sleeved-top entry points."""
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 
@@ -34,3 +35,13 @@ class FitError(ValueError):
     def __init__(self, message: str, kind: str = "landmarks"):
         super().__init__(message)
         self.kind = kind
+
+
+@contextmanager
+def fitting_stage(stage):
+    """Keep the queue's failure kind stable and expose a finer diagnostic stage."""
+    try:
+        yield
+    except FitError as error:
+        error.stage = getattr(error, "stage", stage)
+        raise
