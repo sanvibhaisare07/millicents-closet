@@ -156,7 +156,11 @@ def extract_sleeves(alpha: Image.Image, *, off_shoulder: bool = False) -> Sleeve
         beyond = side * (xx - seam) > 0
         # Below the seam use the observed central span to exclude a flared hem.
         inside = np.array([span if span is not None else (-1, width) for span in spans])
-        beyond &= (yy < join) | (side * (xx - inside[yy, index]) > 1)
+        # Cuffs can continue below the centre hem. At that height
+        # there is no central span to subtract. Keep the outer panel
+        # until the first persistent gap, still excluding centre ties.
+        below = (yy > hem) & (side * (xx - torso[index]) > 0)
+        beyond &= (yy < join) | below | (side * (xx - inside[yy, index]) > 1)
         # Do not let side ties disconnected from the sleeve drive its angle.
         # The torso trim panel below still samples these pixels.
         occupied = np.bincount(yy[beyond], minlength=height) > 0

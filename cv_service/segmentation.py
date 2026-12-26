@@ -122,6 +122,49 @@ def refine_matte(photo: Image.Image, saliency: np.ndarray) -> np.ndarray:
     return np.rint(np.clip((refined - .075) / .855, 0, 1) * 255).astype(np.uint8)
 
 
+def clear_sleeve_gaps(photo: Image.Image, matte: np.ndarray) -> np.ndarray:
+    """Open filled-in background wedges between contrasting hanging sleeves and torso."""
+    solid = matte >= 128
+    rows = np.flatnonzero(solid.any(axis=1))
+    cols = np.flatnonzero(solid.any(axis=0))
+    h, w = len(rows), len(cols)
+    if min(h, w) < 50 or not .65 < h/w < 1.35:
+        return matte
+    l, t = cols[0], rows[0]
+    box = np.s_[t:rows[-1]+1, l:cols[-1]+1]
+    patch = solid[box]
+    if patch.shape != (h, w) or patch[round(h*.62):round(h*.86)].mean() < .64:
+        return matte
+    rgb = np.asarray(photo)[:, :, :3]
+    rim = np.vstack((rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1])).astype(np.float32)
+    bg = np.median(rim, axis=0)
+    noise = np.quantile(np.linalg.norm(rim-bg, axis=1), .90)
+    if noise > 15:
+        return matte
+    distance = np.linalg.norm(rgb[box].astype(np.float32)-bg, axis=2)
+    torso = distance[round(.42*h):round(.68*h), round(.3*w):round(.7*w)]
+    contrast = np.median(torso)
+    if contrast < 85:
+        return matte
+    threshold = min(.34*contrast, 82)
+    # Restrict edits to background connected to the bottom edge. Do not
+    # cut through enclosed prints, highlights, straps or pale fabric.
+    gap = np.minimum.accumulate(((distance < threshold) | ~patch)[::-1], axis=0)[::-1]
+    gap[:round(.32*h)] = False
+    cloth = (distance > 2*threshold) & patch
+    for side, fabric in ((gap, cloth), (gap[:, ::-1], cloth[:, ::-1])):
+        band = np.s_[round(.50*h):round(.91*h), :w//2]
+        between = side[band] & np.maximum.accumulate(fabric[band], axis=1)
+        between &= np.maximum.accumulate(fabric[band][:, ::-1], axis=1)[:, ::-1]
+        if (between.sum(axis=1) >= max(2, .02*w)).sum() < .04*h:
+            return matte
+    if (gap & patch).sum() < .03*h*w:
+        return matte
+    result = matte.copy()
+    result[box][gap] = np.minimum(result[box][gap], np.rint(255*(distance[gap]/threshold)**2))
+    return result
+
+
 class Segmenter:
     def __init__(self, model: Path):
         self.session = cpu_session(model)
@@ -134,8 +177,8 @@ class Segmenter:
             matte = alpha.copy()
             source = "existing alpha"
         else:
-            matte = self.predict(photo.convert("RGB"))
-            source = "U²-Net-p with guided alpha refinement v2"
+            matte = clear_sleeve_gaps(photo, self.predict(photo.convert("RGB")))
+            source = "U²-Net-p with guided alpha refinement v3"
 
         coverage = np.mean(matte > 127)
         if not 0.015 <= coverage <= 0.995:

@@ -79,6 +79,11 @@ def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None, hint
             raise FitError("This profile requires automatic garment landmarks.")
         return profile, contour(extract(alpha, profile, correction), profile)
 
+    if profile in {"tee", "auto"}:
+        box = outline(alpha)
+        if box and box[3] <= .93*box[2]:
+            return "tee", hanging_mesh(alpha, "tee", hints or {})
+
     if profile in SLEEVED_PROFILES:
         off_shoulder = profile == "off-shoulder"
         try:

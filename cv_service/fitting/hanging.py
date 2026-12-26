@@ -19,8 +19,8 @@ def outline(alpha, off=False):
         return
     l, r, t, b = map(int, (x.min(), x.max(), y.min(), y.max()))
     w, h = r-l, b-t
-    if (min(w, h) < 75 or min(l, t, alpha.width-r-1, alpha.height-b-1) < 2 or
-            w < .42*alpha.width or not .93 < h/w < 1.78):
+    if (min(w, h) < 75 or min(l, t, alpha.width-r-1) < 2 or
+            w < .42*alpha.width or not .74 < h/w < 1.78):
         return
     patch = mask[t:b+1, l:r+1]
     # A continuous shoulder yoke narrows towards the neck. Below it
@@ -32,6 +32,14 @@ def outline(alpha, off=False):
     ends = h-np.argmax(patch[::-1], axis=0)
     hem = np.median(ends[round(.39*w):round(.61*w)])
     if not .62*h < hem <= h:
+        return
+    if h <= .93*w:
+        # A wide silhouette is only a hanging layout if the torso
+        # stops above both isolated cuffs, with no cloth between them.
+        ends_row = patch[round((hem+h)/2)]
+        if hem > .90*h or ends_row[round(.34*w):round(.66*w)].any():
+            return
+    elif alpha.height-b-1 < 2:
         return
     for side in (patch, patch[:, ::-1]):
         zone = side[round(.69*h):, :round(.37*w)]
@@ -53,6 +61,9 @@ def sleeve_surface(image, off=False):
     pixels = np.array(image)
     patch = pixels[t:t+h+1, l:l+w+1]
     face = patch[round(.6*h):round(.8*h), round(.38*w):round(.62*w), :3]
+    # Compact layouts already have isolated cuffs and may reach the frame edge.
+    if h <= .93*w:
+        return image, {"shoulder": pair(l+.19*w, l+.81*w, t+.08*h), "hanging": True}
     backdrop = np.median(pixels[t+h+1:, l:l+w, :3], axis=(0, 1))
     if np.linalg.norm(backdrop-np.median(face, axis=(0, 1))) > 105:
         gaps = []
@@ -196,6 +207,17 @@ def hanging_mesh(alpha, family, hints):
             row = min(h, round(y-t))
             margin = min(.28*band, np.argmax(side[row]))
             ratio = band*1.08/(band-margin)
+            if fraction > .8 and h <= .93*w:
+                # Locate the actual cuff inside its panel, excluding
+                # empty space between the narrow cuff and the hem.
+                end = side[round(.88*cuffs[index]):round(.96*cuffs[index]), :round(band)]
+                support = np.flatnonzero(end.mean(axis=0) >= .5)
+                if len(support) > .08*w:
+                    offset = band-(support[0]+support[-1])/2
+                    sleeve_width = max(.6*band, len(support))
+                    inner = point-normal*(2*radius*offset/sleeve_width)
+                    outer = inner+normal*2*radius
+                    ratio = band*1.08/sleeve_width
             stations.append((np.array([[edge, y], [edge+sign*band*1.08, y]]),
                              np.array([inner, inner+ratio*(outer-inner)])))
         tips.append(np.array([edge+sign*band*.5, y]))

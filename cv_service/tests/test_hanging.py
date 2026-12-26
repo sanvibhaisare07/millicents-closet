@@ -7,6 +7,7 @@ from cv_service.fitting.engine import fit_garment
 from cv_service.fitting.hanging import outline
 from cv_service.fitting.calibration import body_landmarks
 from cv_service.images import png_bytes
+from cv_service.segmentation import clear_sleeve_gaps
 
 
 def pullover():
@@ -18,6 +19,26 @@ def pullover():
 
 
 class HangingTests(unittest.TestCase):
+    def test_recover_both_cuffs_below_shorter_hem_without_cutting_prints(self):
+        photo = Image.new("RGB", (140, 108), "#eee5da")
+        draw = ImageDraw.Draw(photo)
+        polygon = [(10, 100), (35, 16), (59, 6), (81, 6), (105, 16), (130, 100),
+                   (110, 100), (98, 60), (98, 81), (42, 81), (42, 60), (30, 100)]
+        draw.polygon(polygon, "#423434")
+        draw.rectangle((60, 55, 80, 65), "#eee5da")
+        mask = Image.new("L", photo.size)
+        ImageDraw.Draw(mask).polygon(polygon[:6], 255)
+        original = np.array(mask)
+        corrected = clear_sleeve_gaps(photo, original)
+        self.assertEqual(corrected[60, 70], 255)
+        self.assertEqual(original[80, 39], 255)
+        self.assertEqual(corrected[80, 39], 0)
+        self.assertEqual(corrected[80, 101], 0)
+        self.assertIsNotNone(outline(Image.fromarray(corrected)))
+        pale = Image.new("RGB", photo.size, "#eee5da")
+        ImageDraw.Draw(pale).polygon(polygon, "#f4efec")
+        np.testing.assert_array_equal(clear_sleeve_gaps(pale, original), original)
+
     def test_joined_sleeves_land_on_both_wrists_and_preserve_body(self):
         mask = pullover()
         cutout = Image.new("RGBA", mask.size, "#593528")
