@@ -10,7 +10,7 @@ from .labels import (
     STRAP_PROMPTS, SUBCATEGORY_ALIASES, SUBCATEGORY_PROMPTS, TAXONOMY, TRIM_PROMPTS, UNKNOWN,
 )
 from .runtime import cpu_session
-from .segmentation import has_short_legs, possible_wearer
+from .segmentation import has_short_legs, isolated_trousers, possible_wearer
 
 CATEGORY_MIN = 0.20
 CATEGORY_MARGIN = 0.016
@@ -139,6 +139,13 @@ class GarmentClassifier:
         views_agree = all(order[0][0] == ranked[0][0] for order in view_ranks.values())
         category, reason, diagnostics = self.validate(views, view_ranks, view_subtypes, ranked,
                                                       shoulders if has_neckline_evidence else None, views_agree)
+        # CLIP sometimes mistakes the shape of tapered denim for legs.
+        # Keep review unless every view agrees and no feet, angled hems,
+        # cropped edges or asymmetry are visible in a full-size silhouette.
+        if (diagnostics["containsWearer"] and category == "Bottoms" and reason is None and views_agree
+                and all(label == "Jeans" for label, _ in view_subtypes.values())
+                and isolated_trousers(cutout.getchannel("A"))):
+            diagnostics["containsWearer"] = False
         if possible_wearer(cutout.getchannel("A")):
             diagnostics["containsWearer"] = True
             if reason in (None, CATEGORY_REVIEW) and not (views_agree and category in {"Bottoms", "Outerwear"}):

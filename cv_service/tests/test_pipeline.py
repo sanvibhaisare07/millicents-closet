@@ -6,12 +6,12 @@ import numpy as np
 from PIL import Image, ImageCms, ImageDraw
 
 from cv_service.bundled_sources import intact_bundled_source
-from cv_service.classification import FOREGROUND_REVIEW, GarmentClassifier, decide_category
+from cv_service.classification import CATEGORY_REVIEW, FOREGROUND_REVIEW, GarmentClassifier, decide_category
 from cv_service.colour import colour_name, dominant_palette, lab
 from cv_service.images import PhotoError, decode_photo, png_bytes
 from cv_service.pipeline import confirm_top_structure, garment_name
 from cv_service.pattern import stripe_evidence
-from cv_service.segmentation import Segmenter, has_separate_foregrounds, has_short_legs, possible_wearer, refine_matte, shoulder_structure
+from cv_service.segmentation import Segmenter, has_separate_foregrounds, has_short_legs, isolated_trousers, possible_wearer, refine_matte, shoulder_structure
 
 
 class VisionTests(unittest.TestCase):
@@ -36,6 +36,28 @@ class VisionTests(unittest.TestCase):
                           "scores": [{"similarity": .28}, {"similarity": .26}], "containsWearer": wearer}
             confirm_top_structure(prediction, mask)
             self.assertEqual(prediction["subcategory"], "Tank Top" if wearer else "T-shirt")
+
+    def test_consistent_trouser_ends_require_clear_level_hems(self):
+        mask = Image.new("L", (200, 340))
+        draw = ImageDraw.Draw(mask)
+        draw.polygon([(50, 12), (150, 12), (133, 320), (110, 320),
+                      (100, 85), (90, 320), (67, 320)], 255)
+        self.assertTrue(isolated_trousers(mask))
+        self.assertFalse(isolated_trousers(mask.crop((0, 12, 200, 340))))
+        draw.rectangle((47, 315, 85, 329), 255)
+        self.assertFalse(isolated_trousers(mask))
+
+    def test_clear_long_sleeves_resolve_review_without_overriding_a_wearer(self):
+        mask = Image.new("L", (340, 400))
+        ImageDraw.Draw(mask).polygon([(20, 360), (48, 95), (68, 54), (136, 28), (200, 28),
+                                      (270, 54), (292, 95), (320, 360), (260, 360), (258, 320),
+                                      (80, 320), (78, 360)], 255)
+        for wearer in (True, False):
+            proposal = {"category": "Tops", "subcategory": None, "containsWearer": wearer,
+                        "scores": [{"similarity": .29}, {"similarity": .28}], "reviewReason": CATEGORY_REVIEW}
+            confirm_top_structure(proposal, mask)
+            self.assertEqual(proposal["subcategory"], None if wearer else "Long-Sleeved Top")
+            self.assertEqual(proposal["reviewReason"], CATEGORY_REVIEW if wearer else None)
 
     def test_skirt_needs_two_cuffs_and_competing_top_evidence_to_change_category(self):
         mask = Image.new("L", (280, 360))

@@ -61,23 +61,44 @@ def confirm_top_structure(prediction: dict, mask: Image.Image) -> None:
     if min(solid[:, 0].mean(), solid[:, -1].mean(), solid[-1].mean()) > .50:
         prediction.update(subcategory=None, reviewReason="Show the full neckline, both sides and hem in one photo.")
         return
-    if prediction["subcategory"] not in (None, "T-shirt", "Tank Top", "Blouse", "Crop Top"):
+    if prediction["subcategory"] not in (None, "T-shirt", "Tank Top", "Blouse", "Crop Top", "Sweater",
+                                         "Sweatshirt", "Strapless Top"):
         return
     if scores[0]["similarity"] < .24 or scores[0]["similarity"] - scores[1]["similarity"] < .003:
         return
     if foldover_band(mask):
         prediction.update(reviewReason=None, subcategory="Off-Shoulder Top")
         return
-    if prediction["subcategory"] is None and outline(mask):
-        prediction.update(reviewReason=None, subcategory="Long-Sleeved Top")
+    if outline(mask):
+        prediction.update(reviewReason=None, subcategory=prediction["subcategory"] or "Long-Sleeved Top")
         return
+    band = shoulder_structure(mask) == "Strapless"
+    if band or prediction["subcategory"] == "Strapless Top":
+        # A wide crew neck can be nearly solid across its top rows.
+        # Require both a tee prediction and actual paired sleeve openings.
+        if len(scores) > 4 and scores[4].get("label") == "T-shirt":
+            try:
+                shape = extract_sleeves(mask)
+            except FitError:
+                pass
+            else:
+                if all(sleeve.short for sleeve in shape.sleeves):
+                    prediction.update(reviewReason=None, subcategory="T-shirt")
+                    return
+        if prediction["subcategory"] == "Strapless Top":
+            return
     try:
-        if shoulder_structure(mask) == "Strapless":
+        if band:
             extract(mask, "strapless")
             prediction.update(reviewReason=None, subcategory="Strapless Top")
             return
         shape = extract_sleeves(mask)
     except FitError:
+        return
+    if all(not sleeve.short for sleeve in shape.sleeves):
+        if prediction["subcategory"] in (None, "Tank Top", "Crop Top", "T-shirt"):
+            prediction["subcategory"] = "Long-Sleeved Top"
+        prediction["reviewReason"] = None
         return
     if not all(sleeve.short for sleeve in shape.sleeves):
         return
@@ -167,6 +188,6 @@ class GarmentPipeline:
                 "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
                 "attributePolicy": "clip-multiview-v4",
                 "colour": "foreground-weighted-lab-v3",
-                "recognition": "millicent-5.1",
+                "recognition": "millicent-5.2",
             },
         }

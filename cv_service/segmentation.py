@@ -230,3 +230,34 @@ def possible_wearer(mask: Image.Image) -> bool:
     shoulders = shape[round(.55*w):round(.78*w)]
     return bool((single & inset).mean() >= .8 and shoulders.mean() > .65
                 and shoulders.mean() > 1.45*cap.mean())
+
+
+def isolated_trousers(mask: Image.Image) -> bool:
+    """Require a full waistband, mirrored leg runs and two flat, level cuffs."""
+    solid = np.asarray(mask) >= 128
+    rows = np.flatnonzero(solid.any(axis=1))
+    cols = np.flatnonzero(solid.any(axis=0))
+    if not len(rows):
+        return False
+    t, b, l, r = rows[0], rows[-1], cols[0], cols[-1]
+    shape = solid[t:b+1, l:r+1]
+    h, w = shape.shape
+    if min(t, l, mask.width-1-r, mask.height-1-b) < 3 or w < 70 or not 1.8 < h/w < 3.6:
+        return False
+    if not shape[round(.02*h):round(.12*h), round(.20*w):round(.80*w)].all():
+        return False
+    if shape[:round(.025*h)].mean() < .50:
+        return False
+    for fraction in (.36, .5, .7, .86, .92, .98, .99):
+        row = shape[round(fraction*(h-1))]
+        edges = np.flatnonzero(np.diff(np.r_[False, row, False]))
+        if len(edges) != 4:
+            return False
+        a, b, c, d = edges
+        if min(b-a, d-c) < .14*w or max(abs(w-a-d), abs(w-b-c)) > .08*w:
+            return False
+        if fraction == .92:
+            cuffs = edges
+        if fraction > .92 and np.max(abs(edges-cuffs)) > .05*w:
+            return False
+    return True
