@@ -11,6 +11,7 @@ from .mesh import Mesh, pair
 from .panels import connected_mesh, padded, rail, rail_mesh
 from .profiles import FitError
 from .construction import ease_profile
+from .waistband import front_rails
 from .proportions import torso_extent
 
 PANTS = {"pants", "wide", "flare", "shorts"}
@@ -254,7 +255,7 @@ def skirt_shape(shape, structure, data, label):
                      pleated=True if "pleat" in label else None)
 
 
-def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
+def lower_mesh(alpha, profile, waist_seam=None, *, hints=None, binding=None):
     shape = Silhouette(alpha)
     waist = shape.span(shape.row(.085))
     waist_width = np.ptp(waist[:, 0])
@@ -330,6 +331,8 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
         skirt_shape(shape, structure, details["measurements"], label)
     structure.update(targetWaistY=round(float(waist_y)), targetHemY=round(float(end_y)))
     allowance = ease_profile((hints or {}).get("fit") or cut)["ease"]
+    if pants and not short:
+        crotch_y += np.clip((allowance["thigh"]-.08)*110, -4, 19)
     pad = max(3, .055 * shape.width)
     src, dst, rows = {}, {}, []
 
@@ -344,31 +347,60 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
         centre = body["waistCenter"][0]
         station(key, y, ty, np.linspace(*edges, 5), np.linspace(centre - width / 2, centre + width / 2, 5))
 
-    start = shape.row(.025)
-    start_width = np.ptp(torso_extent(waist_y+9)) + 19
+    hip_y = max(body["pelvisCenter"][1]-31, waist_y+.62*(crotch_y-waist_y)) if pants else 812
     if waist_seam is None:
-        band("waistband", start, waist_y + 9, start_width)
+        binding_rows, sides, start = front_rails(shape, waist_y, hip_row, scale, pad, binding)
+        rows.extend(binding_rows)
+        src["waistband"] = pair(*sides, start)
+        dst["waistband"] = pair(*(torso_extent(waist_y+9)+[-3, 3]), waist_y+9)
+        details["measurements"].update(waistbandWidth=float(np.ptp(sides)), bindingDepth=binding)
+        for marks, index in ((src, 0), (dst, 1)):
+            marks["bandBase"] = rows[-1][index][[1, -2]]
+        # Keep the pelvis from becoming a straight triangle below the belt.
+        level = max(body["upperHipLeft"][1], rows[-1][1][:, 1].max()+.40*(hip_y-rows[-1][1][:, 1].max()))
+        sy = round(np.interp(level, [rows[-1][1][:, 1].mean(), hip_y], [rows[-1][0][:, 1].mean(), hip_row]))
+        if sy > rows[-1][0][:, 1].max()+3 and hip_row-sy > 3 and level < hip_y-6:
+            band("upperHip", sy, level, np.ptp(torso_extent(level))*(1+.57*allowance["hips"])+4)
     else:
         rows.append(waist_seam)
         src["waistband"], dst["waistband"] = (points[[1, -2]] for points in waist_seam)
-    hip_y = max(812, waist_y + .62 * (crotch_y-waist_y)) if pants else 812
-    band("hip", hip_row, hip_y, max(341, np.ptp(torso_extent(hip_y))*(1+allowance["hips"])))
+    hip_width = np.ptp(torso_extent(hip_y))*(1+allowance["hips"])
+    band("hip", hip_row, hip_y, hip_width)
     if pants:
         if short:
             # Follow angled cuffs past the outer leg edge without dragging
             # the narrowing last rows all the way out to the hips.
-            outer = shape.span(min(split, shape.row(.75)))[:, 0]
+            # On rolled shorts the widest point can precede the split.
+            # Each side follows its own outer corner, easing toward its thigh.
+            band_pixels = shape.solid[hip_row:]
+            xs = np.flatnonzero(band_pixels.any(axis=0))
             centre = body["pelvisCenter"][0]
-            station("crotch", split, crotch_y, np.linspace(*outer, 5), np.linspace(centre - 191, centre + 191, 5))
-            y = round(split + .60 * (shape.y1 - split))
-            ty = crotch_y + .60 * (end_y - crotch_y)
-            station("hem", y, ty, np.linspace(*outer, 5), np.linspace(centre - 195, centre + 195, 5))
-            src["openings"] = rail(np.linspace(*outer, 5)[1::2], y)
-            dst["openings"] = rail([centre - 98, centre + 98], ty)
+            gap = leg_gap(shape, split)
+            mid = gap.mean() if gap is not None else shape.center
+            outer = np.array([xs[0]-.5, xs[-1]+.5])
+            source = np.r_[np.linspace(outer[0], mid, 3), np.linspace(mid, outer[-1], 3)[1:]]
+            corner = np.array([hip_row+np.flatnonzero(band_pixels[:, edge])[0] for edge in xs[[0, -1]]])
+            tilt = np.clip((split-corner)*scale*.56, 0, 32)
+            for key, y, ty in (("crotch", split, crotch_y), ("hem", shape.y1+3, end_y+4)):
+                legs = np.array([extent("leg"+side, ty) for side in ("Left", "Right")])
+                widths = np.maximum(np.ptp(legs, axis=1)+9, abs(outer-mid)*scale*.93)
+                widths = np.minimum(widths, np.ptp(legs, axis=1)*(1+allowance["thigh"])+10)
+                if abs(outer.mean()-mid) < .01*np.ptp(outer):
+                    widths[:] = widths.max()
+                target = np.r_[np.linspace(centre-widths[0], centre, 3), np.linspace(centre, centre+widths[1], 3)[1:]]
+                station(key, y, ty, source, target)
+                rows[-1][1][:, 1] += np.pad([tilt[0], tilt[0]*.5, 0, tilt[1]*.5, tilt[1]], 1, mode="edge")
+            for marks, index in ((src, 0), (dst, 1)):
+                # Landmarks belong to actual cloth, not padded raster vertices.
+                opening = rows[-1][index][[2, 4]].copy()
+                opening[:, 1] -= 4 if index else 3
+                marks["openings"] = opening
+                marks["hem"][:, 1] -= 4 if index else 3
+            return replace(rail_mesh(rows, src, dst, float(scale), "lower"), lower=details)
         else:
-            band("crotch", split, crotch_y, 367)
+            band("crotch", split, crotch_y, np.ptp(torso_extent(crotch_y))*(1+.65*allowance["hips"])+4)
         sections = ([], [])
-        fractions = [] if short else [.08, .17, .28, .46, .55, .65, .74, .82, .91, .96]
+        fractions = [.08, .17, .28, .46, .55, .65, .74, .82, .91, .96]
         target_legs = []
         for f in fractions:
             y = round(split + (shape.y1 - split) * f)
@@ -403,13 +435,12 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
                 key = "knee" if f == .46 else "hem"
                 src[key] = pair(*edges, y)
                 dst[key] = pair(left, right, ty)
-        if not short:
-            details["targetLegContours"] = target_legs
-            src["openings"] = rail((edges + gap) / 2, y)
-            dst["openings"] = rail([(left + centre) / 2, (right + centre) / 2], ty)
-            for leg in sections:
-                source, target = leg[-1]
-                leg.append((rail(source[:, 0], shape.y1 + 3), rail(target[:, 0], end_y + 4)))
+        details["targetLegContours"] = target_legs
+        src["openings"] = rail((edges + gap) / 2, y)
+        dst["openings"] = rail([(left + centre) / 2, (right + centre) / 2], ty)
+        for leg in sections:
+            source, target = leg[-1]
+            leg.append((rail(source[:, 0], shape.y1 + 3), rail(target[:, 0], end_y + 4)))
     else:
         for f in [.24, .57, .93]:
             y = round(hip_row + f * (shape.y1 - hip_row))
@@ -431,14 +462,8 @@ def lower_mesh(alpha, profile, waist_seam=None, *, hints=None):
                 width = min(width, 377 - 38*f)
             band("hem" if f == .93 else None, y, ty, max(367 if ty < 1100 else 300, width))
 
-    for index, y, ty in [(0, shape.y0 - 3, waist_y - 4), (-1, shape.y1 + 3, end_y + 4)]:
-        source, target = rows[index]
-        cap = (rail(source[:, 0], y), rail(target[:, 0], ty))
-        if index == 0:
-            if waist_seam is None:
-                rows.insert(0, cap)
-            if pants and not short:
-                return replace(join_legs(rows, sections, src, dst, scale), lower=details)
-        else:
-            rows.append(cap)
+    if pants:
+        return replace(join_legs(rows, sections, src, dst, scale), lower=details)
+    source, target = rows[-1]
+    rows.append((rail(source[:, 0], shape.y1 + 3), rail(target[:, 0], end_y + 4)))
     return replace(rail_mesh(rows, src, dst, float(scale), "lower"), lower=details)

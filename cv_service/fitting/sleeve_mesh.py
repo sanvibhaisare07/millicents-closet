@@ -2,7 +2,7 @@
 import numpy as np
 
 from .construction import ease_profile
-from .calibration import AVATAR, body_landmarks
+from .calibration import AVATAR, body_landmarks, direction as arm_direction, extent as body_span
 from .mesh import Mesh, pair, project_node
 from .profiles import FitError
 from .proportions import Proportions, torso_extent
@@ -99,12 +99,14 @@ def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, bod
         centre = np.array([np.interp(station, lengths, arm[:, k]) for k in range(2)])
         before = np.array([np.interp(station - 23, lengths, arm[:, k]) for k in range(2)])
         after = np.array([np.interp(station + 23, lengths, arm[:, k]) for k in range(2)])
-        tangent = unit(after - before)
+        guided = arm_direction("arm"+name, centre[1])
+        tangent = unit(.78*unit(after-before)+.22*guided)
         perpendicular = np.array((tangent[1], -tangent[0])) * side
         turn = min(1.0, station / 113) ** .80
         normal = unit((1 - turn) * initial + turn * perpendicular)
         width = np.linalg.norm(section[0] - section[1]) * scale
         minimum = np.interp(centre[1], [455, elbow[1], wrist[1]], [57, 46, 34])
+        minimum = max(minimum, np.ptp(body_span("arm"+name, centre[1]))+3)
         width = max(width*volume, minimum)
         bent = np.array((centre + normal * width / 2, centre - normal * width / 2))
         rest = origin + (section - source_root.mean(axis=0)) @ source_basis.T @ target_basis * rest_scale
@@ -210,6 +212,11 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
     cap_source = pair(*source["shoulder"][:, 0], top - pad)
     cap_y = target_shoulder[:, 1].mean() - (source["shoulder"][:, 1].mean() - top + pad) * scale
     minimum_top = 303+14*plan.dropped if all(s.short for s in shape.sleeves) else 315
+    neck = str(plan.structure.get("neckline") or "").lower()
+    if "high" in neck or "turtle" in neck:
+        minimum_top = body["neckLeft"][1]-5
+    elif "boat" in neck or "square" in neck:
+        minimum_top = body["neckBase"][1]-15
     cap_target = pair(*target_shoulder[:, 0], cap_y if off_shoulder else max(minimum_top, cap_y))
     sample_end = bottom + shape.trim_depth + pad
     bottom_source = pair(*source["hem"][:, 0], sample_end)
@@ -275,7 +282,8 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         sleeve = shape.sleeves[index]
         upper = np.array((target_shoulder[index], target_armpit[index]))
         style = str(plan.structure["sleeveType"]).lower()
-        volume = 1.06 if "puff" in style or "bell" in style else 1.
+        volume = 1.06 if any(word in style for word in ("puff", "bell", "balloon")) else 1.
+        volume *= 1 + .12*(allowance["upperArm"]-.14)
         chosen = [target_sleeve(sleeve, upper, side, scale, body, top, bust_width,
                                 drop=plan.dropped, volume=volume)]
         if not sleeve.short:

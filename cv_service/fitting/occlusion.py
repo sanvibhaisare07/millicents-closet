@@ -31,7 +31,7 @@ def conceal_returns(layer, interior):
 def band_height(image, columns, edge):
     """Estimate the lower seam below the measured top, in fitted pixels."""
     light = np.asarray(image.convert("L"), dtype=float)
-    depth = np.arange(8, round(.22*np.ptp(columns)))
+    depth = np.arange(8, min(image.height-int(edge.max())-2, round(.22*np.ptp(columns))))
     if not len(depth):
         return None
     y = edge[:, None]+depth

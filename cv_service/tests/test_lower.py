@@ -81,6 +81,15 @@ class LowerTests(unittest.TestCase):
         self.assertGreater(mom.target_landmarks["knee"][1, 0], simple.target_landmarks["knee"][1, 0])
         np.testing.assert_allclose(mom.target_landmarks["hem"], simple.target_landmarks["hem"])
 
+    def test_measured_band_and_hip_stations(self):
+        mesh = lower_mesh(trousers(), "pants", binding=20)
+        marks = mesh.target_landmarks
+        depths = [marks[key][0, 1] for key in ("waistband", "bandBase", "upperHip", "hip", "crotch")]
+        self.assertTrue(np.all(np.diff(depths) > 0))
+        self.assertGreater(mesh.target[3, 1], mesh.target[1, 1])
+        self.assertLess(np.ptp(mesh.target[:7, 1]), 10)
+        self.assertEqual(len(set(map(tuple, np.hstack([mesh.source, mesh.target])))), len(mesh.source))
+
     def test_explicit_rise_overrides_the_inferred_cut(self):
         result = lower_mesh(trousers(), "pants", hints={"subcategory": "Low-rise jeans", "waistRise": "High"})
         self.assertEqual(result.lower["structure"]["waistRise"], "high")

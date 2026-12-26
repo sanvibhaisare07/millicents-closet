@@ -40,3 +40,44 @@ def band_surface(image):
     rear = ImageChops.subtract(image.getchannel("A"), result.getchannel("A"))
     rear.info["method"] = "paired-waistband"
     return result, rear
+
+def front_rails(shape, waist_y, hip_row, scale, pad, seam):
+    """Measure the upper arc and map it and its binding with nearly uniform depth."""
+    from .calibration import torso_extent
+    from .panels import padded, rail
+
+    # At the lip a curved band may contain just two disconnected corners.
+    # Find the first continuous row before measuring the side seams.
+    depth = hip_row-shape.y0
+    sample = shape.y0+round(.22*depth)
+    outer = shape.span(sample)[:, 0]
+    x = np.arange(int(outer[0])+1, int(outer[1]))
+    top = shape.solid[:, x].argmax(axis=0)
+    valid = (top >= shape.y0) & (top < sample)
+    start = min(sample, max(shape.y0+3, int(np.percentile(top[valid], 90))+1)) if valid.any() else sample
+    sides = shape.span(start)[:, 0]
+    width = np.ptp(sides)
+    offsets = np.linspace(-1, 1, 5)
+    edge = np.array([np.median(top[near]) if near.any() else shape.y0 for t in offsets
+                     for near in [valid & (abs(2*(x-sides.mean())/width-t) < .13)]])
+    edge = np.minimum(edge, start-1)
+    # Preserve the front seam and grade out lateral slope across the center.
+    arc = np.clip(edge-edge.min(), 0, .10*width)
+    body = torso_extent(waist_y+4)
+    fit_width = np.ptp(body)+6
+    unit = fit_width/width
+    bow = np.clip(.42*np.ptp(arc)*unit, 3, 8)
+    rise = bow*(1-offsets**2)
+    depth_px = np.clip(seam or width*.135, .085*width, min(.20*width, .46*depth))
+    target_depth = np.clip(depth_px*unit, 14, 37)
+    rows = []
+    for delta, dy in ((-4, -4*unit), (depth_px, target_depth)):
+        source = rail(padded(np.linspace(*sides, 5), pad), shape.y0+delta)
+        source[:, 1] += np.pad(arc, 1, mode="edge")
+        level = waist_y+dy
+        bounds = torso_extent(max(waist_y, level))
+        span = max(fit_width, np.ptp(bounds)+7)
+        target = rail(padded(bounds.mean()+offsets*span/2, pad*scale), level)
+        target[:, 1] += np.pad(rise, 1, mode="edge")
+        rows.append((source, target))
+    return rows, sides, start

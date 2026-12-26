@@ -57,7 +57,7 @@ def read_png(data: bytes, mode: str) -> Image.Image:
         raise FitError("The cutout or mask could not be read. Reprocess the photo in Wardrobe.", "segmentation") from error
 
 
-def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None, hints=None) -> tuple[str, Mesh]:
+def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None, hints=None, binding=None) -> tuple[str, Mesh]:
     def contour(shape, family):
         return build_mesh(shape, family, measure(alpha, family, shape.landmarks, hints=hints))
 
@@ -73,7 +73,7 @@ def garment_mesh(alpha: Image.Image, profile: str, correction: dict | None, hint
             raise FitError("This profile requires automatic garment landmarks.")
         if profile in BODICES:
             return profile, bodice_mesh(alpha, profile, hints)
-        return profile, lower_mesh(alpha, profile, hints=hints)
+        return profile, lower_mesh(alpha, profile, hints=hints, binding=binding)
     if correction is not None:
         if profile in {"auto", "off-shoulder"}:
             raise FitError("This profile requires automatic garment landmarks.")
@@ -164,7 +164,15 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         wearable.image, wearable.evidence["edges"] = clean_edges(wearable.image, cutout)
     front = wearable.image
     visible = ImageChops.subtract(front.getchannel("A"), wearable.interior)
-    resolved, mesh = garment_mesh(visible, profile, correction, hints)
+    binding = None
+    if profile in PANTS | SKIRTS | {"bottom"}:
+        from .occlusion import band_height
+        solid = np.asarray(visible) >= 128
+        top = solid.argmax(axis=0)
+        x = np.flatnonzero(solid.any(axis=0) & (top <= np.where(solid)[0].min()+.08*np.ptp(np.where(solid)[1])))
+        if len(x) > 32:
+            binding = band_height(front, x, top[x])
+    resolved, mesh = garment_mesh(visible, profile, correction, hints, binding)
     try:
         projection = Image.new("L", AVATAR_SIZE)
         raw, validation = fitting_image(front, mesh, interior=wearable.interior, projected=projection)

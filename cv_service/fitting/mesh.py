@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw
 
 from .calibration import AVATAR, AVATAR_SIZE, body_landmarks
 from .landmarks import Shape
+from .construction import ease_profile
 from .profiles import FitError, PROFILES
 from .proportions import Proportions, torso_extent
 
@@ -28,7 +29,7 @@ def pair(left: float, right: float, y: float) -> np.ndarray:
     return np.array(((left, y), (right, y)), dtype=float)
 
 
-def fit_sleeveless_contour(section: np.ndarray, source: dict[str, np.ndarray]) -> np.ndarray:
+def fit_sleeveless_contour(section: np.ndarray, source: dict[str, np.ndarray], plan: Proportions) -> np.ndarray:
     y = section[:, 1].mean()
     if y < AVATAR["sleevelessTorsoOutlinePixels"][0][0]:
         return section
@@ -39,10 +40,18 @@ def fit_sleeveless_contour(section: np.ndarray, source: dict[str, np.ndarray]) -
     waist_width = np.ptp(source["waist"][:, 0])
     flare = max(0, hem_width - bust_width) * (right - left) / bust_width
     straight = np.clip((min(waist_width, hem_width) / bust_width - .92) / .08, 0, 1)
-    ease = 3 + np.interp(y, [490, 680], [0, .5 * flare + 18 * straight])
-    if y > body_landmarks()["waistCenter"][1]:
-        return pair(np.clip(section[0, 0], left - ease, left - 1), np.clip(section[1, 0], right + 1, right + ease), y)
-    return pair(max(section[0, 0], left - ease), min(section[1, 0], right + ease), y)
+    body = body_landmarks()
+    ease = ease_profile(plan.structure["fit"])["ease"]
+    levels = [body[key][1] for key in ("bustCenter", "underbust", "waistCenter", "upperHipLeft")]
+    local = np.interp(y, levels, [ease[key] for key in ("bust", "underbust", "waist", "hips")])
+    # The garment has thickness at the waistband, even for a fitted tank.
+    contact = np.interp(y, levels, [2, 2, 5, 6])
+    extra = np.interp(y, levels, [0, 0, .25, 1])*(.5*flare + 18*straight)
+    limit = max(contact, min(np.interp(y, levels, [3, 3, 5, 6]), .5*(right-left)*local))+extra
+    if y >= levels[1]:
+        return pair(np.clip(section[0, 0], left-limit, left-contact),
+                    np.clip(section[1, 0], right+contact, right+limit), y)
+    return pair(max(section[0, 0], left-limit), min(section[1, 0], right+limit), y)
 
 
 def row_targets(shape: Shape, profile_name: str, plan: Proportions) -> tuple[dict, float, float]:
@@ -61,7 +70,7 @@ def row_targets(shape: Shape, profile_name: str, plan: Proportions) -> tuple[dic
     _, source_top, _, _ = shape.bounds
     fit_camisole = profile_name == "camisole" and bool(shape.contour)
     if profile_name == "strapless":
-        visible_top = bust_y - 76
+        visible_top = body["armpitLeft"][1] - (50 if plan.structure["construction"] == "structured" else 43)
     elif profile_name == "tee":
         visible_top = body["neckCenter"][1] - 8
     elif fit_camisole:
@@ -144,7 +153,7 @@ def build_mesh(shape: Shape, profile_name: str, plan: Proportions) -> Mesh:
             target_y = np.interp(y, source_y, target_rows[:, 0, 1])
             sources.append(contour)
             destinations.append(pair(left, right, target_y))
-        fitted_rows = [fit_sleeveless_contour(section, shape.landmarks) for section in destinations]
+        fitted_rows = [fit_sleeveless_contour(section, shape.landmarks, plan) for section in destinations]
         for index, name in enumerate(required, start=1):
             targets[name] = fitted_rows[index]
         sources, destinations = zip(*sorted(zip(sources, fitted_rows), key=lambda row: row[0][0, 1]))
