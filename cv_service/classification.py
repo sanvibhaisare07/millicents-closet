@@ -10,7 +10,7 @@ from .labels import (
     STRAP_PROMPTS, SUBCATEGORY_ALIASES, SUBCATEGORY_PROMPTS, TAXONOMY, TRIM_PROMPTS, UNKNOWN,
 )
 from .runtime import cpu_session
-from .segmentation import has_short_legs
+from .segmentation import has_short_legs, possible_wearer
 
 CATEGORY_MIN = 0.20
 CATEGORY_MARGIN = 0.016
@@ -139,6 +139,10 @@ class GarmentClassifier:
         views_agree = all(order[0][0] == ranked[0][0] for order in view_ranks.values())
         category, reason, diagnostics = self.validate(views, view_ranks, view_subtypes, ranked,
                                                       shoulders if has_neckline_evidence else None, views_agree)
+        if possible_wearer(cutout.getchannel("A")):
+            diagnostics["containsWearer"] = True
+            if reason in (None, CATEGORY_REVIEW) and not (views_agree and category in {"Bottoms", "Outerwear"}):
+                reason = FOREGROUND_REVIEW
         wearing = diagnostics["containsWearer"]
         if separate_foregrounds and reason in (None, CATEGORY_REVIEW):
             reason = "More than one distinct foreground was detected. Check that the photo contains one garment."

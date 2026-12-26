@@ -167,6 +167,6 @@ class GarmentPipeline:
                 "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
                 "attributePolicy": "clip-multiview-v4",
                 "colour": "foreground-weighted-lab-v3",
-                "recognition": "millicent-5.0",
+                "recognition": "millicent-5.1",
             },
         }

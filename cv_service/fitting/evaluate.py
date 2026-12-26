@@ -111,7 +111,8 @@ def evaluate(data, output, photos, baseline=None, reviews=None, reuse=False):
         try:
             if row["processingStatus"] != "completed" or prediction.get("containsWearer"):
                 raise FitError(row.get("error") or row.get("processingError") or prediction.get("reviewReason")
-                               or "Review required", row.get("stage") or ("processing" if row["processingStatus"] != "needs_review"
+                               or ("The cutout may include a person. Use a garment-only photo." if prediction.get("containsWearer")
+                                   else "Review required"), row.get("stage") or ("processing" if row["processingStatus"] != "needs_review"
                                and not prediction.get("containsWearer") else "recognition"))
             if not profile:
                 raise FitError("No matching profile", "structure")

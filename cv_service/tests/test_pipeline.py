@@ -11,10 +11,22 @@ from cv_service.colour import colour_name, dominant_palette, lab
 from cv_service.images import PhotoError, decode_photo, png_bytes
 from cv_service.pipeline import confirm_top_structure, garment_name
 from cv_service.pattern import stripe_evidence
-from cv_service.segmentation import Segmenter, has_separate_foregrounds, has_short_legs, refine_matte, shoulder_structure
+from cv_service.segmentation import Segmenter, has_separate_foregrounds, has_short_legs, possible_wearer, refine_matte, shoulder_structure
 
 
 class VisionTests(unittest.TestCase):
+    def test_single_head_above_shoulders_is_not_two_straps_or_a_hood(self):
+        for scale in (1, 6):
+            base = Image.new("L", (64, 100))
+            ImageDraw.Draw(base).rectangle((12, 29, 51, 89), fill=255)
+            for filled in (True, False):
+                mask = base.copy()
+                draw = ImageDraw.Draw(mask)
+                draw.rectangle((24, 8, 39, 28), outline=255, width=2, fill=255 if filled else None)
+                self.assertEqual(possible_wearer(mask.resize((64*scale, 100*scale))), filled)
+            ImageDraw.Draw(base).rectangle((18, 8, 45, 29), outline=255, width=3)
+            self.assertFalse(possible_wearer(base))
+
     def test_sleeve_evidence_only_resolves_category_ambiguity_on_isolated_tops(self):
         mask = Image.new("L", (200, 220))
         ImageDraw.Draw(mask).polygon([(50, 35), (150, 35), (189, 77), (162, 99), (151, 85),

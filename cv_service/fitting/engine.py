@@ -10,7 +10,7 @@ from PIL import Image, ImageChops, UnidentifiedImageError
 
 from ..config import OUTPUT_EDGE
 from ..images import png_bytes
-from ..segmentation import shoulder_structure
+from ..segmentation import possible_wearer, shoulder_structure
 from .edges import clean_edges
 from .wearable import Wearable, wearable_surface
 from .occlusion import band_height, composition_guides, conceal_returns, quality_gates
@@ -191,6 +191,9 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     if not .015 < coverage < .995:
         raise FitError("The mask does not isolate a garment from its background. Reprocess the photo in Wardrobe.", "segmentation")
     with fitting_stage("surface"):
+        # Stored masks can predate the recognition guard.
+        if possible_wearer(alpha):
+            raise FitError("The cutout may include a person. Use a front view of the garment by itself.", "structure")
         wearable = wearable_surface(cutout, profile, correction, hints)
         wearable.image, wearable.evidence["edges"] = clean_edges(wearable.image, cutout)
     front = wearable.image

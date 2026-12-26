@@ -164,3 +164,26 @@ class Segmenter:
         scaled = (mask - low) / (high - low)
         resized_mask = Image.fromarray(scaled).resize(photo.size, Image.Resampling.BILINEAR)
         return refine_matte(photo, np.asarray(resized_mask))
+
+
+def possible_wearer(mask: Image.Image) -> bool:
+    """A single solid head above shoulders on a tall subject, unlike straps or a collar."""
+    solid = np.asarray(mask) >= 128
+    rows = np.flatnonzero(solid.any(axis=1))
+    cols = np.flatnonzero(solid.any(axis=0))
+    if not len(rows):
+        return False
+    shape = solid[rows[0]:rows[-1]+1, cols[0]:cols[-1]+1]
+    h, w = shape.shape
+    if w < 16 or h < 1.55*w:
+        return False
+    # Measure the span as well as occupancy so two thin straps, deep V
+    # necks and open hood outlines cannot count as a head.
+    cap = shape[round(.10*w):round(.30*w)]
+    left, right = cap.argmax(axis=1), w-cap[:, ::-1].argmax(axis=1)
+    span = right-left
+    single = (cap.sum(axis=1) >= .85*span) & (span >= .18*w) & (span <= .63*w)
+    inset = (left >= .08*w) & (right <= .92*w)
+    shoulders = shape[round(.55*w):round(.78*w)]
+    return bool((single & inset).mean() >= .8 and shoulders.mean() > .65
+                and shoulders.mean() > 1.45*cap.mean())
