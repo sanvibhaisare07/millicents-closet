@@ -190,7 +190,9 @@ def _v_seam(cutout, shoulders):
     luma = np.asarray(cutout.convert("L"), float)
     band = luma[y+2:y+round(.085*span), cx-radius//2:cx+radius//2+1]
     hits = abs(band-np.median(band, axis=1, keepdims=True)) > 36
-    if sum(.055*span <= len(xs) <= .16*span and np.ptp(xs) <= 1.45*len(xs)
+    # At thumbnail scale the tag may only have two opaque core pixels.
+    tag_min = 2 if span < 84 else .055*span
+    if sum(tag_min <= len(xs) <= .16*span and np.ptp(xs) <= 1.45*len(xs)
            and abs(xs.mean()-radius//2) < .04*span for xs in map(np.flatnonzero, hits)) < 2:
         return
     # Test symmetric slopes. Require consistent evidence well away from

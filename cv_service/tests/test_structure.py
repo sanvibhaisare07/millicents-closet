@@ -7,6 +7,20 @@ from cv_service.colour import lab, colour_name
 
 
 class ConstructionTests(unittest.TestCase):
+    def test_remote_fragment_preserves_opaque_straps_and_lace(self):
+        from cv_service.segmentation import isolated_surface
+        mask = Image.new("L", (120, 160))
+        draw = ImageDraw.Draw(mask)
+        draw.rectangle((27, 52, 88, 145), 255)
+        draw.line((30, 6, 33, 60), 255)
+        draw.rectangle((43, 48, 70, 50), 96)
+        draw.line((118, 88, 118, 94), 255)
+        clean = isolated_surface(mask)
+        self.assertEqual(clean.getpixel((118, 92)), 0)
+        self.assertEqual(clean.getpixel((30, 6)), 255)
+        self.assertEqual(clean.getpixel((44, 49)), 96)
+        self.assertEqual(mask.getpixel((118, 92)), 255)
+
     def test_colour_hue_before_shadow(self):
         for rgb, label in [([82,33,33], "Burgundy"), ([61,41,34], "Chocolate"),
                            ([151,112,110], "Mauve"), ([20,19,18], "Black")]:

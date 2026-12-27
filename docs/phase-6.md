@@ -92,3 +92,7 @@ The cream tie corset followed the blouse sleeve route. The dark floral neckline 
 ### S2 · Separate observed construction from garment labels and dark colour families
 
 Independent shoulder, neckline, sleeve, torso, hem and decoration evidence now travels in the fitted JSON alongside supplied metadata. Each field distinguishes inferred, provided and unknown values. These are provenance labels, not probabilities. Only supported silhouette cues can override an automatic top subtype. Manual metadata remains in the wardrobe. Dark chromatic reds are separated before the chocolate rule. The original burgundy sample is now Burgundy and the muted fold-over sample is Mauve. The satin photographed against cream still measures warm olive. The classifier does not claim to infer every fabric or fastening. Checked 27 recognition and representation tests, the catalogue and the previous silhouette collection.
+
+### S3 · Isolate detached border debris and recover small V neckline seams
+
+The satin crop contained a remote border fragment. A clear gap and tiny support relative to the main foreground are required before excluding it. Existing transparency is retained on import. Stored dress masks are cleaned on a working copy. The ruched long sleeve now uses bilateral seam contrast and a compact label core at small scale. Inspection shows its V opening, central gathering and drawstrings. The satin dress still needs separate bodice alignment. In 108 current and 233 previous masks the fragment filter changed only the two copies of the satin crop. 39 tests passed.

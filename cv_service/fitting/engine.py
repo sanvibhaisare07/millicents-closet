@@ -11,7 +11,7 @@ from PIL import Image, ImageChops, UnidentifiedImageError
 from ..structure import describe_mask
 from ..config import OUTPUT_EDGE
 from ..images import png_bytes
-from ..segmentation import possible_wearer, shoulder_structure
+from ..segmentation import isolated_surface, possible_wearer, shoulder_structure
 from .edges import clean_edges
 from .wearable import Wearable, wearable_surface
 from .occlusion import band_height, composition_guides, conceal_returns, quality_gates
@@ -196,6 +196,8 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     coverage = (np.asarray(alpha) >= 128).mean()
     if not .015 < coverage < .995:
         raise FitError("The mask does not isolate a garment from its background. Reprocess the photo in Wardrobe.", "segmentation")
+    if profile in DRESSES and correction is None:
+        cutout.putalpha(isolated_surface(alpha))
     surface_profile = profile
     if profile == "strapless" and correction is None and "corset" in str((hints or {}).get("subcategory")).lower():
         # Corsets may have straps. Require actual paired shoulder bands

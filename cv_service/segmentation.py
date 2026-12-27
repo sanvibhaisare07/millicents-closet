@@ -174,6 +174,24 @@ def clear_sleeve_gaps(photo: Image.Image, matte: np.ndarray) -> np.ndarray:
     return result
 
 
+def isolated_surface(mask):
+    """Exclude only small, remote border fragments across a clear strip of air."""
+    alpha = np.array(mask)
+    solid = alpha >= 128
+    total = solid.sum()
+    if total < 400:
+        return mask
+    for side in (alpha, alpha.T):
+        columns = np.flatnonzero((side >= 16).any(axis=0))
+        if not len(columns):
+            continue
+        for j in np.flatnonzero(np.diff(columns) > max(4, .08*np.ptp(columns))):
+            for patch in (side[:, :columns[j]+1], side[:, columns[j+1]:]):
+                if patch.shape[1] < .16*side.shape[1] and (patch >= 128).sum() < .005*total:
+                    patch[:] = 0
+    return Image.fromarray(alpha)
+
+
 class Segmenter:
     def __init__(self, model: Path):
         self.session = cpu_session(model)
@@ -187,13 +205,15 @@ class Segmenter:
             source = "existing alpha"
         else:
             matte = clear_sleeve_gaps(photo, self.predict(photo.convert("RGB")))
-            source = "U²-Net-p with guided alpha refinement v3"
+            source = "U²-Net-p with guided alpha refinement v4"
 
         coverage = np.mean(matte > 127)
         if not 0.015 <= coverage <= 0.995:
             raise ExtractionError("A distinct foreground could not be separated. Try a photo with a clearer background.")
 
         matte_image = Image.fromarray(matte)
+        if source != "existing alpha":
+            matte_image = isolated_surface(matte_image)
         cutout = photo.copy()
         cutout.putalpha(matte_image)
         return cutout, matte_image, source
