@@ -163,3 +163,16 @@ test("waist cuts use measured coverage and follow adjustments without altering s
   assert.notDeepEqual(waistOverlap(top,moved,"front").cut,front.cut);
   assert.equal(JSON.stringify([top,bottom]),before);
 });
+
+test("a pointed tip never limits the width of a full tuck or cuts away the pockets", () => {
+  const bottom = { structure: { targetWaistY: 630 }, composition: {
+    waistEdge: Array.from({ length: 25 }, (_,i) => [.36+i*.01,.313]) } };
+  const corset = { structure: { family: "structured corset", targetHemY: 728 }, composition: {
+    torsoSpan: [.43,.54], waistCoverage: Array.from({ length: 22 }, (_,i) => [.305+i*.002,.35,.62]) } };
+  const tucked = waistOverlap(corset, bottom, "tucked");
+  assert.deepEqual(tucked.cut.slice(1, -3), bottom.composition.waistEdge);
+  assert.equal(waistOverlap(corset, bottom, "auto").mask, undefined);
+  const front = waistOverlap(corset, bottom, "front");
+  assert.ok(front.mask);
+  assert.equal(front.bottomClip, undefined);
+});

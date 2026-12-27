@@ -40,6 +40,11 @@ function waistPoints(top: unknown, bottom: unknown, tucked: boolean, front = fal
       edge.length > 80 || !edge.every(unitPair) ||
       edge.some(([x, y], i) => y < .25 || y > .45 || (i > 0 && x <= edge[i-1][0]))) return;
   const first = edge[0], last = edge[edge.length-1];
+  // A pointed hem measures only the tip. A sleeveless bodice can
+  // turn entirely behind the band without clipping a hanging sleeve.
+  if (tucked && structure(top)?.family === "structured corset") {
+    return [[0, first[1]], ...edge, [1, last[1]], [1, 1], [0, 1]];
+  }
   const left = tucked ? span[0] : Math.max(first[0], span[0]);
   const right = tucked ? span[1] : Math.min(last[0], span[1]);
   if (right <= left || right <= first[0] || left >= last[0]) return;
@@ -152,7 +157,9 @@ export function waistOverlap(top: unknown, bottom: unknown, tuck: WearingMode = 
   const automatic = tuck === "auto" && short && pants?.waistRise === "high" && shirt.targetHemY > waist;
   const cut = full || front || automatic ? waistPoints(top, bottom, full, front) : undefined;
   const waistbandInFront = full || automatic || Boolean(cut);
-  const bottomClip = !waistbandInFront || front ? coveredSides(top, waist) : undefined;
+  // Keep the waistband intact under a tapering tip or flared peplum.
+  const shaped = shirt.family === "structured corset" || shirt.family === "peplum";
+  const bottomClip = !shaped && (!waistbandInFront || front) ? coveredSides(top, waist) : undefined;
   return { waistbandInFront, cut, bottomClip, mask: polygonMask(cut) };
 }
 

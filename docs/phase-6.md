@@ -112,3 +112,7 @@ A soft inset mask protects exposed arms for sleeveless panels only. Calibrated h
 ### S7a · Use paired cuffs to distinguish frame contact from truncated sleeves
 
 The first 312-input rerun exposed two additional unsupported sleeve layouts in the wardrobe. A square opening now requires bilateral shoulder blocks and a continuous yoke. A side-border cuff must have a fully visible arm above it. Both still require independent cuff ends. Regression checks found no changed eligible outlines among earlier successes. Five hanging tests passed including a truncated-arm negative control. The white shirt still shows the interior collar and the square top retains pale edge residue.
+
+### S7b · Follow the full waistband when tucking a pointed bodice
+
+The comparison grid showed rectangular tabs near the shorts pockets when a full tuck used only the narrow tip of a corset. Full tuck now follows the entire measured waistband on sleeveless structured corsets. Partial tuck and automatic layering keep both sides of the underlying waistband intact on shaped tops. Regenerated and inspected 14 overlap views with the Studio overlap function. All 25 application tests and TypeScript passed.
