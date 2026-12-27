@@ -6,9 +6,10 @@ from PIL import Image, ImageOps
 from tokenizers import Tokenizer
 
 from .labels import (
-    ATTRIBUTE_CONTEXT, CATEGORIES, CATEGORY_EXEMPLARS, CATEGORY_PROMPTS, FOREGROUND_PROMPTS, INFERRED, OBSERVED, REJECTION_PROMPTS,
+    APPEARANCE, CONTRASTS, EXTRA_SUBTYPES, STYLING, ATTRIBUTE_CONTEXT, CATEGORIES, CATEGORY_EXEMPLARS, CATEGORY_PROMPTS, FOREGROUND_PROMPTS, INFERRED, OBSERVED, REJECTION_PROMPTS,
     STRAP_PROMPTS, SUBCATEGORY_ALIASES, SUBCATEGORY_PROMPTS, TAXONOMY, TRIM_PROMPTS, UNKNOWN,
 )
+from .category_support import support
 from .runtime import cpu_session
 from .segmentation import has_short_legs, isolated_trousers, possible_wearer
 
@@ -65,16 +66,23 @@ class GarmentClassifier:
             **FOREGROUND_PROMPTS,
             **{name: list(prompts) for name, prompts in REJECTION_PROMPTS.items()},
         }
-        for key, labels in (OBSERVED | INFERRED).items():
+        legacy = len(groups) + sum(len(labels)+1 for labels in (OBSERVED | INFERRED).values())
+        for key, labels in (OBSERVED | INFERRED | APPEARANCE | STYLING).items():
             for label in (*labels, UNKNOWN):
                 groups[(key, label)] = [
                     f"a clothing photograph with unclear {ATTRIBUTE_CONTEXT[key]}" if label == UNKNOWN else
                     f"a clothing photograph of {STRAP_PROMPTS[label]}" if key == "strapType" else
                     f"a product photograph of {TRIM_PROMPTS[label]}" if key == "trim" else
+                    f"a garment with {label.lower()} {ATTRIBUTE_CONTEXT[key]}" if key in APPEARANCE or key in STYLING else
                     f"a fashion product photo showing {label.lower()}"
                 ]
-        flat_prompts = [prompt for prompts in groups.values() for prompt in prompts]
-        flat_vectors = self.encode_text(flat_prompts)
+        groups.update({("contrast", k): list(prompts) for k, prompts in CONTRASTS.items()})
+        groups.update({k: [f"a product photograph of {v}"] for k,v in EXTRA_SUBTYPES.items()})
+        prompts = list(groups.values())
+        flat_vectors = np.concatenate([
+            self.encode_text([text for group in batch for text in group])
+            for batch in (prompts[:legacy], prompts[legacy:])
+        ])
         self.vectors = {}
         offset = 0
         for key, prompts in groups.items():
@@ -154,6 +162,18 @@ class GarmentClassifier:
         subtype_margin = .0045 if subtype_agrees else SUBCATEGORY_MARGIN
         if similarity < CATEGORY_MIN or similarity - subtypes[1][1] < subtype_margin:
             subcategory = None
+        # A close category needs a separate structural witness and
+        # agreement from at least two independently framed views.
+        mask = cutout.getchannel("A")
+        combined = False
+        if (reason == CATEGORY_REVIEW and not wearing and ranked[0][1] >= CATEGORY_MIN
+                and not possible_wearer(mask) and support(mask, category, subtypes[0][0])):
+            votes = sum(view_ranks[k][0][0] == category and choice == subtypes[0][0]
+                        and score >= CATEGORY_MIN for k,(choice,score) in view_subtypes.items())
+            if votes >= 2:
+                combined = True
+                reason = None
+        voted = subcategory
         if wearing:
             subcategory = None
         if has_neckline_evidence and not wearing:
@@ -175,6 +195,7 @@ class GarmentClassifier:
                     and all(self.rank(view, labels)[0][0] == label for view in views.values())):
                 subcategory = label
                 subtypes = detail
+                voted = label
         if category is None:
             subcategory = None
         fine_scores = subtypes[:3]
@@ -187,7 +208,9 @@ class GarmentClassifier:
             diagnostics["containsWearer"] = wearing = True
         prediction = {
             "category": category,
+            "categorySource": "combined" if combined else "model",
             "subcategory": subcategory,
+            **({"subtypeSource": "model" if voted == subcategory else "combined"} if subcategory else {}),
             "reviewReason": reason,
             **({"containsWearer": True} if wearing else {}),
             "scores": [{"label": label, "similarity": round(value, 5)}
@@ -210,6 +233,8 @@ class GarmentClassifier:
         if reason or wearing:
             return prediction, {}
         attributes = self.attributes(fine, category)
+        if category == "Tops" and subcategory in (None, "Blouse", "T-shirt", "Crop Top"):
+            self.short_sleeve_detail(prediction, mask, (subject, fine), attributes)
         if category in {"Tops", "Dresses"}:
             trim_scores = [self.rank(view, [("trim", label) for label in (*OBSERVED["trim"], UNKNOWN)])
                            for view in (fine, subject)]
@@ -219,6 +244,32 @@ class GarmentClassifier:
             score = float(np.max(self.vectors[("strapType", shoulders)] @ fine))
             attributes["strapType"] = {"value": shoulders, "kind": "observable", "similarity": round(score, 5)}
         return prediction, attributes
+
+    def short_sleeve_detail(self, prediction, mask, embeddings, attributes):
+        from .fitting.profiles import FitError
+        from .fitting.sleeves import extract_sleeves
+        try:
+            shape = extract_sleeves(mask)
+        except FitError:
+            return
+        if not all(s.short for s in shape.sleeves) or attributes.get("sleeveType", {}).get("value") == "Puff Sleeve":
+            return
+        def agrees(key, alternative):
+            a, b = self.vectors["contrast", key], self.vectors["contrast", alternative]
+            return all((a @ e).max() >= CATEGORY_MIN and
+                       (a @ e).max() - (b @ e).max() >= SUBCATEGORY_MARGIN for e in embeddings)
+        rows = shape.rows
+        height = rows["hem"][:, 1].mean() - rows["shoulder"][:, 1].mean()
+        width = np.ptp(rows["bust"][:, 0])
+        # A straight, ungathered tee block is evidence against a
+        # generic blouse vote. Keep draped and puff constructions open.
+        straight = all(.90*width <= np.ptp(rows[k][:, 0]) <= 1.10*width for k in ("shoulder", "hem"))
+        if agrees("blouse", "jersey") or not (straight or agrees("jersey", "blouse")):
+            return
+        if height < width and agrees("cropped", "regular"):
+            prediction.update(subcategory="Crop Top", subtypeSource="combined")
+        elif prediction["subcategory"] != "Crop Top":
+            prediction.update(subcategory="T-shirt", subtypeSource="combined")
 
     def validate(self, views, view_ranks, view_subtypes, ranked, shoulders, views_agree):
         evidence = {}
@@ -254,7 +305,11 @@ class GarmentClassifier:
 
     def attributes(self, embedding: np.ndarray, category: str) -> dict:
         result = {}
-        for key, labels in (OBSERVED | INFERRED).items():
+        for key, labels in (OBSERVED | INFERRED | APPEARANCE | STYLING).items():
+            if key == "waistRise" and category != "Bottoms":
+                continue
+            if key == "construction" and category == "Bottoms":
+                continue
             if key == "trim":
                 continue
             if key in {"neckline", "sleeveType", "sleeveLength"} and category == "Bottoms":
@@ -265,7 +320,7 @@ class GarmentClassifier:
                 continue
             ranked = self.rank(embedding, [(key, label) for label in (*labels, UNKNOWN)])
             (_, label), score = ranked[0]
-            inferred = key in INFERRED
+            inferred = key in INFERRED or key in STYLING
             threshold = INFERRED_MARGIN if inferred else OBSERVED_MARGIN
             if label == UNKNOWN or score < ATTRIBUTE_MIN or score - ranked[1][1] < threshold:
                 continue

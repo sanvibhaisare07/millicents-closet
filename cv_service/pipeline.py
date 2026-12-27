@@ -5,8 +5,8 @@ import numpy as np
 from PIL import Image
 
 from .bundled_sources import intact_bundled_source
-from .classification import CATEGORY_REVIEW, GarmentClassifier
-from .structure import confirm_construction
+from .classification import CATEGORY_REVIEW, FOREGROUND_REVIEW, UNSUPPORTED_REVIEW, GarmentClassifier
+from .structure import confirm_construction, features
 from .colour import dominant_palette
 from .config import CLIP_REVISION, THUMBNAIL_EDGE
 from .download_models import checked_models
@@ -170,12 +170,28 @@ class GarmentPipeline:
             photo, cutout, has_separate_foregrounds(mask), comparison, shoulders=shoulder_structure(mask),
         )
         contains_wearer = prediction.get("containsWearer", False)
+        before = prediction.copy()
         confirm_top_structure(prediction, mask)
         confirm_construction(prediction, mask)
+        if (prediction["category"], prediction["reviewReason"]) != (before["category"], before["reviewReason"]):
+            prediction["categorySource"] = "combined"
+        if prediction["subcategory"] != before["subcategory"]:
+            prediction["subtypeSource"] = "combined"
+        reason = prediction["reviewReason"]
+        if reason:
+            prediction["reviewCode"] = {
+                CATEGORY_REVIEW: "category", FOREGROUND_REVIEW: "foreground", UNSUPPORTED_REVIEW: "unsupported",
+            }.get(reason, "crop" if reason.startswith("Show the full") else "multiple")
         if not prediction["reviewReason"] and not contains_wearer:
+            if prediction["category"] in {"Tops", "Dresses"}:
+                cues = features(mask, {"category": prediction["category"]})
+                for field, key in (("shoulder", "shoulderConstruction"), ("torso", "torsoConstruction"),
+                                   ("neckline", "observedNeckline"), ("sleeve", "observedSleeve")):
+                    if field in cues:
+                        attributes[key] = {"value": cues[field], "kind": "observable", "source": "geometry"}
             stripes = stripe_evidence(cutout)
             if stripes and attributes.get("pattern", {}).get("value") in (None, "Solid", "Striped"):
-                attributes["pattern"] = {"value": "Striped", "kind": "observable", "similarity": stripes}
+                attributes["pattern"] = {"value": "Striped", "kind": "observable", "source": "image"}
         palette = []
         if not contains_wearer and prediction["reviewReason"] in (None, CATEGORY_REVIEW):
             palette = dominant_palette(cutout, check_background=not source.startswith("existing alpha"))
@@ -188,8 +204,8 @@ class GarmentPipeline:
             "models": {
                 "segmentation": source,
                 "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
-                "attributePolicy": "clip-multiview-v4",
+                "attributePolicy": "clip-multiview-v5",
                 "colour": "foreground-weighted-lab-v4",
-                "recognition": "millicent-6.0",
+                "recognition": "millicent-7.1",
             },
         }

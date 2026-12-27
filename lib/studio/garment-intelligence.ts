@@ -27,6 +27,8 @@ export type GarmentIntelligence = {
     sleeveType: Evidence<string>;
     sleeveLength: Evidence<string>;
     straps: Evidence<string>;
+    shoulderConstruction: Evidence<string>;
+    torsoConstruction: Evidence<string>;
     garmentLength: Evidence<string>;
     waistRise: Evidence<string>;
     silhouette: Evidence<string>;
@@ -105,7 +107,7 @@ export function garmentIntelligence(id: string, stored: GarmentInput, analysis: 
   const straps = category === "Tops" || category === "Dresses";
   const front = attribute("outerwearClosure");
   const open = attribute("construction") ?? (front && /open|closed/i.test(front.value) ? front : null);
-  const sleeveType = upper ? attribute("sleeveType", stored.sleeveType) : null;
+  const sleeveType = upper ? attribute("observedSleeve", stored.sleeveType) ?? attribute("sleeveType") : null;
   return {
     id, schemaVersion: "7.1", analysisVersion: analysis.models?.recognition ?? null,
     category: fact(category, source, source === "model" ? margin ?? undefined : undefined, "margin"),
@@ -118,10 +120,12 @@ export function garmentIntelligence(id: string, stored: GarmentInput, analysis: 
         stored.secondaryColours ? "user" : "image"),
       palette: fact(palette, "image"),
       pattern: attribute("pattern", stored.pattern),
-      neckline: upper ? attribute("neckline", stored.neckline) : null,
+      neckline: upper ? attribute("observedNeckline", stored.neckline) ?? attribute("neckline") : null,
       sleeveType,
-      sleeveLength: upper && sleeveType?.value !== "Sleeveless" ? attribute("sleeveLength", stored.sleeveLength) : null,
+      sleeveLength: upper && sleeveType?.value.toLowerCase() !== "sleeveless" ? attribute("sleeveLength", stored.sleeveLength) : null,
       straps: straps ? attribute("strapType") : null,
+      shoulderConstruction: upper ? attribute("shoulderConstruction") : null,
+      torsoConstruction: upper ? attribute("torsoConstruction") : null,
       garmentLength: attribute("garmentLength", stored.garmentLength),
       waistRise: legged ? attribute("waistRise", stored.waistRise) : null,
       silhouette: attribute("silhouette", stored.silhouette),

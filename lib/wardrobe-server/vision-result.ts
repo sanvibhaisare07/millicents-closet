@@ -11,6 +11,7 @@ type VisionResult = {
 const attributeKeys = new Set([
   "pattern", "print", "trim", "neckline", "sleeveType", "sleeveLength", "strapType", "garmentLength", "silhouette", "fit",
   "style", "occasion", "season", "outerwearType", "outerwearClosure",
+  "shoulderConstruction", "torsoConstruction", "observedNeckline", "observedSleeve",
   "waistRise", "texture", "materialAppearance", "closure", "construction", "formality", "warmth",
 ]);
 

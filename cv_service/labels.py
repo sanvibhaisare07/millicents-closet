@@ -82,10 +82,23 @@ SUBCATEGORY_PROMPTS = {
     "Shrug": "a short cropped bolero or shrug",
     "Vest": "a sleeveless waistcoat or outdoor vest",
 }
+# Encode extensions separately. Quantised text embeddings depend on
+# batch composition, including the wearer and rejection prompts.
+EXTRA_SUBTYPES = {
+    "Button-Down Shirt": "a shirt with a button front and pointed collar",
+    "Bodysuit": "a one-piece top fastening at the crotch",
+    "Cargo Trousers": "long cargo trousers with thigh pockets",
+    "Corset Dress": "a dress with a boned corset bodice",
+    "Asymmetric Dress": "a dress with an uneven hem or asymmetric neckline",
+    "Tiered Dress": "a dress with multiple gathered skirt tiers",
+    "Outerwear Hoodie": "a hooded front-opening sweatshirt jacket",
+    "Outerwear Vest": "a sleeveless outer gilet",
+}
 for families in TAXONOMY.values():
     for labels in families.values():
         for label in labels:
-            SUBCATEGORY_PROMPTS.setdefault(label, f"a single {label.lower()}")
+            if label not in EXTRA_SUBTYPES:
+                SUBCATEGORY_PROMPTS.setdefault(label, f"a single {label.lower()}")
 
 SUBCATEGORY_ALIASES = {
     "Camisole": (
@@ -157,4 +170,28 @@ TRIM_PROMPTS = {
     "Lace Trim": "a garment with a decorative scalloped floral lace border along the neckline or hem",
     "Plain Edge": "a garment with a simple plain-fabric neckline and hem without decorative trim",
     "Ribbed Edge": "a garment with knit ribbing or a plain fabric binding around the neckline",
+}
+
+# Keep these independent of the broad prompts and existing fitting hints.
+APPEARANCE = {
+    "materialAppearance": ("Denim-like", "Satin-like", "Leather-like", "Knitted", "Sheer"),
+    "texture": ("Ribbed", "Quilted", "Cable knit", "Smooth", "Fuzzy", "Pleated"),
+    "closure": ("Buttons", "Zipper", "Lacing", "Tie fastening"),
+    "construction": ("Open front", "Closed front", "Wrap front"),
+    "waistRise": ("High rise", "Mid rise", "Low rise"),
+}
+STYLING = {
+    "formality": ("Casual", "Business casual", "Formal"),
+    "warmth": ("Lightweight", "Moderately warm", "Insulated winter"),
+}
+ATTRIBUTE_CONTEXT.update({
+    "materialAppearance": "fabric appearance", "texture": "surface texture", "closure": "visible fastening",
+    "construction": "front opening", "waistRise": "waist height", "formality": "formality", "warmth": "warmth",
+})
+# Separate contrasts let a local decision compare like with like.
+CONTRASTS = {
+    "jersey": ("a casual short sleeved crew neck T-shirt, a tee", "a printed or plain cotton tee shirt"),
+    "blouse": ("a dressy woven blouse with gathered sleeves", "a ruffled or buttoned blouse"),
+    "cropped": ("a short crop top ending above the navel", "a cropped tee with a short torso"),
+    "regular": ("a full length tee shirt down to the hips", "a loose or regular length T-shirt"),
 }
