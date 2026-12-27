@@ -116,3 +116,54 @@ The first 312-input rerun exposed two additional unsupported sleeve layouts in t
 ### S7b · Follow the full waistband when tucking a pointed bodice
 
 The comparison grid showed rectangular tabs near the shorts pockets when a full tuck used only the narrow tip of a corset. Full tuck now follows the entire measured waistband on sleeveless structured corsets. Partial tuck and automatic layering keep both sides of the underlying waistband intact on shaped tops. Regenerated and inspected 14 overlap views with the Studio overlap function. All 25 application tests and TypeScript passed.
+
+### S7c · Publish reproducible structural comparisons and document remaining failure cohorts
+
+The S1 snapshot used 58 stored wardrobe records and 50 catalogue photographs. The final evaluation has 312 records from 254 different source files by content, including copies already in the wardrobe. Counts below are records. Overlapping rows must not be summed.
+
+| Cohort | Earlier automated passes | Final automated passes |
+| --- | ---: | ---: |
+| S1 wardrobe and catalogue | 83/108 | 101/108 |
+| Wardrobe only | 50/58 | 58/58 |
+| Fresh catalogue inputs | 33/50 | 43/50 |
+| Earlier Phase 6 collection | 154/233 | 154/233 |
+| Combined evaluation | — | 226/312 |
+
+No prior automated passes were lost. All 154 successful historical renders were pixel-identical. The S1 comparison shows 18 additional passes and 22 changed previews among cases with images on both sides. The engine now renders all 14 reported scenarios including both bottom combinations. Automated geometry and actual delivery were tested separately. No human visual sign-off is recorded.
+
+**Visual findings**
+
+- The cream floral tie corset no longer acquires sleeves. The dark floral sweetheart renders with the notch intact. The burgundy corset has a controlled lower flare. Layering preserves each pointed tip above the shorts and layered skirt.
+- The asymmetric black ruffle survives. The satin and floral slips meet the shoulders, cover the bra in the inspected front views and follow the waist. The pale tiered puff dress uses the original path. Some inner fabric may remain near its neckline. Automatic length remains an estimate, especially with long straps and wide skirts.
+- The cold shoulder keeps its openings and bows. The brown neck band and pale halter leave the shoulders exposed. The fold-over top follows a shallow curve. The peplum retains a flared waist. The olive V opens above the drawstring, but the photo clips one sleeve edge. Some hard edges and pale halos remain on small cutouts. The shirt still shows lining at the collar.
+- The 21 additional catalogue examples absent from the wardrobe gave 16 automated passes. They were development examples, not a blind test. Spot checks covered corset variants, fitted and puff dresses, tie straps, square necks and pleated skirts. Existing controls include denim, straight and wide trousers, shorts, coats and jackets. No assertion of coverage for all proposed variants, rear views or hidden fabric.
+- Stored wardrobe labels remain unchanged. Fresh inference changed the three generic corset labels and identified the high neck, single shoulder, halter, fold-over, peplum and ties. Colour recognition still confuses warm sage and olive. A new analysis can differ from a previously saved name.
+
+**Remaining cases**
+
+All 79 previous stops remain. The stages are 56 recognition, 20 surface, two landmarks and one segmentation. Of the 20 surface stops, 18 were wearer vetoes before mesh generation and two were tiny outlines. The source contact sheet suggests 61 worn or multi-piece views, five accessories or shoes, two neckline detail crops, one collage and ten separate garment images. These are source observations, independent of classifier confidence. For the ten, seven stopped at classification including a pale cardigan, a black asymmetric silhouette, small dresses, a flared skirt and two ruffled tops. The cutout of one ruffled top loses its band. One denim silhouette is too small for reliable supports. A skirt lacks a reliable leg split and a sweatshirt has an overlapping arm. Neither is evidence of bad photography by itself.
+
+The other seven stops are fresh catalogue imports. Category confidence stops the tiered camisole, black bodycon, long-sleeve dress, lace maxi, satin midi and button-down. The ruched camisole has a missing right strap in the crop. No invented second strap. A confirmed shirt category in the wardrobe permits fitting even though a new upload needs review.
+
+**Reproduction and evidence**
+
+Private evidence is under `.millicent-data/phase6/`. S1 contains the initial run, `final` the earlier history, `s7` a full fresh development pass, and `structural` the last sleeve retest reusing S7 recognition. From the repository root with the local Python environment active, choose a new output folder for each evaluation.
+
+```text
+python -m cv_service.fitting.evaluate .millicent-data/phase6/recheck --discover --photos assets/millicents-closet-assets/Millicents_Fitting_Test_Assets --baseline .millicent-data/phase6/s7 --reuse-processing --fail-on-regression
+python -m cv_service.fitting.structural_report .millicent-data/phase6/recheck .millicent-data/phase6/s1 .millicent-data/phase6/final --observations .millicent-data/phase6/observations.json
+```
+
+Omit `--reuse-processing` for fresh photo recognition. The catalogue, original data and optional inspection notes are local. The report re-renders a selected case and checks the exact layer bytes before adding annotations. `structure.html` shows the sampled stages, prior image if available, regional crops, outfit overlaps and earlier stops. `index.html` shows the full collection. `changes.json` compares matched records and `result.json` holds per-case diagnostics. Stored assets are private and excluded from Git.
+
+**Performance and verification**
+
+The worker's median fit time on the same 83 S1 successes increased from 663 to 864 ms. The 95th percentile increased from 931 to 1,342 ms. The final run overlapped other local checks, so this is not an isolated benchmark. Recognition, queue wait and browser display are outside those times. Python passed 106 tests, the app passed 25, and TypeScript, lint and the production build passed. The local Studio returned HTTP 200. All 58 previews returned PNGs at the current versions. The database backup and original 58 rows were verified and all 232 stored image checksums stayed identical.
+
+**Implementation map and next checkpoint**
+
+Recognition and masks changed in `cv_service/{structure,colour,pipeline,segmentation}.py` and `fitting/surfaces.py`. The worker and `fitting/{engine,contours,mesh,coverage,bodice,hanging,occlusion}.py` handle construction, local warp constraints and visibility. Studio, `lib/studio/outfits.ts`, the fitting contract, profile versions, server repository and structural-input migration handle delivery. Evaluation changes are in `fitting/{cohort,diagnose,evaluate,structural_report}.py`, three Python test modules and the wardrobe and Studio scenarios.
+
+Local checkpoints S1 `048fa3d`, S2 `475546f`, S3 `9f7131d`, S4 `731e8b4`, S5 `dac8d61`, S6 `72fb33e`, S7a `4060877`, S7b `5500d67`. The report commit follows S7b.
+
+Next, collect confirmed category and seam annotations for the isolated stops and test on genuinely unseen photos. Prioritise category ambiguity, missing bands and sleeve boundaries before changing deformation. Shared triangles keep original texture, transparency and independent layers on CPU. They cannot separate a hidden seam, recover a missing strap or reconstruct unseen volume. Thin-plate splines could smooth curves but may cross holes or shear prints without additional constraints. A learned landmark or segmentation model would need labelled data, licensing checks, device and latency tests and a deterministic fallback. A learned warper would also need proof of texture fidelity and reusable alpha outputs. No new model or external service was added.

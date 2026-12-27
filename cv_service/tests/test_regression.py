@@ -18,6 +18,17 @@ from cv_service.tests.test_fitting import top_mask, source
 
 
 class RegressionTests(unittest.TestCase):
+    def test_matched_counts_keep_failures_and_exclude_unrelated_cases(self):
+        from cv_service.fitting.structural_report import summary
+        failed = {"id": "old", "outcome": "Unsupported", "status": "failed"}
+        ready = {"id": "new", "outcome": "Automated validation passed", "status": "ready",
+                 "fit": {"elapsedMs": 100}}
+        result = summary([failed, dict(failed, id="missing")], [ready, dict(ready, id="old")])
+        self.assertEqual(result["missing"], ["missing"])
+        self.assertEqual(result["recovered"], ["old"])
+        self.assertEqual(result["after"]["outcomes"], {"Automated validation passed": 1})
+        self.assertIsNone(result["before"]["medianFitMs"])
+
     def test_distinct_diagnostics_do_not_change_queue_contract(self):
         for stage in ("surface", "occlusion", "composition"):
             with self.assertRaises(FitError) as caught:

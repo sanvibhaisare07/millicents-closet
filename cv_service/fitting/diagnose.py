@@ -41,6 +41,8 @@ def avatar_preview(layer: Image.Image) -> Image.Image:
 
 def outfit_views(output, result, bottom, tucked):
     metadata = json.loads((bottom / "result.json").read_text(encoding="utf-8"))
+    if isinstance(metadata.get("fit"), dict):
+        metadata = metadata["fit"]
     lower = metadata["structure"]
     upper = result.metadata["structure"]
     if lower.get("category") != "Bottoms" or metadata["avatarVersion"] != result.metadata["avatarVersion"]:
