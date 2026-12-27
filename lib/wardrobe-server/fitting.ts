@@ -129,6 +129,9 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       result: previous.status === "ready" ? previous.result : undefined,
       asset: previous.status === "ready" && previous.assetKey ? `/api/garments/${id}/fitting?asset=${previous.revision}` : undefined,
     };
+    if (state.status === "failed" && state.failureKind && !["asset", "worker"].includes(state.failureKind)) {
+      state.needsInputChange = true;
+    }
     return { identity, previous, hints, state };
   }
 
@@ -138,6 +141,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       if (!identity) return state;
       if (edit && edit.sourceVersion !== identity.sourceKey) throw new WardrobeError("The processed photo changed. Inspect its current mask.", 409);
       const retryReady = retry && state.status === "ready" && failedRevision === state.revision;
+      if (!edit && state.needsInputChange) return state;
       if (!edit && state.status !== "idle" && !(retry && state.status === "failed") && !retryReady) return state;
       const profile = identity.profile;
       // Source corrections survive a new target length, avatar or algorithm.
@@ -237,7 +241,8 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     const resolved = result.resolvedProfile ?? job.profile;
     const strappedCorset = job.profile === "strapless" && /corset/i.test(job.garment.subcategory ?? "") &&
       result.landmarkMethod === "silhouette" && (resolved === "camisole" || resolved === "tank");
-    if (typeof resolved !== "string" || !Object.hasOwn(fittingRows, resolved) ||
+    if (typeof resolved !== "string" || (!Object.hasOwn(fittingRows, resolved) &&
+        !(resolved === "auto" && job.profile === "auto" && result.panelKind !== undefined)) ||
         (resolved !== job.profile && !strappedCorset && !(job.profile === "auto" && ["tee", "camisole", "tank", "strapless"].includes(resolved))
           && !(job.profile === "tank" && resolved === "tee"))) {
       throw new WardrobeError("The resolved garment structure does not match this fitting job.", 422);

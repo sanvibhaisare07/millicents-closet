@@ -120,6 +120,11 @@ try {
   await fitting.fail(job.id, fittingJob.lease, "The mask could not be fitted", "landmarks");
   assert.equal((await fitting.request(job.id)).status, "failed");
   assert.equal((await fitting.status(job.id)).failureKind, "landmarks");
+  const unchanged = await fitting.request(job.id, true);
+  assert.equal(unchanged.needsInputChange, true);
+  assert.equal(unchanged.revision, requests[0].revision);
+  assert.equal(await fitting.claim(), null);
+  await repo.update(job.id, { neckline: "Scoop" });
   assert.equal((await fitting.request(job.id, true)).status, "queued");
   const secondFit = await fitting.claim();
   const landmarks = Object.fromEntries(fittingRows.camisole.map((name, i) => [name, [[.2, .1 + i * .1], [.8, .1 + i * .1]]]));
@@ -226,6 +231,17 @@ try {
   await assert.rejects(fitting.finish(job.id, untypedFit.lease, { ...inferredFit, resolvedProfile: "dress" }, photo(overlay)), { status: 422 });
   await fitting.finish(job.id, untypedFit.lease, inferredFit, photo(overlay));
   assert.equal((await fitting.status(job.id)).result.resolvedProfile, "tee");
+
+  await db.garment.update({ where: { id: job.id }, data: { modelInfo: { segmentation: "new mask policy" } } });
+  assert.equal((await fitting.status(job.id)).status, "idle");
+  await fitting.request(job.id);
+  const panels = await fitting.claim();
+  const bodice = { ...landmarks, underbust: landmarks.bust };
+  const panelResult = { ...result, profile: "auto", algorithmVersion: algorithm.versions.auto,
+    panelKind: "structured corset", sourceLandmarks: bodice, targetLandmarks: bodice };
+  await assert.rejects(fitting.finish(job.id, panels.lease, { ...panelResult, sourceLandmarks: landmarks }, photo(overlay)));
+  await fitting.finish(job.id, panels.lease, panelResult, photo(overlay));
+  assert.equal((await fitting.status(job.id)).result.panelKind, "structured corset");
 
   const missing = await db.garmentFitting.findUniqueOrThrow({ where: { garmentId: job.id } });
   await derived.remove(missing.assetKey);

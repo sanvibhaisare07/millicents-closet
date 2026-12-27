@@ -45,7 +45,7 @@ export function underlayerClip(result: unknown): string | undefined {
         pair.every(value => typeof value === "number" && value >= 0 && value <= 1))) return;
   return "polygon(" + points.map(([x, y]) => (x * 100) + "% " + (y * 100) + "%").join(", ") + ")";
 }
-export const fittingWorkerFailures = ["segmentation", "structure", "landmarks", "transformation", "asset", "worker"] as const;
+export const fittingWorkerFailures = ["segmentation", "structure", "landmarks", "transformation", "surface", "occlusion", "composition", "asset", "worker"] as const;
 export type FittingWorkerFailure = (typeof fittingWorkerFailures)[number];
 export type FittingStatus = {
   status: "unsupported" | "unavailable" | "idle" | "queued" | "fitting" | "ready" | "failed";
@@ -54,6 +54,7 @@ export type FittingStatus = {
   sourceVersion?: string;
   asset?: string;
   message?: string;
+  needsInputChange?: boolean;
   failureKind?: FittingWorkerFailure | "metadata" | "processing" | "rendering";
   result?: unknown;
 };

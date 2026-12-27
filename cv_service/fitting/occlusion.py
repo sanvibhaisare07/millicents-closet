@@ -19,7 +19,21 @@ def body_core():
     return ImageChops.multiply(mask.filter(ImageFilter.GaussianBlur(1)), avatar_photo().getchannel("A"))
 
 
-def conceal_returns(layer, interior):
+@lru_cache(maxsize=1)
+def exposed_arms():
+    """Only the foreground arms, inset at the side seam to retain garment thickness."""
+    mask = Image.new("L", AVATAR_SIZE)
+    draw = ImageDraw.Draw(mask)
+    for side in ("Left", "Right"):
+        core = stations("arm"+side)
+        draw.polygon([(x+(4 if side == "Right" else 0), y) for y,x,_ in core] +
+                     [(x-(4 if side == "Left" else 0), y) for y,_,x in reversed(core)], fill=255)
+    return ImageChops.multiply(mask.filter(ImageFilter.GaussianBlur(1)), avatar_photo().getchannel("A"))
+
+
+def conceal_returns(layer, interior, panel_kind=None):
+    if panel_kind in {"neck band", "halter", "one shoulder", "structured corset", "strapped dress"}:
+        interior = ImageChops.lighter(interior, ImageChops.multiply(layer.getchannel("A"), exposed_arms()))
     if not interior.getbbox():
         return layer, interior
     hidden = ImageChops.multiply(interior, body_core())

@@ -158,7 +158,7 @@ def render_checked(wearable, alpha, mesh):
     projection = Image.new("L", AVATAR_SIZE)
     raw, validation = fitting_image(wearable.image, mesh, interior=wearable.interior, projected=projection)
     with fitting_stage("occlusion"):
-        fitted, hidden = conceal_returns(raw, projection)
+        fitted, hidden = conceal_returns(raw, projection, mesh.panel_kind)
     with fitting_stage("composition"):
         guides = composition_guides(fitted, mesh)
     validation["coverage"] = (inspect_coverage(wearable.image, fitted, mesh) if mesh.proportions else

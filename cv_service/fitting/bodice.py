@@ -257,8 +257,11 @@ def bodice_mesh(alpha, profile, hints=None):
             extent = max(width / 2, skirt_width / 2 + 74)
             tx[0], tx[-1] = centre - extent, centre + extent
         if key != "skirt":
-            source[key] = pair(*outer, y)
-            target[key] = pair(*np.interp(outer, sx, tx), ty)
+            # The sampled edge of the first pixel lies at -0.5. Report
+            # its visible intersection, keeping the padded warp unchanged.
+            visible = np.clip(outer, 0, alpha.width)
+            source[key] = pair(*visible, y)
+            target[key] = pair(*np.interp(visible, sx, tx), ty)
         pad = .21 * shape.width
         grid.append((rail([sx[0] - pad, *sx, sx[-1] + pad], y),
                      rail([tx[0] - pad * scale, *tx, tx[-1] + pad * scale], ty)))

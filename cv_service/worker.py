@@ -78,7 +78,7 @@ async def fit_job(client: httpx.AsyncClient, job: dict):
                                          job.get("hints"))
     except (PhotoError, FitError) as error:
         response = await client.post(path, json={"lease": lease, "error": str(error),
-                                                "failureKind": error.kind if isinstance(error, FitError) else "segmentation"})
+                                                "failureKind": getattr(error, "stage", error.kind) if isinstance(error, FitError) else "segmentation"})
     except httpx.HTTPStatusError as error:
         if error.response.status_code != 404:
             raise

@@ -90,17 +90,23 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
   const fitting = fittings.find(item => item.result?.status === "failed") ??
     fittings.find(item => item.id && item.result?.status !== "ready");
   const result = fitting?.result;
+  const warnings = fittings.flatMap(({ result }) => {
+    const data = result?.result as { validation?: { quality?: { review?: string[] } } } | undefined;
+    const issues = data?.validation?.quality?.review;
+    return Array.isArray(issues) ? issues.filter(item => typeof item === "string") : [];
+  });
   let fittingNotice = "";
   if (fitting) {
     if (!result || result.status === "idle") fittingNotice = "Checking fitted preview…";
     else if (result.status === "queued") fittingNotice = "Fitting queued…";
     else if (result.status === "fitting") fittingNotice = "Fitting this garment…";
-    else if (result.status !== "ready") fittingNotice = result.message || "Fitted preview unavailable.";
-  } else if (fittings.some(({ result }) => {
-    const data = result?.result as { validation?: { quality?: { status?: string } } } | undefined;
-    return data?.validation?.quality?.status === "review";
-  })) {
-    fittingNotice = "Check the fit. Some garment edges may need adjustment.";
+    else if (result.status !== "ready") {
+      const name = fitting.id && selectedGarment(fitting.id)?.name;
+      fittingNotice = [name, result.message || "Fitted preview unavailable.",
+        result.needsInputChange ? "Update the photo or garment details in Wardrobe to try again." : ""].filter(Boolean).join(" · ");
+    }
+  } else if (warnings.length) {
+    fittingNotice = "Please check the fit for " + [...new Set(warnings)].slice(0, 2).join(" and ") + ".";
   } else if (selected.length && samples) {
     fittingNotice = "Sample garments are available for outfit planning.";
   }
@@ -216,8 +222,8 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
             Save Outfit <span aria-hidden="true">♡</span>
           </button>
           <div className="studio-notice" role="status">
-            {status || fittingNotice || (missing ? "Some saved garments are unavailable in their original categories." : "")}
-            {!status && fitting && result?.status === "failed" && <button type="button" onClick={fitting.retry}>Retry fitting</button>}
+            {(fitting && fittingNotice) || status || fittingNotice || (missing ? "Some saved garments are unavailable in their original categories." : "")}
+            {fitting && result?.status === "failed" && !result.needsInputChange && <button type="button" onClick={fitting.retry}>Retry fitting</button>}
           </div>
           <div className="studio-view-controls" role="group" aria-label="Avatar zoom">
             <button type="button" className="fashion-button studio-icon-button" aria-label="Reset zoom" title="Reset zoom"
