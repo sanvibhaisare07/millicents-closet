@@ -30,12 +30,16 @@ def colour_name(centre: np.ndarray) -> tuple[str, str]:
     chroma = np.hypot(a, b)
     if lightness < 28:
         # Dark dyes retain reproducible hue. Only nearly achromatic dark pixels count as black.
+        if lightness >= 12 and a >= 18 and a > 1.55*b:
+            return ("Burgundy" if b <= .53*a else "Maroon"), "Red"
         if lightness >= 12 and a >= 5.5 and b >= 7 and chroma >= 10:
             return "Chocolate", "Brown"
         if lightness >= 10 and b <= -8 and -b >= abs(a):
             return "Navy", "Blue"
         if lightness < 23 and chroma < 11:
             return "Black", "Neutral"
+    if 37 <= lightness < 58 and 10 < a < 21 and -9 < b < .50*a:
+        return "Mauve", "Purple"
     if chroma < 8:
         if lightness >= 87:
             return "White", "Neutral"

@@ -8,6 +8,7 @@ from time import perf_counter
 import numpy as np
 from PIL import Image, ImageChops, UnidentifiedImageError
 
+from ..structure import describe_mask
 from ..config import OUTPUT_EDGE
 from ..images import png_bytes
 from ..segmentation import possible_wearer, shoulder_structure
@@ -243,6 +244,7 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         error.kind = "transformation"
         raise
     metadata = {
+        "constructionEvidence": describe_mask(alpha, hints),
         "composition": guides,
         "profile": profile,
         **({"resolvedProfile": resolved} if resolved != profile else {}),

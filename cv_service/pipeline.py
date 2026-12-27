@@ -6,6 +6,7 @@ from PIL import Image
 
 from .bundled_sources import intact_bundled_source
 from .classification import CATEGORY_REVIEW, GarmentClassifier
+from .structure import confirm_construction
 from .colour import dominant_palette
 from .config import CLIP_REVISION, THUMBNAIL_EDGE
 from .download_models import checked_models
@@ -170,6 +171,7 @@ class GarmentPipeline:
         )
         contains_wearer = prediction.get("containsWearer", False)
         confirm_top_structure(prediction, mask)
+        confirm_construction(prediction, mask)
         if not prediction["reviewReason"] and not contains_wearer:
             stripes = stripe_evidence(cutout)
             if stripes and attributes.get("pattern", {}).get("value") in (None, "Solid", "Striped"):
@@ -187,7 +189,7 @@ class GarmentPipeline:
                 "segmentation": source,
                 "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
                 "attributePolicy": "clip-multiview-v4",
-                "colour": "foreground-weighted-lab-v3",
-                "recognition": "millicent-5.2",
+                "colour": "foreground-weighted-lab-v4",
+                "recognition": "millicent-6.0",
             },
         }
