@@ -79,6 +79,7 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
     # In a tank, the full strap length is a poor predictor of usable fabric.
     # In a shirt, the sleeve span is a poor proxy for the width of the torso.
     span = edge - top
+    gathered = False
     dropped = 0.
     boxy = False
     straps = profile in ("tank", "camisole")
@@ -89,8 +90,16 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
         ratio = .28 + span / (.8 * bust + .2 * torso)
     else:
         depth = (pit - top) / bust if pit else 0
+        # On a deep scoop with gathered short sleeves, much of the
+        # apparent armhole depth is the raised cap above the neckline.
+        gathered = (neckline is not None and sleeves and all(s.short and s.length < .5*bust for s in sleeves)
+                    and neckline-top > .24*bust and depth > .85)
+        if gathered:
+            depth = (pit-neckline)/bust
         dropped = float(np.interp(depth, [.72, .89], [0, 1]) * np.interp(waist / bust, [.95, 1], [0, 1]))
         ratio = span / (.68 * bust + .32 * shoulder)
+        if gathered:
+            ratio -= (neckline-top)/bust
         # A low armhole alone does not imply a cropped torso. A short
         # boxy shirt with a shallow hem below very wide sleeves is ambiguous.
         ratio += .16 * dropped * np.interp(ratio, [.98, 1.12], [0, 1])
@@ -156,7 +165,7 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
     structure = {
         "construction": ("structured" if subtype in ("bustier", "corset", "corset top", "structured crop top") else
                          "flared" if "peplum" in subtype or silhouette == "flared" else "standard"),
-        "sleeveType": hints.get("sleeveType") or ("puff" if "puff" in subtype else "bell" if "bell" in subtype else None),
+        "sleeveType": hints.get("sleeveType") or ("puff" if gathered or "puff" in subtype else "bell" if "bell" in subtype else None),
         "category": hints.get("category"), "subcategory": hints.get("subcategory"), "family": profile,
         "garmentLength": None if ambiguous and evidence == "outline" else name,
         "targetRange": name, "targetHemY": round(target, 2), "rangePixels": ranges[name],
@@ -168,6 +177,7 @@ def measure(alpha, profile, rows, *, sleeves=(), hints=None):
         "decorativeElements": hints.get("trim"), "shoulderDrop": round(float(dropped), 3),
         "hemShape": hem_shape, "neckline": hints.get("neckline"),
         "sleeveLength": hints.get("sleeveLength") or (("short" if sleeves[0].short else "long") if sleeves else None),
+        "gatheredCap": bool(gathered),
         "shoulderCoverage": "straps" if straps else "bare" if profile in ("strapless", "off-shoulder") else "sleeved",
     }
     return Proportions(edge, target, dropped, measured, structure)

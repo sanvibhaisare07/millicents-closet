@@ -46,7 +46,7 @@ def hanging_sleeve(sleeve, root, side, scale, body):
 
 
 def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, body: dict,
-                  garment_top: float, torso_width: float, *, keep_first_section: bool = False, drop=0., volume=1.) -> list[np.ndarray]:
+                  garment_top: float, torso_width: float, *, keep_first_section: bool = False, drop=0., volume=1., gathered=False) -> list[np.ndarray]:
     name = "Left" if side < 0 else "Right"
     origin = root.mean(axis=0)
     elbow = np.array(body[f"elbow{name}"])
@@ -63,12 +63,16 @@ def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, bod
         outward = side * np.array([direction[1], -direction[0]])
         angle_to_arm = np.arccos(np.clip(axis @ outward, -1, 1))
         fitted = np.interp(sleeve.length * scale, [65, 102], [.76, 0])
+        if gathered:
+            fitted = 1.
         sector += fitted * (angle_to_arm - sector)
         # Keep some of the source cuff slope at a dropped seam. A tight
         # cap needs more rotation than a broad sleeve near the elbow.
         sector -= drop * .075
         root_radius = np.linalg.norm(shoulder - pit)
         cuff_width = float(np.clip(sleeve.length * scale, 54, 104 + 9*drop))*volume
+        if gathered:
+            cuff_width = min(cuff_width, np.linalg.norm(arm[0]-arm[1])*volume)
         source_root = np.linalg.norm(sleeve.sections[0][0] - sleeve.sections[0][1])
         sections = [root]
         for source, station in zip(sleeve.sections[1:], sleeve.stations[1:]):
@@ -77,6 +81,10 @@ def target_sleeve(sleeve: Sleeve, root: np.ndarray, side: int, scale: float, bod
             blend = progress * progress * (3 - 2 * progress)
             relative_scale = (1 - blend) * root_radius / source_root + blend * cuff_width / sleeve.length
             radius = np.linalg.norm(source[0] - source[1]) * relative_scale
+            if gathered:
+                # Preserve the curved cap but converge on the narrower
+                # cuff earlier so the gathered edge wraps the upper arm.
+                radius = min(radius, (1-blend)*root_radius + blend*cuff_width)
             outer = pit + radius * (np.cos(angle) * axis + np.sin(angle) * normal)
             sections.append(np.array((outer, pit)))
         return sections
@@ -286,7 +294,7 @@ def build_sleeved_mesh(shape: SleevedShape, plan: Proportions, *, off_shoulder: 
         volume = 1.06 if any(word in style for word in ("puff", "bell", "balloon")) else 1.
         volume *= 1 + .12*(allowance["upperArm"]-.14) - .13*compliance
         chosen = [target_sleeve(sleeve, upper, side, scale, body, top, bust_width,
-                                drop=plan.dropped, volume=volume)]
+                                drop=plan.dropped, volume=volume, gathered=plan.structure.get("gatheredCap", False))]
         if not sleeve.short:
             chosen.append(target_sleeve(sleeve, upper, side, scale, body, top, bust_width, keep_first_section=True, volume=volume))
             hanging = hanging_sleeve(sleeve, upper, side, scale, body)

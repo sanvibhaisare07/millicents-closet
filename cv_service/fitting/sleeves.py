@@ -104,6 +104,10 @@ def short_sleeve(points: np.ndarray, root: np.ndarray, side: int, body_width: fl
 
 
 def extract_sleeves(alpha: Image.Image, *, off_shoulder: bool = False) -> SleevedShape:
+    return _measure_sleeves(alpha, off_shoulder, refine_cuffs=False)
+
+
+def _measure_sleeves(alpha: Image.Image, off_shoulder: bool, refine_cuffs: bool) -> SleevedShape:
     full = np.asarray(alpha) >= 128
     ys, xs = np.nonzero(full)
     if not len(xs):
@@ -141,6 +145,20 @@ def extract_sleeves(alpha: Image.Image, *, off_shoulder: bool = False) -> Sleeve
                     and reaches[max(0, y - span_window):y].mean() >= .65):
                 join = y
                 break
+        # A tapered side seam may touch the probe for several more
+        # rows after the sleeve ends. Look for a cuff step followed by
+        # a stable torso edge, rather than following it into the waist.
+        if refine_cuffs and join is not None:
+            for y in range(max(row(.17), join-round(.20*hem)), join):
+                if spans[y] is None or spans[y-1] is None:
+                    continue
+                step = side*(spans[y-1][index]-spans[y][index])
+                after = [v[index] for v in spans[y:y+span_window] if v is not None]
+                if (step >= max(2, .045*body_width) and len(after) == span_window
+                        and np.ptp(after) <= .025*body_width
+                        and abs(after[0]-torso[index]) <= .09*body_width):
+                    join = y
+                    break
         if join is None:
             raise FitError("Both underarms must be visible. Spread the sleeves apart on a flat surface.")
         edge = float(np.median([span[index] for span in spans[join:join + span_window] if span is not None]))
@@ -180,6 +198,9 @@ def extract_sleeves(alpha: Image.Image, *, off_shoulder: bool = False) -> Sleeve
     if sleeves[0].short != sleeves[1].short or abs(pits[0][1] - pits[1][1]) > .19 * hem:
         raise FitError("One sleeve overlaps the torso or hides its underarm. Lay both sleeves clear of the body.")
     if abs(sleeves[0].length - sleeves[1].length) > .32 * max(sleeve.length for sleeve in sleeves):
+        if not refine_cuffs and all(s.short for s in sleeves):
+            # One bounded retry. Keep all size and symmetry checks.
+            return _measure_sleeves(alpha, off_shoulder, refine_cuffs=True)
         raise FitError("The two sleeves differ too much in length for a reliable frontal fit.")
 
     def torso_band(y: int) -> np.ndarray:

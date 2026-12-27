@@ -6,6 +6,8 @@ from unittest.mock import patch
 
 from PIL import Image
 
+from cv_service.config import MODEL_FILES, model_directory
+from cv_service.fitting.calibration import ROOT
 from cv_service.fitting.evaluate import evaluate
 from cv_service.fitting.profiles import FitError, fitting_stage
 from cv_service.fitting.regression import assessment, compare, discover, FAILURES
@@ -46,6 +48,24 @@ class RegressionTests(unittest.TestCase):
             self.assertEqual(assessment(row, directory, review)["visualStatus"], "Visually verified")
             Image.new("RGBA", (5, 5), "blue").save(path)
             self.assertEqual(assessment(row, directory, review)["visualStatus"], "Visual inspection pending")
+
+    @unittest.skipUnless(all((model_directory()/name).is_file() for name in MODEL_FILES),
+                         "Install the local vision models to run original-photo regressions")
+    def test_small_originals_survive_recognition_and_studio_profile_routing(self):
+        assets = ROOT/"assets/millicents-closet-assets/clothing/thumbnails"
+        names = ("striped-tee", "cream-puff-sleeve", "brown-corset", "beige-waistcoat", "argyle-sweater")
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)/"run"
+            evaluate(Path(tmp), out, [assets/(name+".png") for name in names])
+            rows = json.loads((out/"results.json").read_text())
+            for name, row in zip(names, rows, strict=True):
+                with self.subTest(garment=name):
+                    self.assertEqual(row["outcome"], "Automated validation passed", row.get("reason"))
+                    self.assertEqual(row["visualStatus"], "Visual inspection pending")
+                    self.assertTrue((out/row["id"]/"preview.png").exists())
+            self.assertTrue(rows[1]["fit"]["structure"]["gatheredCap"])
+            self.assertIn("shoulder", rows[2]["fit"]["sourceLandmarks"])
+            self.assertEqual(rows[4]["fit"]["structure"]["sleeveLayout"], "hanging")
 
     def test_discovery_keeps_aliases_and_reports_each_failure(self):
         mask = top_mask("tank")
