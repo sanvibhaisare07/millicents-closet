@@ -103,7 +103,10 @@ test("open and closed layers have different possible roles and styling stays inf
       construction:{kind:"observable",value:"Open Front",source:"geometry"},
       warmth:{kind:"inferred",value:"Warm",similarity:.27} },
     models:{segmentation:"a",classification:"b",attributePolicy:"c",colour:"d"} };
+  result.palette = [{ name: "White", hex: "#FFFFFF", lab: [100, 0, 0], proportion: 1 }];
   const a = parseVisionResult(result);
+  assert.deepEqual(a.palette[0].lab, [100, 0, 0]);
+  assert.throws(() => parseVisionResult({ ...result, palette: [{...result.palette[0], lab:[101,0,0]}] }), WardrobeError);
   const row = { name:"Cardigan", category:"Outerwear", subcategory:"Cardigan" };
   const view = garmentIntelligence("id",row,a,{});
   assert.deepEqual(view.styling.roles.value, ["mid","outer"]);

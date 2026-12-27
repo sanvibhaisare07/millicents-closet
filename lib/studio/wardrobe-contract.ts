@@ -57,7 +57,7 @@ export interface GarmentAnalysis {
     reviewCode?: "category" | "foreground" | "unsupported" | "multiple" | "crop";
     scores: { label: string; similarity: number }[];
   };
-  palette?: { name: string; family?: string; hex: string; proportion: number }[];
+  palette?: { name: string; family?: string; hex: string; lab?: [number, number, number]; proportion: number }[];
   attributes?: Record<string, { value: string; kind: "observable" | "inferred"; similarity?: number; source?: "model" | "geometry" | "image" }>;
   models?: Record<string, string>;
 }

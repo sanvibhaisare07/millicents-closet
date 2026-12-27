@@ -70,11 +70,17 @@ export function parseVisionResult(value: unknown): VisionResult {
   const palette = list(fields.palette, 5).map((value) => {
     const item = object(value);
     const hex = shortText(item.hex, 7);
+    let lab: [number, number, number] | undefined;
+    if (item.lab !== undefined) {
+      const values = list(item.lab, 3);
+      lab = [numbers(values[0], 0, 100), numbers(values[1], -128, 127), numbers(values[2], -128, 127)];
+    }
     if (!/^#[0-9a-f]{6}$/i.test(hex)) return invalid();
     return {
       name: shortText(item.name, 48),
       ...(item.family === undefined ? {} : { family: shortText(item.family, 48) }),
       hex,
+      ...(lab ? { lab } : {}),
       proportion: numbers(item.proportion, 0, 1),
     };
   });

@@ -40,6 +40,10 @@ def colour_name(centre: np.ndarray) -> tuple[str, str]:
             return "Black", "Neutral"
     if 37 <= lightness < 58 and 10 < a < 21 and -9 < b < .50*a:
         return "Mauve", "Purple"
+    # Keep warm, light fabrics separate from bright neutral whites.
+    # A pale ivory sample is less yellow than cream at comparable L*.
+    if 82 <= lightness <= 91 and -1 <= a < 9 and 10 <= b <= 23:
+        return "Cream", "Neutral"
     if chroma < 8:
         if lightness >= 87:
             return "White", "Neutral"
@@ -111,7 +115,7 @@ def border_background(rgb: np.ndarray, opacity: np.ndarray, weights: np.ndarray)
     return leak
 
 
-def dominant_palette(cutout: Image.Image, *, check_background: bool = False) -> list[dict]:
+def dominant_palette(cutout: Image.Image, *, check_background: bool = False, include_lab: bool = False) -> list[dict]:
     sample = cutout.copy()
     # Sample actual pixels so the exported swatch never averages two garment colours.
     sample.thumbnail((180, 180), Image.Resampling.NEAREST)
@@ -140,14 +144,29 @@ def dominant_palette(cutout: Image.Image, *, check_background: bool = False) -> 
     distances = np.linalg.norm(pixels[:, None] - centres, axis=2)
     groups = distances.argmin(axis=1)
 
-    colours: list[dict] = []
+    # Folds can split one dye across multiple clusters. Count their
+    # combined area before discarding small colours, but never merge
+    # unrelated colour names merely because a garment has a print.
+    shades = {}
     for index, centre in enumerate(centres):
-        members = groups == index
-        proportion = weights[members].sum() / total
+        shades.setdefault(colour_name(centre), []).append(index)
+    colours = []
+    for (name, family), indices in shades.items():
+        members = np.isin(groups, indices)
+        proportion = float(weights[members].sum() / total)
         if proportion < MIN_PROPORTION:
             continue
-        name, family = colour_name(centre)
-        closest = (distances[members, index] / np.sqrt(weights[members])).argmin()
+        # Use an observed pixel near the weighted median lightness so
+        # a specular glint or a deep shadow cannot supply the swatch.
+        samples = pixels[members]
+        mass = weights[members]
+        order = np.argsort(samples[:, 0])
+        mid = order[np.searchsorted(mass[order].cumsum(), mass.sum()/2)]
+        aim = np.average(samples, axis=0, weights=mass)
+        aim[0] = samples[mid, 0]
+        closest = (np.linalg.norm(samples-aim, axis=1) / np.sqrt(mass)).argmin()
         hex_rgb = "#" + bytes(rgb[members][closest]).hex().upper()
-        colours.append({"name": name, "family": family, "hex": hex_rgb, "proportion": round(float(proportion), 2)})
+        colours.append({"name": name, "family": family, "hex": hex_rgb,
+                        **({"lab": samples[closest].round(2).tolist()} if include_lab else {}),
+                        "proportion": round(proportion, 2)})
     return sorted(colours, key=lambda colour: colour["proportion"], reverse=True)[:4]

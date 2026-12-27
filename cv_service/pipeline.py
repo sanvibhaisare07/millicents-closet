@@ -194,7 +194,7 @@ class GarmentPipeline:
                 attributes["pattern"] = {"value": "Striped", "kind": "observable", "source": "image"}
         palette = []
         if not contains_wearer and prediction["reviewReason"] in (None, CATEGORY_REVIEW):
-            palette = dominant_palette(cutout, check_background=not source.startswith("existing alpha"))
+            palette = dominant_palette(cutout, include_lab=True, check_background=not source.startswith("existing alpha"))
         return {
             "name": garment_name(prediction, palette, attributes),
             "prediction": prediction,
@@ -205,7 +205,7 @@ class GarmentPipeline:
                 "segmentation": source,
                 "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
                 "attributePolicy": "clip-multiview-v5",
-                "colour": "foreground-weighted-lab-v4",
+                "colour": "foreground-weighted-lab-v5",
                 "recognition": "millicent-7.1",
             },
         }

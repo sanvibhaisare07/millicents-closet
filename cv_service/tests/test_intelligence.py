@@ -2,6 +2,7 @@ import unittest
 
 from PIL import Image, ImageDraw
 
+from cv_service.colour import colour_name, dominant_palette, lab
 from cv_service.category_support import support
 from cv_service.labels import TAXONOMY
 from cv_service.pipeline import GarmentPipeline
@@ -67,3 +68,20 @@ class IntelligenceTests(unittest.TestCase):
         self.assertEqual(result["prediction"]["reviewReason"], CATEGORY_REVIEW)
         self.assertEqual(result["attributes"], {})
         self.assertEqual(result["palette"], [])
+
+    def test_colour_families_and_photographed_lab_values(self):
+        for sample, label in [("1B191B", "Black"), ("4F332A", "Chocolate"), ("711E40", "Burgundy"),
+                              ("213250", "Navy"), ("9BA68D", "Sage"), ("6F733D", "Olive"),
+                              ("F7F7F7", "White"), ("EFD6B5", "Cream"), ("C5AE96", "Beige"),
+                              ("B68F6B", "Tan"), ("858585", "Grey")]:
+            self.assertEqual(colour_name(lab(list(bytes.fromhex(sample))))[0], label)
+        photo = Image.new("RGBA", (130, 120), (255,0,0,0))
+        draw = ImageDraw.Draw(photo)
+        draw.rectangle((15,10,114,109), fill="#111111")
+        draw.rectangle((15,10,54,109), fill="#303030")
+        draw.rectangle((95,10,114,109), fill="#9BA68D")
+        palette = dominant_palette(photo, include_lab=True)
+        self.assertEqual([c["name"] for c in palette], ["Black", "Sage"])
+        self.assertAlmostEqual(palette[0]["proportion"], .8, delta=.02)
+        for c in palette:
+            self.assertEqual(c["lab"], lab(list(bytes.fromhex(c["hex"][1:]))).round(2).tolist())
