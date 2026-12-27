@@ -218,7 +218,9 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
   }
 
   async function finish(id: string, lease: string, result: Record<string, unknown>, file: File) {
-    const job = await db.garmentFitting.findFirst({ where: attachable(id, lease) });
+    const job = await db.garmentFitting.findFirst({
+      where: attachable(id, lease), include: { garment: { select: { subcategory: true } } },
+    });
     if (!job) throw new WardrobeError("The fitting lease has expired.", 409);
     if (!result || result.profile !== job.profile || result.avatarVersion !== job.avatarVersion ||
         result.algorithmVersion !== job.algorithmVersion || typeof result.elapsedMs !== "number" ||
@@ -227,8 +229,10 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       throw new WardrobeError("The fitting result does not match this job.", 422);
     }
     const resolved = result.resolvedProfile ?? job.profile;
+    const strappedCorset = job.profile === "strapless" && /corset/i.test(job.garment.subcategory ?? "") &&
+      result.landmarkMethod === "silhouette" && (resolved === "camisole" || resolved === "tank");
     if (typeof resolved !== "string" || !Object.hasOwn(fittingRows, resolved) ||
-        (resolved !== job.profile && !(job.profile === "auto" && ["tee", "camisole", "tank", "strapless"].includes(resolved))
+        (resolved !== job.profile && !strappedCorset && !(job.profile === "auto" && ["tee", "camisole", "tank", "strapless"].includes(resolved))
           && !(job.profile === "tank" && resolved === "tee"))) {
       throw new WardrobeError("The resolved garment structure does not match this fitting job.", 422);
     }

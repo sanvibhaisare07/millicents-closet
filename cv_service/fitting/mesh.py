@@ -160,6 +160,18 @@ def build_mesh(shape: Shape, profile_name: str, plan: Proportions) -> Mesh:
             targets[name] = fitted_rows[index]
         sources, destinations = zip(*sorted(zip(sources, fitted_rows), key=lambda row: row[0][0, 1]))
 
+    pointed = False
+    if shape.contour:
+        # A V hem or two vest points rapidly narrow at the final rows.
+        # Follow the last full side seams with the mesh, leaving the
+        # actual alpha to describe the tips instead of widening them.
+        last_full = sources[-3]
+        if np.ptp(sources[-2][:, 0]) < .80*np.ptp(last_full[:, 0]):
+            pointed = True
+            sources = list(sources)
+            for index in (-2, -1):
+                sources[index] = pair(*last_full[:, 0], sources[index][0, 1])
+
     def expand(section: np.ndarray, padding: float) -> list[np.ndarray]:
         left, right = section
         return [left - (padding, 0), left, section.mean(axis=0), right, right + (padding, 0)]
@@ -172,7 +184,7 @@ def build_mesh(shape: Shape, profile_name: str, plan: Proportions) -> Mesh:
         for column in range(4):
             a = row * 5 + column
             triangles.extend(((a, a + 1, a + 5), (a + 1, a + 6, a + 5)))
-    for name in profile.optional:
+    for name in profile.optional + (("hem",) if pointed else ()):
         if name in shape.landmarks:
             targets[name] = np.array([project_node(node, source, target, triangles) for node in shape.landmarks[name]])
     return Mesh(source, target, triangles, shape.landmarks, targets, scale, proportions=plan)

@@ -186,6 +186,15 @@ try {
   assert.equal(lengthEdit.hints.manualLength, true);
   await fitting.finish(job.id, lengthEdit.lease, { ...result, profile: "tank", algorithmVersion: algorithm.versions.tank }, photo(overlay));
 
+  await repo.update(job.id, { subcategory: "Corset" });
+  assert.equal((await fitting.request(job.id)).profile, "strapless");
+  const corset = await fitting.claim();
+  const strapped = { ...result, profile: "strapless", algorithmVersion: algorithm.versions.strapless,
+    resolvedProfile: "tank", landmarkMethod: "silhouette" };
+  await assert.rejects(fitting.finish(job.id, corset.lease, { ...strapped, resolvedProfile: "tee" }, photo(overlay)), { status: 422 });
+  await fitting.finish(job.id, corset.lease, strapped, photo(overlay));
+  assert.equal((await fitting.status(job.id)).result.resolvedProfile, "tank");
+
   await repo.update(job.id, { subcategory: "Sweater", sleeveLength: "Long Sleeves" });
   assert.equal((await fitting.request(job.id)).status, "queued");
   const sleevedFit = await fitting.claim();

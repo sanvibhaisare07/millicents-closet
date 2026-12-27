@@ -38,6 +38,15 @@ def shirt(end, sleeve=0):
 
 
 class ProportionTests(unittest.TestCase):
+    def test_paired_corset_straps_and_pointed_hem_keep_their_shape(self):
+        mask = tank(175)
+        ImageDraw.Draw(mask).polygon([(51, 175), (148, 175), (100, 190)], 255)
+        result = fitted(mask, "strapless", {"subcategory": "Corset"})
+        self.assertEqual(result.metadata["resolvedProfile"], "tank")
+        self.assertIn("shoulder", result.metadata["targetLandmarks"])
+        self.assertLess(result.metadata["validation"]["maxAnisotropy"], 4.2)
+        self.assertFalse(result.metadata["validation"]["quality"]["review"])
+
     def test_diagonal_hem_keeps_the_bust_axis_and_slope_in_both_directions(self):
         mask = Image.new("L", (250, 310))
         ImageDraw.Draw(mask).polygon([(35, 20), (195, 20), (185, 115), (230, 274),

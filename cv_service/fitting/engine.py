@@ -195,11 +195,22 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
     coverage = (np.asarray(alpha) >= 128).mean()
     if not .015 < coverage < .995:
         raise FitError("The mask does not isolate a garment from its background. Reprocess the photo in Wardrobe.", "segmentation")
+    surface_profile = profile
+    if profile == "strapless" and correction is None and "corset" in str((hints or {}).get("subcategory")).lower():
+        # Corsets may have straps. Require actual paired shoulder bands
+        # and a neckline before choosing the strapped construction.
+        for candidate in ("camisole", "tank"):
+            try:
+                extract(alpha, candidate)
+            except FitError:
+                continue
+            surface_profile = candidate
+            break
     with fitting_stage("surface"):
         # Stored masks can predate the recognition guard.
         if possible_wearer(alpha):
             raise FitError("The cutout may include a person. Use a front view of the garment by itself.", "structure")
-        wearable = wearable_surface(cutout, profile, correction, hints)
+        wearable = wearable_surface(cutout, surface_profile, correction, hints)
         wearable.image, wearable.evidence["edges"] = clean_edges(wearable.image, cutout)
     front = wearable.image
     visible = ImageChops.subtract(front.getchannel("A"), wearable.interior)
@@ -210,7 +221,7 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         x = np.flatnonzero(solid.any(axis=0) & (top <= np.where(solid)[0].min()+.08*np.ptp(np.where(solid)[1])))
         if len(x) > 32:
             binding = band_height(front, x, top[x])
-    resolved, mesh = garment_mesh(visible, profile, correction, hints, binding)
+    resolved, mesh = garment_mesh(visible, surface_profile, correction, hints, binding)
     try:
         raw, fitted, hidden, validation, guides = render_checked(wearable, alpha, mesh)
         if correction is None and "neck exposure" in validation["quality"]["review"]:
