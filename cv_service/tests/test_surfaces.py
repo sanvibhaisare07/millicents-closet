@@ -48,6 +48,19 @@ class SurfaceTests(unittest.TestCase):
                 pixels[front:front+3, x, :3] = 28
         return Image.fromarray(pixels)
 
+    def test_compact_inner_tag_on_a_spread_shirt_needs_a_scooped_rim(self):
+        pixels = np.zeros((220, 360, 4), dtype=np.uint8)
+        shoulders = {"shoulder": np.array([[30., 25.], [330., 25.]])}
+        for scoop in (False, True):
+            for x in range(360):
+                start = 12 + (round(10*max(0, 1-((x-180)/62)**2)) if scoop else 0)
+                pixels[:start, x] = 0
+                pixels[start:, x] = [35, 32, 30, 255]
+            pixels[40:56, 169:191, :3] = 220
+            front, rear = front_surface(Image.fromarray(pixels), "tee", shoulders)
+            self.assertEqual(rear.getpixel((180, 45)), 255 if scoop else 0)
+            self.assertEqual(front.getpixel((180, 90))[3], 255)
+
     def test_two_curves_keep_front_rim_and_original(self):
         photo = self.collar()
         front, rear = front_surface(photo, "tee", self.shoulders)

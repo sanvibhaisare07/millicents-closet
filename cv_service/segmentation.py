@@ -128,7 +128,9 @@ def clear_sleeve_gaps(photo: Image.Image, matte: np.ndarray) -> np.ndarray:
     rows = np.flatnonzero(solid.any(axis=1))
     cols = np.flatnonzero(solid.any(axis=0))
     h, w = len(rows), len(cols)
-    if min(h, w) < 50 or not .65 < h/w < 1.35:
+    # Restrict this step to compact silhouettes. Taller hanging sleeves
+    # already use their own edge cleanup when deriving the wearable.
+    if min(h, w) < 50 or not .65 < h/w <= .93:
         return matte
     l, t = cols[0], rows[0]
     box = np.s_[t:rows[-1]+1, l:cols[-1]+1]

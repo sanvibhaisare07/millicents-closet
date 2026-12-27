@@ -352,7 +352,9 @@ def front_surface(cutout, family, landmarks):
     if family == "tee" and not rear.getbbox() and "shoulder" in landmarks:
         vee = _v_seam(cutout, landmarks["shoulder"])
         label = _tagged_collar(cutout, landmarks["shoulder"])
-        if label is None and landmarks.get("hanging"):
+        # A flat lay can expose its inner tag with either spread or
+        # hanging sleeves. Require the same bilateral scoop evidence.
+        if label is None:
             label = _inner_label(cutout, landmarks["shoulder"])
         if vee is not None:
             rear = vee
