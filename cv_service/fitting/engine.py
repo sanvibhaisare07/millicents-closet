@@ -12,6 +12,7 @@ from ..structure import describe_mask
 from ..config import OUTPUT_EDGE
 from ..images import png_bytes
 from ..segmentation import isolated_surface, possible_wearer, shoulder_structure
+from .contours import upper_kind, upper_mesh
 from .edges import clean_edges
 from .wearable import Wearable, wearable_surface
 from .occlusion import band_height, composition_guides, conceal_returns, quality_gates
@@ -198,6 +199,8 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         raise FitError("The mask does not isolate a garment from its background. Reprocess the photo in Wardrobe.", "segmentation")
     if profile in DRESSES and correction is None:
         cutout.putalpha(isolated_surface(alpha))
+    panel = upper_kind(alpha) if correction is None and profile in {
+        "tee", "camisole", "auto", "strapless", "tank", "off-shoulder", "asymmetric"} else None
     surface_profile = profile
     if profile == "strapless" and correction is None and "corset" in str((hints or {}).get("subcategory")).lower():
         # Corsets may have straps. Require actual paired shoulder bands
@@ -211,9 +214,9 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
             break
     with fitting_stage("surface"):
         # Stored masks can predate the recognition guard.
-        if possible_wearer(alpha):
+        if possible_wearer(alpha) or ((hints or {}).get("verifyCollar") and panel not in {"halter", "neck band"}):
             raise FitError("The cutout may include a person. Use a front view of the garment by itself.", "structure")
-        wearable = wearable_surface(cutout, surface_profile, correction, hints)
+        wearable = wearable_surface(cutout, "panel" if panel else surface_profile, correction, hints)
         wearable.image, wearable.evidence["edges"] = clean_edges(wearable.image, cutout)
     front = wearable.image
     visible = ImageChops.subtract(front.getchannel("A"), wearable.interior)
@@ -224,10 +227,13 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         x = np.flatnonzero(solid.any(axis=0) & (top <= np.where(solid)[0].min()+.08*np.ptp(np.where(solid)[1])))
         if len(x) > 32:
             binding = band_height(front, x, top[x])
-    resolved, mesh = garment_mesh(visible, surface_profile, correction, hints, binding)
+    if panel:
+        resolved, mesh = profile, upper_mesh(visible, panel)
+    else:
+        resolved, mesh = garment_mesh(visible, surface_profile, correction, hints, binding)
     try:
         raw, fitted, hidden, validation, guides = render_checked(wearable, alpha, mesh)
-        if correction is None and "neck exposure" in validation["quality"]["review"]:
+        if correction is None and mesh.proportions and "neck exposure" in validation["quality"]["review"]:
             trial = reseat_neck(mesh, validation["coverage"]["centerNeckY"])
             if trial is not None:
                 attempt = {"rule": "neck exposure", "accepted": False}
@@ -268,7 +274,14 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         metadata["measurements"] = mesh.proportions.measurements
     if mesh.lower:
         metadata.update(mesh.lower)
-    if profile == "asymmetric":
+    if mesh.panel_kind:
+        metadata["panelKind"] = mesh.panel_kind
+        metadata["detailPixels"] = anatomical_details(front, mesh)
+        metadata["structure"] = {"family": mesh.panel_kind, "category": "Tops",
+                                 "subcategory": (hints or {}).get("subcategory"),
+                                 "targetHemY": int(validation["alphaBounds"][3]),
+                                 "fit": (hints or {}).get("fit")}
+    if profile == "asymmetric" or mesh.panel_kind == "one shoulder":
         neck = mesh.target_landmarks["neckline"]
         midpoint = neck[:, 0].mean()
         center = AVATAR["landmarks"]["waistCenter"][0]*AVATAR_SIZE[0]

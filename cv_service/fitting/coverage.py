@@ -135,6 +135,28 @@ def inspect_support(image, mesh, guides):
     alpha = np.asarray(image.getchannel("A")) >= 128
     marks = mesh.target_landmarks
     review, checks = [], {}
+    if mesh.panel_kind:
+        cx = round(body["waistCenter"][0])
+        for key in ("bustCenter", "underbust", "waistCenter"):
+            y = round(body[key][1])
+            left, right = np.rint(torso_extent(y)).astype(int)
+            portion = float(alpha[y-3:y+4, left+8:right-8].mean())
+            checks[key] = round(portion, 3)
+            if portion < .55:
+                raise FitError("A bodice panel misses the calibrated torso.")
+            if portion < .92:
+                review.append(key+" gap")
+        if "shoulder" in marks:
+            contact = [bool(alpha[y-15:y+16, x-14:x+15].any()) for x,y in np.rint(marks["shoulder"]).astype(int)]
+            checks["shoulderContact"] = contact
+            if not any(contact):
+                raise FitError("Neither shoulder support touches the cloth.")
+            if not all(contact):
+                review.append("shoulder contact")
+        neck = int(np.median(alpha[:,cx-15:cx+16].argmax(axis=0)))
+        checks["centerNeckY"] = neck
+        if neck > body["armpitLeft"][1]:
+            review.append("low centre neckline")
     if "waistEdge" in guides:
         top = np.array(guides["waistEdge"])*image.size
         nominal = mesh.lower["structure"]["targetWaistY"]

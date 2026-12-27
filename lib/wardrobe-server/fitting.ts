@@ -66,7 +66,13 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     }
     const attributes = garment.attributes as GarmentAnalysis["attributes"] | null;
     const prediction = garment.prediction as GarmentAnalysis["prediction"] | null;
+    // Older masks sometimes treated a plain knit collar as a head.
+    // The worker must positively identify the collar before fitting.
+    const verifyCollar = !!prediction?.containsWearer && !prediction.reviewReason &&
+      garment.category === "Tops" && garment.subcategory === "Tank Top" &&
+      (garment.modelInfo as { recognition?: string } | null)?.recognition === "millicent-5.2";
     const hints = {
+      verifyCollar,
       recognition: prediction ? {
         review: prediction.reviewReason,
         candidates: prediction.scores?.slice(0, 2),
@@ -102,7 +108,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       return { state: { status: "unavailable", profile, failureKind: "segmentation",
         message: "The cutout or mask is missing. Reprocess this photo in Wardrobe." } as FittingStatus };
     }
-    if (prediction?.containsWearer || message?.includes("person wearing") || message?.includes("distinct foreground") ||
+    if ((prediction?.containsWearer && !verifyCollar) || message?.includes("person wearing") || message?.includes("distinct foreground") ||
         message?.includes("multiple garments") || message?.includes("unsupported object")) {
       return { state: { status: "unavailable", profile, failureKind: "structure",
         message: "Try a front-facing photo of one garment by itself." } as FittingStatus };
@@ -236,7 +242,16 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
           && !(job.profile === "tank" && resolved === "tee"))) {
       throw new WardrobeError("The resolved garment structure does not match this fitting job.", 422);
     }
-    const required = fittingRows[resolved as GarmentFitProfile];
+    let required: readonly string[] = fittingRows[resolved as GarmentFitProfile];
+    if (result.panelKind !== undefined) {
+      if (result.landmarkMethod !== "silhouette" || resolved !== job.profile ||
+          !["tee", "camisole", "auto", "strapless", "tank", "off-shoulder", "asymmetric"].includes(resolved) ||
+          !["structured corset", "neck band", "halter", "one shoulder", "off shoulder", "cold shoulder", "peplum"].includes(String(result.panelKind))) {
+        throw new WardrobeError("Unexpected bodice construction for this fitting job.", 422);
+      }
+      required = [...fittingRows.strapless, "underbust",
+        ...(["cold shoulder", "peplum"].includes(String(result.panelKind)) ? ["shoulder"] : [])];
+    }
     landmarkRows(result.sourceLandmarks, required, true);
     landmarkRows(result.targetLandmarks, required, true);
     const { bytes, format, width, height } = await validateImage(file);

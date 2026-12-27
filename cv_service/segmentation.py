@@ -249,6 +249,12 @@ def possible_wearer(mask: Image.Image) -> bool:
     h, w = shape.shape
     if w < 16 or h < 1.55*w:
         return False
+    # A continuous expanding knit collar over a solid waist and level
+    # band is not a separated head. Independent classifier vetoes remain.
+    if h < 2*w and shape[round(.93*h):round(.97*h)].mean() > .8:
+        from .structure import features
+        if features(mask).get("shoulder") in {"neck band", "halter"}:
+            return False
     # Measure the span as well as occupancy so two thin straps, deep V
     # necks and open hood outlines cannot count as a head.
     cap = shape[round(.10*w):round(.30*w)]

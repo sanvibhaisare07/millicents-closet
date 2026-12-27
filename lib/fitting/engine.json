@@ -1,6 +1,6 @@
 {
   "versions": {
-    "asymmetric": "natural-v9",
+    "asymmetric": "natural-v11",
     "outer": "outer-v6",
     "open": "outer-v6",
     "vest": "outer-v6",
@@ -21,11 +21,11 @@
     "midi": "natural-v9",
     "maxi": "natural-v9",
     "flared-skirt": "natural-v9",
-    "auto": "natural-v10",
-    "camisole": "natural-v9",
-    "tank": "natural-v10",
-    "strapless": "natural-v9",
-    "tee": "natural-v10",
-    "off-shoulder": "natural-v9"
+    "auto": "natural-v11",
+    "camisole": "natural-v11",
+    "tank": "natural-v11",
+    "strapless": "natural-v11",
+    "tee": "natural-v11",
+    "off-shoulder": "natural-v11"
   }
 }

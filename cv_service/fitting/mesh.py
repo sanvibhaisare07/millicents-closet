@@ -23,6 +23,7 @@ class Mesh:
     coverage: str = "upper"
     proportions: Proportions | None = None
     lower: dict | None = None
+    panel_kind: str | None = None
 
 
 def pair(left: float, right: float, y: float) -> np.ndarray:
@@ -219,7 +220,7 @@ def bilinear(pixels: np.ndarray, xy: np.ndarray) -> np.ndarray:
 def fitting_image(cutout: Image.Image, mesh: Mesh, *, interior=None, projected=None) -> tuple[Image.Image, dict]:
     width, height = AVATAR_SIZE
     coverage = {}
-    if mesh.region_lengths or mesh.coverage != "upper":
+    if mesh.panel_kind or mesh.region_lengths or mesh.coverage != "upper":
         sampled = Image.new("1", cutout.size)
         draw = ImageDraw.Draw(sampled)
         for triangle in mesh.triangles:

@@ -109,7 +109,11 @@ def evaluate(data, output, photos, baseline=None, reviews=None, reuse=False):
         row["segmentation"] = (row.get("models") or row.get("modelInfo") or {}).get("segmentation")
         start = perf_counter()
         try:
-            if row["processingStatus"] == "completed" and prediction.get("containsWearer"):
+            verify = (not prediction.get("reviewReason") and row.get("category") == "Tops"
+                      and row.get("subcategory") == "Tank Top"
+                      and (row.get("modelInfo") or {}).get("recognition") == "millicent-5.2"
+                      and bool(prediction.get("containsWearer")))
+            if row["processingStatus"] == "completed" and prediction.get("containsWearer") and not verify:
                 raise FitError("The cutout may include a person. Use a garment-only photo.", "surface")
             if row["processingStatus"] != "completed":
                 raise FitError(row.get("error") or row.get("processingError") or prediction.get("reviewReason")
@@ -118,7 +122,7 @@ def evaluate(data, output, photos, baseline=None, reviews=None, reuse=False):
             if not profile:
                 raise FitError("No matching profile", "structure")
             result = fit_garment((directory / "processed.png").read_bytes(), (directory / "mask.png").read_bytes(),
-                                 profile, hints=fitting_hints(row))
+                                 profile, hints={**fitting_hints(row), "verifyCollar": verify})
             result.wearable.image.save(directory / "wearable.png")
             result.image.save(directory / "fitted.png")
             avatar_preview(result.image).save(directory / "preview.png")

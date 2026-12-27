@@ -62,7 +62,7 @@ def composition_guides(image, mesh):
         stations = np.linspace(0, len(x)-1, 25).round().astype(int)
         return {"waistbandHeightPixels": band_height(image, x, top),
                 "waistEdge": [[round(float(x[i]/w), 6), round(float(top[i]/h), 6)] for i in stations]}
-    if mesh.proportions:
+    if mesh.proportions or (mesh.panel_kind and mesh.coverage == "upper"):
         hem = mesh.target_landmarks["hem"]
         # Keep sleeves outside the tuck region, even on a long pullover.
         pad = .018*w
@@ -78,7 +78,7 @@ def composition_guides(image, mesh):
             if len(left) and len(right) and right[0]-left[-1] > .18*w:
                 traces.append([round(y/h, 6), round((int(left[-1])+1)/w, 6), round(int(right[0])/w, 6)])
         guide["waistCoverage"] = traces
-        if mesh.proportions.structure.get("sleeveLayout") == "hanging":
+        if mesh.proportions and mesh.proportions.structure.get("sleeveLayout") == "hanging":
             # Keep the wrist and sleeve on the foreground side of a tuck.
             guide["sleeveBoundary"] = [
                 (mesh.target_landmarks[key]/AVATAR_SIZE).round(6).tolist()
