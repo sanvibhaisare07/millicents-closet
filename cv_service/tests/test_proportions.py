@@ -38,6 +38,21 @@ def shirt(end, sleeve=0):
 
 
 class ProportionTests(unittest.TestCase):
+    def test_diagonal_hem_keeps_the_bust_axis_and_slope_in_both_directions(self):
+        mask = Image.new("L", (250, 310))
+        ImageDraw.Draw(mask).polygon([(35, 20), (195, 20), (185, 115), (230, 274),
+                                      (203, 275), (27, 173), (45, 110)], 255)
+        for source in (mask, ImageOps.mirror(mask)):
+            result = fitted(source, "strapless")
+            self.assertEqual(result.metadata["structure"]["hemShape"], "asymmetric")
+            coverage = result.metadata["validation"]["coverage"]
+            self.assertLess(abs(coverage["hemError"]), 3)
+            self.assertFalse(coverage["review"])
+            # An inverted slope must still fail the comparison.
+            flipped = ImageOps.mirror(result.image)
+            review = inspect_coverage(result.wearable.image, flipped, result.mesh)["review"]
+            self.assertIn("hem tilt", review)
+
     def test_six_rendered_shirts_keep_their_hems_in_the_requested_bands(self):
         for end, (name, (start, stop)) in zip((100, 117, 134, 160, 200, 265), length_ranges().items(), strict=True):
             with self.subTest(length=name):

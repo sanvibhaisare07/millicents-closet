@@ -110,9 +110,11 @@ def row_targets(shape: Shape, profile_name: str, plan: Proportions) -> tuple[dic
             if plan.structure["construction"] in ("structured", "flared"):
                 blend *= .3
             width = width * (1 - blend) + (body_right - body_left) * profile.ease * blend
-            if plan.structure["hemShape"] == "asymmetric" and name == "hem":
-                # A diagonal hem can finish on one side. Keep the tip in
-                # its original lateral position instead of widening it.
+            if plan.structure["hemShape"] == "asymmetric" and (
+                    name == "hem" or (profile_name == "strapless" and y > source_bust_y)):
+                # Below the bust a diagonal cut progressively loses one
+                # side. Keep the bust axis fixed through *all* those rows.
+                # Recentering the remaining cloth displaces the front hem.
                 targets[name] = pair(*(centre + (section[:, 0] - rows["bust"][:, 0].mean()) * scale), target_y)
                 continue
             if target_y >= body["waistCenter"][1]:

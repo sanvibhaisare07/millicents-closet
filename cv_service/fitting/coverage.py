@@ -88,12 +88,29 @@ def inspect_coverage(source, fitted, mesh):
     delta = edge - plan.target
     # Compare curvature over the same fraction of the hem as in the source.
     hem = rows["hem"]
-    offsets = np.linspace(-.38, .38, 41) * np.ptp(hem[:, 0])
-    samples = np.rint(hem[:, 0].mean() + np.r_[offsets[:8], offsets[-8:]]).astype(int)
+    sample_width, sample_center = np.ptp(hem[:, 0]), hem[:, 0].mean()
+    vertical = mesh.scale
+    diagonal = family == "strapless" and plan.structure["hemShape"] == "asymmetric"
+    if diagonal:
+        # Match the same source columns used by measure(). The narrow
+        # bottom tip alone has no counterpart on the opposite side.
+        sample_center = rows["bust"][:, 0].mean()
+        sample_width = mesh.scale * max(plan.measurements["hemWidth"], plan.measurements["bustWidth"])
+        vertical = (plan.target-rows["bust"][0, 1]) / (plan.edge-mesh.source_landmarks["bust"][0, 1])
+    offsets = np.linspace(-.38, .38, 41) * sample_width
+    samples = np.rint(sample_center + np.r_[offsets[:8], offsets[-8:]]).astype(int)
     sides = alpha[:, np.clip(samples, 0, alpha.shape[1]-1)]
     sides = sides[:, sides.any(axis=0)]
     curve = float(edge - np.median(len(band)-1-np.argmax(sides[::-1], axis=0))) if sides.size else None
-    if curve is not None and abs(curve - mesh.scale * plan.measurements["hemCurve"]) > 35:
+    if diagonal:
+        if sides.shape[1] != len(samples):
+            warnings.append("missing hem edge")
+        else:
+            ends = len(band)-1-np.argmax(sides[::-1], axis=0)
+            tilt = np.median(ends[-8:])-np.median(ends[:8])
+            if abs(tilt-vertical*plan.measurements["hemTilt"]) > 35:
+                warnings.append("hem tilt")
+    if curve is not None and abs(curve - vertical * plan.measurements["hemCurve"]) > 35:
         warnings.append("hem curvature")
     if abs(delta) > 18:
         warnings.append("hem displacement")

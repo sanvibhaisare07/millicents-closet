@@ -36,3 +36,7 @@ On near-uniform backdrops, a high-contrast torso and two bottom-connected gaps b
 ## C2. Recognition before fitting
 
 Paired long sleeves can resolve an uncertain top. A crew-neck tee needs two measured sleeves and matching class evidence to override a strapless suggestion. A false on-body decision on skinny jeans is reconsidered only with agreement across views, a continuous waistband, visible margins, symmetric separated legs and aligned flat cuffs. Focused original-photo checks recovered the tee, sweater, long-sleeved top and jeans and retained a genuine strapless example and a wearer rejection. No wardrobe labels were overwritten. Reprocess to apply changed extraction or rerun recognition on an intact stored mask.
+
+## C3. Diagonal hem placement
+
+A diagonal cut previously moved the waist centre towards the shrinking section of fabric, then measured the sides relative to the narrow terminal tip. In the strapless profile the bust axis now stays fixed through the lower rows. Validation compares corresponding source columns and checks the direction and amount of tilt independently. On the historical confirmed strapless example, centre error fell from +32.9 to −0.1 avatar pixels. Both orientations and a deliberately reversed slope are tested. Fresh recognition still asks whether this item is a skirt. No automatic profile override is applied.
