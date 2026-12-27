@@ -144,21 +144,28 @@ def clear_sleeve_gaps(photo: Image.Image, matte: np.ndarray) -> np.ndarray:
     distance = np.linalg.norm(rgb[box].astype(np.float32)-bg, axis=2)
     torso = distance[round(.42*h):round(.68*h), round(.3*w):round(.7*w)]
     contrast = np.median(torso)
-    if contrast < 85:
-        return matte
-    threshold = min(.34*contrast, 82)
+    faint = contrast < 85
+    if faint:
+        # On a pale full-length garment require a stable backdrop,
+        # visible central hem and stronger seam shadows on both sides.
+        hem = distance[round(.89*h):round(.94*h), round(.4*w):round(.6*w)]
+        if noise > 6 or contrast < 3*noise or np.median(hem) < .5*contrast:
+            return matte
+        threshold = min(.5*contrast, 10)
+    else:
+        threshold = min(.34*contrast, 82)
     # Restrict edits to background connected to the bottom edge. Do not
     # cut through enclosed prints, highlights, straps or pale fabric.
     gap = np.minimum.accumulate(((distance < threshold) | ~patch)[::-1], axis=0)[::-1]
     gap[:round(.32*h)] = False
-    cloth = (distance > 2*threshold) & patch
+    cloth = (distance > (3 if faint else 2)*threshold) & patch
     for side, fabric in ((gap, cloth), (gap[:, ::-1], cloth[:, ::-1])):
         band = np.s_[round(.50*h):round(.91*h), :w//2]
         between = side[band] & np.maximum.accumulate(fabric[band], axis=1)
         between &= np.maximum.accumulate(fabric[band][:, ::-1], axis=1)[:, ::-1]
         if (between.sum(axis=1) >= max(2, .02*w)).sum() < .04*h:
             return matte
-    if (gap & patch).sum() < .03*h*w:
+    if (gap & patch).sum() < (.012 if faint else .03)*h*w:
         return matte
     result = matte.copy()
     result[box][gap] = np.minimum(result[box][gap], np.rint(255*(distance[gap]/threshold)**2))

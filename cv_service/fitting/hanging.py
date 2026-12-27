@@ -34,10 +34,18 @@ def outline(alpha, off=False):
     if not .62*h < hem <= h:
         return
     if h <= .93*w:
-        # A wide silhouette is only a hanging layout if the torso
-        # stops above both isolated cuffs, with no cloth between them.
+        # A wide silhouette requires two distinct cuff ends.
         ends_row = patch[round((hem+h)/2)]
-        if hem > .90*h or ends_row[round(.34*w):round(.66*w)].any():
+        if hem > .90*h:
+            # A shirt hem can reach the cuffs. Require clear gaps
+            # separating the centre and both sleeve ends above the hem.
+            for side in (patch, patch[:, ::-1]):
+                zone = side[round(.84*h):round(.94*h)]
+                separated = ((~zone[:, round(.14*w):round(.32*w)]).any(axis=1)
+                             & zone[:, :round(.14*w)].any(axis=1) & zone[:, w//2])
+                if separated.mean() < .65:
+                    return
+        elif ends_row[round(.34*w):round(.66*w)].any():
             return
     elif alpha.height-b-1 < 2:
         return

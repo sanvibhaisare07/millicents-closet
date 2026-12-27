@@ -53,7 +53,8 @@ class RegressionTests(unittest.TestCase):
                          "Install the local vision models to run original-photo regressions")
     def test_small_originals_survive_recognition_and_studio_profile_routing(self):
         assets = ROOT/"assets/millicents-closet-assets/clothing/thumbnails"
-        names = ("striped-tee", "cream-puff-sleeve", "brown-corset", "beige-waistcoat", "argyle-sweater")
+        names = ("striped-tee", "cream-puff-sleeve", "brown-corset", "beige-waistcoat", "argyle-sweater",
+                 "white-shirt")
         with TemporaryDirectory() as tmp:
             out = Path(tmp)/"run"
             evaluate(Path(tmp), out, [assets/(name+".png") for name in names])
