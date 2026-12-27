@@ -55,7 +55,7 @@ class RegressionTests(unittest.TestCase):
             if raw == b"empty":
                 raise ExtractionError("mask")
             return ProcessedGarment(
-                result={"prediction": {"category": "Tops", "subcategory": "Tank Top",
+                result={"prediction": {"category": "Tops", "subcategory": "Tank Top", "containsWearer": raw == b"person",
                                        "reviewReason": "Review" if raw == b"ambiguous" else None}},
                 processed=source(mask), mask=png_bytes(mask), thumbnail=source(mask))
         with TemporaryDirectory() as tmp, patch("cv_service.fitting.evaluate.GarmentPipeline") as model:
@@ -63,16 +63,17 @@ class RegressionTests(unittest.TestCase):
             data = Path(tmp)
             folder = data/"photos"
             folder.mkdir()
-            for i, item in enumerate([b"missing", b"empty", b"ambiguous", source(mask), source(mask)]):
+            for i, item in enumerate([b"missing", b"empty", b"ambiguous", b"person", source(mask), source(mask)]):
                 (folder/f"{i}.JPG").write_bytes(item)
             files = discover(data, [folder], False)
-            self.assertEqual(len(files), 5)
+            self.assertEqual(len(files), 6)
             evaluate(data, data/"before", files)
             rows = json.loads((data/"before/results.json").read_text())
             self.assertEqual([r["outcome"] for r in rows], [
-                "Processing failed", "Segmentation failed", "Recognition failed", "Automated validation passed"])
+                "Processing failed", "Segmentation failed", "Recognition failed",
+                "Surface extraction failed", "Automated validation passed"])
             self.assertEqual(len(rows[-1]["aliases"]), 1)
             evaluate(data, data/"after", files[-1:], data/"before", reuse=True)
-            self.assertEqual(model.return_value.process.call_count, 4)
+            self.assertEqual(model.return_value.process.call_count, 5)
             self.assertIn("before-view.png", (data/"after/index.html").read_text())
             self.assertFalse((data/"wardrobe.sqlite").exists())

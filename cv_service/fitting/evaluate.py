@@ -109,11 +109,12 @@ def evaluate(data, output, photos, baseline=None, reviews=None, reuse=False):
         row["segmentation"] = (row.get("models") or row.get("modelInfo") or {}).get("segmentation")
         start = perf_counter()
         try:
-            if row["processingStatus"] != "completed" or prediction.get("containsWearer"):
+            if row["processingStatus"] == "completed" and prediction.get("containsWearer"):
+                raise FitError("The cutout may include a person. Use a garment-only photo.", "surface")
+            if row["processingStatus"] != "completed":
                 raise FitError(row.get("error") or row.get("processingError") or prediction.get("reviewReason")
-                               or ("The cutout may include a person. Use a garment-only photo." if prediction.get("containsWearer")
-                                   else "Review required"), row.get("stage") or ("processing" if row["processingStatus"] != "needs_review"
-                               and not prediction.get("containsWearer") else "recognition"))
+                               or "Review required", row.get("stage") or (
+                                   "recognition" if row["processingStatus"] == "needs_review" else "processing"))
             if not profile:
                 raise FitError("No matching profile", "structure")
             result = fit_garment((directory / "processed.png").read_bytes(), (directory / "mask.png").read_bytes(),

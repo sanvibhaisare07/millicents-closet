@@ -146,10 +146,6 @@ class GarmentClassifier:
                 and all(label == "Jeans" for label, _ in view_subtypes.values())
                 and isolated_trousers(cutout.getchannel("A"))):
             diagnostics["containsWearer"] = False
-        if possible_wearer(cutout.getchannel("A")):
-            diagnostics["containsWearer"] = True
-            if reason in (None, CATEGORY_REVIEW) and not (views_agree and category in {"Bottoms", "Outerwear"}):
-                reason = FOREGROUND_REVIEW
         wearing = diagnostics["containsWearer"]
         if separate_foregrounds and reason in (None, CATEGORY_REVIEW):
             reason = "More than one distinct foreground was detected. Check that the photo contains one garment."
@@ -184,6 +180,11 @@ class GarmentClassifier:
         fine_scores = subtypes[:3]
         if subcategory and subcategory not in dict(fine_scores):
             fine_scores = [*fine_scores, (subcategory, dict(subtypes)[subcategory])]
+        # The shape check concerns the surface, not the catalogue label.
+        # Preserve any category review, and never use the person's pixels
+        # for palette, attribute analysis or fitting.
+        if possible_wearer(cutout.getchannel("A")):
+            diagnostics["containsWearer"] = wearing = True
         prediction = {
             "category": category,
             "subcategory": subcategory,
