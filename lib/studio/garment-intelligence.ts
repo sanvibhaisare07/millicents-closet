@@ -87,7 +87,9 @@ export function garmentIntelligence(id: string, stored: GarmentInput, analysis: 
   const detail: Source = flags.categoryManual ? "user" : same && p.subcategory === subcategory ?
     p.subtypeSource ?? (p.scores.some(s => s.label === subcategory) ? "model" : "imported") : "imported";
   const subtypeScore = detail === "model" ? p?.scores.find(s => s.label === subcategory)?.similarity : undefined;
-  const attrs = usable ? analysis.attributes : undefined;
+  // An inference about a different garment category can conflict with a
+  // correction. Keep the raw prediction for inspection and the colour samples.
+  const attrs = same ? analysis.attributes : undefined;
   const palette = p?.containsWearer ? undefined : analysis.palette;
   const names = [...new Set(palette?.map(c => c.name))];
   const primary = stored.colour ?? names[0];
@@ -105,9 +107,12 @@ export function garmentIntelligence(id: string, stored: GarmentInput, analysis: 
   const upper = category && category !== "Bottoms";
   const legged = category === "Bottoms" || (category === "Dresses" && /jumpsuit|romper|overall/i.test(subcategory ?? ""));
   const straps = category === "Tops" || category === "Dresses";
-  const front = attribute("outerwearClosure");
-  const open = attribute("construction") ?? (front && /open|closed/i.test(front.value) ? front : null);
+  const front = category === "Outerwear" ? attribute("outerwearClosure") : null;
+  const open = upper ? attribute("construction") ?? (front && /open|closed/i.test(front.value) ? front : null) : null;
   const sleeveType = upper ? attribute("observedSleeve", stored.sleeveType) ?? attribute("sleeveType") : null;
+  const length = upper ? attribute("sleeveLength", stored.sleeveLength) : null;
+  const sleeveless = sleeveType?.value.toLowerCase() === "sleeveless";
+  const hasSleeves = !sleeveless && (sleeveType || (length && length.value.toLowerCase() !== "sleeveless"));
   return {
     id, schemaVersion: "7.1", analysisVersion: analysis.models?.recognition ?? null,
     category: fact(category, source, source === "model" ? margin ?? undefined : undefined, "margin"),
@@ -122,8 +127,8 @@ export function garmentIntelligence(id: string, stored: GarmentInput, analysis: 
       pattern: attribute("pattern", stored.pattern),
       neckline: upper ? attribute("observedNeckline", stored.neckline) ?? attribute("neckline") : null,
       sleeveType,
-      sleeveLength: upper && sleeveType?.value.toLowerCase() !== "sleeveless" ? attribute("sleeveLength", stored.sleeveLength) : null,
-      straps: straps ? attribute("strapType") : null,
+      sleeveLength: sleeveless ? null : length,
+      straps: straps && !hasSleeves ? attribute("strapType") : null,
       shoulderConstruction: upper ? attribute("shoulderConstruction") : null,
       torsoConstruction: upper ? attribute("torsoConstruction") : null,
       garmentLength: attribute("garmentLength", stored.garmentLength),

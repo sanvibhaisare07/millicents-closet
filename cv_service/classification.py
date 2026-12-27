@@ -242,7 +242,8 @@ class GarmentClassifier:
                 attributes["trim"] = {"value": "Lace Trim", "kind": "observable", "similarity": round(trim_scores[0][0][1], 5)}
         if shoulders and (has_neckline_evidence or (category == "Dresses" and shoulders != "Strapless")):
             score = float(np.max(self.vectors[("strapType", shoulders)] @ fine))
-            attributes["strapType"] = {"value": shoulders, "kind": "observable", "similarity": round(score, 5)}
+            attributes["strapType"] = {"value": shoulders, "kind": "observable",
+                                       "source": "geometry", "similarity": round(score, 5)}
         return prediction, attributes
 
     def short_sleeve_detail(self, prediction, mask, embeddings, attributes):

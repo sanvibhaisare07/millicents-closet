@@ -116,3 +116,26 @@ test("open and closed layers have different possible roles and styling stays inf
   result.attributes.warmth.kind = "observable";
   assert.throws(() => parseVisionResult(result), WardrobeError);
 });
+
+test("category corrections exclude stale attributes and retain independent evidence", () => {
+  const analysis = {
+    prediction: { category: "Tops", subcategory: "Blouse", scores: [], reviewReason: null },
+    palette: [{ name: "Sage", hex: "#9BA68D", proportion: 1 }],
+    attributes: {
+      construction: { kind: "observable", value: "Open front" },
+      sleeveType: { kind: "observable", value: "Puff Sleeve" },
+      strapType: { kind: "observable", value: "Wide Shoulder Straps" },
+      style: { kind: "inferred", value: "Romantic" },
+    },
+  };
+  const original = garmentIntelligence("a", { name: "Top", category: "Tops" }, analysis, {});
+  assert.equal(original.appearance.straps, null);
+  const corrected = garmentIntelligence("a", {
+    name: "Skirt", category: "Bottoms", subcategory: "Midi Skirt", pattern: "Striped",
+  }, analysis, { categoryManual: true });
+  assert.equal(corrected.category.source, "user");
+  assert.equal(corrected.appearance.primaryColour.value, "Sage");
+  assert.equal(corrected.appearance.pattern.source, "user");
+  assert.equal(corrected.appearance.construction, null);
+  assert.equal(corrected.styling.styleTags, null);
+});
