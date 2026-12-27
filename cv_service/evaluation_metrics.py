@@ -2,8 +2,20 @@
 from .labels import CATEGORIES
 
 
+def _strong_rank(prediction, *, subtype=False):
+    """Diagnostic only. Twice the default margin, with a matching winning label."""
+    scores = prediction.get("scores") or []
+    offset = len(CATEGORIES) if subtype else 0
+    pair = scores[offset:offset+2]
+    chosen = prediction.get("subcategory" if subtype else "category")
+    return bool(chosen and len(pair) == 2 and pair[0]["label"] == chosen and
+                round(pair[0]["similarity"] - pair[1]["similarity"], 5) >= (.020 if subtype else .032))
+
+
 def recognition_metrics(rows: list[dict], *, include_splits=True) -> dict:
     """Count abstentions as misses. A CLIP rank is not a calibrated probability."""
+    strong = {"broad": [0, 0], "subtype": [0, 0]}
+    named = wrong_named = 0
     by_type = {}
     category_totals = {k: {"broad": [0, 0], "subtype": [0, 0], "colour": [0, 0],
                            "review": 0, "unknownSubtype": 0} for k in CATEGORIES}
@@ -24,6 +36,9 @@ def recognition_metrics(rows: list[dict], *, include_splits=True) -> dict:
         if not rejected:
             accepted += 1
             unknown_subtype += not prediction.get("subcategory")
+            if decision != "review" and _strong_rank(prediction):
+                strong["broad"][1] += 1
+                strong["broad"][0] += actual != expected
         if decision == "review":
             ambiguous += 1
             rejected_ambiguous += rejected
@@ -45,6 +60,13 @@ def recognition_metrics(rows: list[dict], *, include_splits=True) -> dict:
             wrong_confident += not rejected and actual != expected
             if row.get("subcategory"):
                 detail = "Review" if rejected else prediction.get("subcategory") or "Unknown"
+                if not rejected and prediction.get("subcategory"):
+                    wrong = actual != expected or detail != row["subcategory"]
+                    named += 1
+                    wrong_named += wrong
+                    if _strong_rank(prediction, subtype=True):
+                        strong["subtype"][1] += 1
+                        strong["subtype"][0] += wrong
                 counts = by_type.setdefault(row["subcategory"], {})
                 counts[detail] = counts.get(detail, 0) + 1
                 bucket["subtype"][1] += 1
@@ -65,6 +87,7 @@ def recognition_metrics(rows: list[dict], *, include_splits=True) -> dict:
         for name in sorted({r["split"] for r in rows if r.get("split")}):
             splits[name] = recognition_metrics([r for r in rows if r.get("split") == name], include_splits=False)
     return {
+        "wrongHighMargin": strong, "wrongNamedSubtype": [wrong_named, named],
         "unknownCategory": [unknown, len(rows)], "unknownSubtypeAccepted": [unknown_subtype, accepted],
         "byCategory": category_totals, "subtypeMatrix": by_type, "splits": splits,
         "broad": [correct_broad, supported], "subtype": [correct_subtype, exact], "colour": [correct_colour, colour],

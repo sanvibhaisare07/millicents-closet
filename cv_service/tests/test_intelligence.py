@@ -9,6 +9,7 @@ from cv_service.pipeline import GarmentPipeline
 from cv_service.classification import CATEGORY_REVIEW
 from unittest.mock import Mock
 
+from cv_service.recognition_audit import audit
 from cv_service.evaluation_metrics import recognition_metrics
 
 
@@ -85,3 +86,26 @@ class IntelligenceTests(unittest.TestCase):
         self.assertAlmostEqual(palette[0]["proportion"], .8, delta=.02)
         for c in palette:
             self.assertEqual(c["lab"], lab(list(bytes.fromhex(c["hex"][1:]))).round(2).tolist())
+
+    def test_strong_rank_requires_an_accepted_matching_winner(self):
+        scores = [{"label": k, "similarity": v} for k, v in
+                  [("Tops", .33), ("Dresses", .29), ("Bottoms", .2), ("Outerwear", .18),
+                   ("Blouse", .31), ("Shirt", .27)]]
+        prediction = dict(category="Tops", subcategory="Blouse", scores=scores)
+        rows = [dict(category="Dresses", subcategory="Maxi Dress", prediction=p) for p in
+                [prediction, dict(prediction, reviewReason="multiple"), dict(prediction, subcategory="Shirt")]]
+        metrics = recognition_metrics(rows)
+        self.assertEqual(metrics["wrongHighMargin"], {"broad": [2, 2], "subtype": [1, 1]})
+        self.assertEqual(metrics["wrongNamedSubtype"], [2, 2])
+
+    def test_failure_ledger_keeps_changed_and_missing_cases(self):
+        stop = dict(id="a", outcome="Recognition failed", prediction={"containsWearer": True})
+        ready = dict(id="a", outcome="Automated validation passed")
+        report = audit([stop, dict(stop, id="b")], [ready], {"a": "visible person"})
+        self.assertEqual(report["wearerChanges"], ["a"])
+        self.assertEqual(report["recovered"], ["a"])
+        self.assertEqual(report["priorStops"]["a"]["note"], "visible person")
+        self.assertIsNone(report["priorStops"]["b"]["after"])
+        self.assertEqual(report["missing"], ["b"])
+        with self.assertRaises(ValueError):
+            audit([stop], [ready, ready], {})
