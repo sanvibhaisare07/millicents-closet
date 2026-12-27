@@ -40,3 +40,45 @@ Paired long sleeves can resolve an uncertain top. A crew-neck tee needs two meas
 ## C3. Diagonal hem placement
 
 A diagonal cut previously moved the waist centre towards the shrinking section of fabric, then measured the sides relative to the narrow terminal tip. In the strapless profile the bust axis now stays fixed through the lower rows. Validation compares corresponding source columns and checks the direction and amount of tilt independently. On the historical confirmed strapless example, centre error fell from +32.9 to −0.1 avatar pixels. Both orientations and a deliberately reversed slope are tested. Fresh recognition still asks whether this item is a skirt. No automatic profile override is applied.
+
+### C3 continued. Construction and neckline checks
+
+* A narrowed terminal row at a pointed hem was being expanded to full hip width. The mesh now continues the preceding side seams around the tips, projects their actual landmarks and lets alpha preserve the point or split. A corset with two observed strap bands and a valid opening can use the corresponding strapped surface. The queue verifies the subtype, method and required landmark rows. A genuinely strapless corset retains its usual profile.
+* A faint shirt with a full-length torso can qualify for gap cleanup when the background is consistent and stronger seam shadows enclose both gaps. Two real cuff ends must still be present. Restricting this correction to compact silhouettes protects existing tall-shirt seams.
+* A short sleeve whose measured length disagrees with the other side triggers one retry using the transition from the cuff to a stable torso edge. All symmetry and deformation limits remain in place. On deep scoops with gathered caps, the neckline separates raised cap height from torso length. The opening follows the upper arm, preserving volume above it. The same evidence for an inside label now applies to spread and hanging sleeves.
+* The local-model integration test exercises original photos of a striped tee, puff blouse, corset, waistcoat, argyle sweater and light shirt through extraction, recognition, Studio routing and final rendering. It skips when the local models are absent. Synthetic tests cover both directions of hem slope, cuff ends, pale fabrics, enclosed prints, isolated tags and visible wearers.
+* Visual inspection found a soft hem and squared shoulders on the pale shirt, a small exposed shoulder rim on the gathered blouse, soft edges on small originals and angular elbows on some long sleeves. The recovered waistcoat still has the catalogue label “Tank Top”. The existing duplicate export paths mean 22 newly passing inputs represent 13 distinct garment examples. No broad visual sign-off has been applied to the full collection.
+
+## Evidence at this checkpoint
+
+The ignored local folder `.millicent-data/phase6` contains the original run in `before`, intermediate comparisons and the final contact sheet in `final/index.html`. Per-input JSON and images accompany the page. The final fit replay reused local processing results from the complete photo run with fresh original-photo checks for the two faint-shirt inputs and six collar examples. The baseline comparison still flags six former passes as losses. Inspection established they contain people. Keep that evidence visible and use the corrected run for future regression comparisons.
+
+| Outcome | Baseline | Current |
+| --- | ---: | ---: |
+| Automated validation passed | 138 | 154 |
+| Recognition or review stop | 68 | 56 |
+| Segmentation failed | 1 | 1 |
+| Surface extraction failed | 2 | 20 |
+| Landmark detection failed | 20 | 2 |
+| Geometry failed | 4 | 0 |
+| Total | 233 | 233 |
+
+The catalogue and the wearable now have separate outcomes. Of the 56 recognition stops, 26 explicitly mention a wearer, 23 ask for category review, three flag unsupported objects, three flag multiple objects or foregrounds and one is a cropped detail. Of the 20 surface stops, 18 contain possible wearers and two have insufficient image detail. One folded sleeve and one unclear skirt or shorts silhouette stop landmark extraction. The montage still fails segmentation. These are inputs, including unsupported controls. The fitter leaves missing fabric unresolved. The five historic failed cutouts were rerun with their legacy profiles and still stop. The diagonal example passes when its top construction is confirmed.
+
+Archived recognition checks gave 98/133 broad matches, 57/126 exact subtypes, 17/21 colour matches and 4/5 pattern matches. There was one confident broad error. All eight unsupported controls were rejected. This is a small local collection with repeated items. A wardrobe user can confirm a category or retry with an isolated full front photo. A general manual mask editor remains open work.
+
+### Scope and follow-up
+
+This checkpoint covers A, B and repairs through C3. The next development checkpoint is **C4 lower-body fitting**, starting with the ambiguous skirt/shorts boundary, waistband and cuff checks on actual lower-body examples. C5 and C6 need further one-piece and outerwear evidence. C7 covers visual outfit occlusion. D through N remain open, including reliability and correction memory, recognition metadata, wardrobe management, deterministic recommendations, Advice, interactive styling, Lookbook, profiles, insights, performance and full acceptance testing. The existing recommendation tests exercise a legacy module only. No new styling, wardrobe management or Lookbook features were shipped here.
+
+No dependencies, migrations, external photo services, artwork or permanent outfit data were added. Existing stored images and metadata are preserved. Fit versions invalidate incompatible derived previews. Gap analysis works on the foreground bounding rectangle with early exits. Only a failed pair of short sleeves gets the second measurement. Full photo discovery and the local contact sheet are developer tools outside the Studio request path.
+
+New files are this inventory, `cv_service/fitting/regression.py` and `cv_service/tests/test_regression.py`. Changes span classification, pipeline, segmentation, the fitting evaluator, engine, profiles, coverage, proportions, mesh, hanging and articulated sleeves, visible surfaces, the shared version map, the fitting queue and associated Python and wardrobe scenario tests. Use `git diff --name-only 3af9c0c..HEAD` for the path list.
+
+### Verification
+
+97 Python tests and 24 Node tests passed with local models installed. TypeScript, ESLint and the production build passed. The development matrix checked 7,140 top/bottom decisions and 2,178 coat pairs. The browser check exercised 18 stored tops with denim shorts, switching bottoms, front tuck, fit approval and reload, three viewport sizes, save and reset in a temporary profile. Visual review covered those outfit captures, the failed-input grids, newly recovered examples and changed renders. Successful layer decisions alone do not verify fabric overlap. Full coverage of open jackets, jumpsuits, dungarees, skirt slits and realistic transparent fabric remains outstanding.
+
+The local server returned HTTP 200 and the worker reported ready. The backup and preview checks verified 29 unchanged wardrobe records and 116 unchanged stored original, cutout, thumbnail and mask files. The warm-up only requested derived fitted layers. Existing user edits to test-asset folders and removed doll files were left outside these commits.
+
+The final snapshot retained all 233 identifiers. The 29 existing wardrobe renders were pixel-identical to baseline. Six already-renderable development inputs changed, including the corrected crew neck and visible inside tags. The sum of recorded per-input fit evaluation times was about 232 seconds during local concurrent checks. This excludes recognition, sheet generation and browser work. Individual request times vary with local load.
