@@ -21,11 +21,11 @@
     "midi": "natural-v9",
     "maxi": "natural-v9",
     "flared-skirt": "natural-v9",
-    "auto": "natural-v11",
+    "auto": "natural-v12",
     "camisole": "natural-v11",
-    "tank": "natural-v11",
+    "tank": "natural-v12",
     "strapless": "natural-v11",
-    "tee": "natural-v11",
-    "off-shoulder": "natural-v11"
+    "tee": "natural-v12",
+    "off-shoulder": "natural-v12"
   }
 }

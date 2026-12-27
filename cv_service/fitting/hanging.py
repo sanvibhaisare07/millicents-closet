@@ -19,15 +19,25 @@ def outline(alpha, off=False):
         return
     l, r, t, b = map(int, (x.min(), x.max(), y.min(), y.max()))
     w, h = r-l, b-t
-    if (min(w, h) < 75 or min(l, t, alpha.width-r-1) < 2 or
+    if (min(w, h) < 75 or t < 2 or
             w < .42*alpha.width or not .74 < h/w < 1.78):
         return
     patch = mask[t:b+1, l:r+1]
+    # A flared cuff can touch a side border. Require the entire
+    # shoulder, elbow and forearm above it, plus both cuff ends below.
+    if (l < 2 or alpha.width-r-1 < 2) and (
+            h <= .93*w or patch[:round(.9*h), :2].any() or patch[:round(.9*h), -2:].any()):
+        return
     # A continuous shoulder yoke narrows towards the neck. Below it
     # require two real cuff ends, separated from the central hem.
     shoulder = patch[round(.10*h)]
     mid = patch[round(.4*h):round(.7*h), round(.3*w):round(.7*w)]
-    if mid.mean() < .93 or (not off and not .31 < shoulder.mean() < .91):
+    # For a deep square opening require two substantial shoulder
+    # blocks, an empty centre and a continuous yoke beneath the cut.
+    square = (h > w and not shoulder[round(.35*w):round(.65*w)].any()
+              and min(shoulder[:w//2].sum(), shoulder[w//2:].sum()) > .12*w
+              and patch[round(.18*h), round(.22*w):round(.78*w)].all())
+    if mid.mean() < .93 or (not off and not square and not .31 < shoulder.mean() < .91):
         return
     ends = h-np.argmax(patch[::-1], axis=0)
     hem = np.median(ends[round(.39*w):round(.61*w)])

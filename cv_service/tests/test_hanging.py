@@ -66,6 +66,13 @@ class HangingTests(unittest.TestCase):
         self.assertGreater(coverage["centerNeckY"], body_landmarks()["shoulderLeft"][1])
         self.assertLess(coverage["centerNeckY"], body_landmarks()["bustCenter"][1])
 
+    def test_cuff_contact_is_distinct_from_a_truncated_arm(self):
+        mask = pullover()
+        self.assertIsNotNone(outline(mask.crop((0, 0, 321, 400))))
+        self.assertIsNone(outline(mask.crop((0, 0, 291, 400))))
+        ImageDraw.Draw(mask).rectangle((111, 0, 229, 81), 0)
+        self.assertIsNotNone(outline(mask))
+
     def test_rejects_incomplete_views_and_solid_blocks(self):
         self.assertIsNone(outline(pullover().crop((0, 0, 340, 300))))
         mask = Image.new("L", (340, 400))
