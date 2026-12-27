@@ -147,6 +147,7 @@ try {
   await assert.rejects(queue.finish(job.id, semanticJob.lease, recognition, files), { status: 409 });
   await queue.finish(job.id, semanticJob.lease, {
     ...recognition, name: "Navy Camisole",
+    attributes: { season: { value: "Transitional", kind: "inferred", similarity: .27 } },
     prediction: { ...recognition.prediction, category: "Tops", subcategory: "Camisole" },
     models: { ...recognition.models, recognition: "millicent-3c.1" },
   });
@@ -154,6 +155,9 @@ try {
   assert.equal(reanalysed.previousAnalysis.prediction.category, "Bottoms");
   assert.equal(reanalysed.analysis.prediction.category, "Tops");
   assert.equal(reanalysed.analysis.models.recognition, "millicent-3c.1");
+  assert.equal(reanalysed.intelligence.styling.seasons.value[0], "Transitional");
+  assert.equal(reanalysed.intelligence.category.source, "user");
+  assert.equal(reanalysed.intelligence.appearance.primaryColour.value, "Indigo");
   assert.equal(reanalysed.name, "My silk top");
   assert.equal(reanalysed.metadata.colour, "Indigo");
   const pixelsAfter = await db.garment.findUniqueOrThrow({ where: { id: job.id } });

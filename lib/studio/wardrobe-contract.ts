@@ -1,3 +1,4 @@
+import type { GarmentIntelligence } from "./garment-intelligence.ts";
 import { garmentCategories, type Garment, type GarmentCategory } from "./outfits.ts";
 
 export const maxUploadFiles = 20;
@@ -35,6 +36,7 @@ export interface WardrobeGarment extends Garment {
   metadata: Garment["metadata"] & { originalImage: string };
   processingStatus: "pending" | "processing" | "completed" | "needs_review" | "failed";
   queued: boolean;
+  intelligence: GarmentIntelligence;
   analysis?: GarmentAnalysis;
   previousAnalysis?: GarmentAnalysis & { generatedName?: string; processedAt?: string };
   generatedName?: string;
@@ -50,10 +52,13 @@ export interface GarmentAnalysis {
     subcategory: string | null;
     reviewReason: string | null;
     containsWearer?: boolean;
+    categorySource?: "model" | "geometry" | "combined";
+    subtypeSource?: "model" | "geometry" | "combined";
+    reviewCode?: "category" | "foreground" | "unsupported" | "multiple" | "crop";
     scores: { label: string; similarity: number }[];
   };
   palette?: { name: string; family?: string; hex: string; proportion: number }[];
-  attributes?: Record<string, { value: string; kind: "observable" | "inferred"; similarity: number }>;
+  attributes?: Record<string, { value: string; kind: "observable" | "inferred"; similarity?: number; source?: "model" | "geometry" | "image" }>;
   models?: Record<string, string>;
 }
 

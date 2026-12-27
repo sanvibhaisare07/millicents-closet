@@ -11,6 +11,7 @@ type VisionResult = {
 const attributeKeys = new Set([
   "pattern", "print", "trim", "neckline", "sleeveType", "sleeveLength", "strapType", "garmentLength", "silhouette", "fit",
   "style", "occasion", "season", "outerwearType", "outerwearClosure",
+  "waistRise", "texture", "materialAppearance", "closure", "construction", "formality", "warmth",
 ]);
 
 function invalid(): never {
@@ -20,6 +21,11 @@ function invalid(): never {
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return invalid();
   return value as Record<string, unknown>;
+}
+
+function choice<T extends string>(value: unknown, options: readonly T[]): T {
+  if (typeof value !== "string" || !options.includes(value as T)) return invalid();
+  return value as T;
 }
 
 function shortText(value: unknown, limit: number): string {
@@ -47,6 +53,12 @@ export function parseVisionResult(value: unknown): VisionResult {
   const prediction = {
     category,
     reviewReason,
+    ...(proposal.reviewCode === undefined ? {} :
+      { reviewCode: choice(proposal.reviewCode, ["category", "foreground", "unsupported", "multiple", "crop"]) }),
+    ...(proposal.categorySource === undefined ? {} :
+      { categorySource: choice(proposal.categorySource, ["model", "geometry", "combined"]) }),
+    ...(proposal.subtypeSource === undefined ? {} :
+      { subtypeSource: choice(proposal.subtypeSource, ["model", "geometry", "combined"]) }),
     ...(proposal.containsWearer !== undefined ? { containsWearer: proposal.containsWearer } : {}),
     subcategory: proposal.subcategory === null ? null : shortText(proposal.subcategory, 100),
     scores: list(proposal.scores, 16).map((value) => {
@@ -69,7 +81,13 @@ export function parseVisionResult(value: unknown): VisionResult {
   for (const [key, value] of Object.entries(object(fields.attributes))) {
     const attr = object(value);
     if (!attributeKeys.has(key) || (attr.kind !== "observable" && attr.kind !== "inferred")) return invalid();
-    attributes[key] = { value: shortText(attr.value, 100), kind: attr.kind, similarity: numbers(attr.similarity, -1, 1) };
+    const inferred = ["style", "occasion", "season", "formality", "warmth"].includes(key);
+    if (inferred !== (attr.kind === "inferred")) return invalid();
+    const source = attr.source === undefined ? undefined : choice(attr.source, ["model", "image", "geometry"]);
+    attributes[key] = { value: shortText(attr.value, 100), kind: attr.kind,
+      ...(source ? { source } : {}),
+      ...(attr.similarity === undefined && (source === "geometry" || source === "image") ? {} :
+        { similarity: numbers(attr.similarity, -1, 1) }) };
   }
   const modelFields = object(fields.models);
   const modelKeys = ["segmentation", "classification", "attributePolicy", "colour"];

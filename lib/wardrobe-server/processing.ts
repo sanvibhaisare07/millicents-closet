@@ -121,14 +121,18 @@ export function processingRepository(db: PrismaClient, photos: WardrobePhotoStor
         });
         if (!previous) break;
         const reviewed = analysis.prediction.reviewReason !== null;
-        const replace = previous.replaceManual && !reviewed;
+        // A metadata-only refresh must never replace a confirmed choice.
+        // Category ambiguity is already resolved by a manual classification.
+        const confirmed = previous.categoryManual && analysis.prediction.reviewCode === "category" &&
+          !analysis.prediction.containsWearer;
+        const replace = !!files && previous.replaceManual && !reviewed && !analysis.prediction.containsWearer;
         const nameManual = previous.nameManual && !replace;
         const categoryManual = previous.categoryManual && !replace;
         const { count } = await db.garment.updateMany({
           where: { ...leaseFilter(id, lease), recognitionOnly: !files,
             nameManual: previous.nameManual, categoryManual: previous.categoryManual },
           data: {
-            processingStatus: reviewed ? "needs_review" : "completed",
+            processingStatus: reviewed && !confirmed ? "needs_review" : "completed",
             processingError: null, processedAt: new Date(), generatedName: analysis.name,
             prediction: analysis.prediction, palette: analysis.palette, attributes: analysis.attributes, modelInfo: analysis.models,
             previousAnalysis: previous.prediction ? { prediction: previous.prediction, palette: previous.palette,

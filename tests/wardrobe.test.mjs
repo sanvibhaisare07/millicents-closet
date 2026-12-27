@@ -1,3 +1,5 @@
+import { garmentIntelligence } from "../lib/studio/garment-intelligence.ts";
+import { parseVisionResult } from "../lib/wardrobe-server/vision-result.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -74,4 +76,40 @@ test("SQLite persists wardrobe data and handles cleanup after create or delete f
       await rm(root, { recursive: true, force: true, maxRetries: 5 });
     }
   }
+});
+
+test("intelligence preserves provenance, unknowns and category applicability", () => {
+  const input = { name: "Pants", category: "Bottoms", colour: "Tan", waistRise: "Mid" };
+  const analysis = { prediction: { category: "Bottoms", subcategory: null, scores: [
+    {label:"Bottoms", similarity:.31},{label:"Tops",similarity:.28}],reviewReason:null },
+    attributes: { neckline: {kind:"observable",value:"V"}, season: {kind:"inferred",value:"Cool",similarity:.3} },
+    palette: [{name:"Brown",hex:"#523333",proportion:1}] };
+  const value = garmentIntelligence("a", input, analysis, {});
+  assert.equal(value.category.confidence.value, .03);
+  assert.equal(value.subtype, null);
+  assert.equal(value.appearance.neckline, null);
+  assert.equal(value.appearance.straps, null);
+  assert.equal(value.appearance.primaryColour.source, "user");
+  assert.equal(value.corrections.colour, "Tan");
+  assert.equal(value.appearance.waistRise.value, "Mid");
+  assert.deepEqual(value.styling.seasons.value, ["Cool"]);
+  assert.equal(value.analysisVersion, null);
+  assert.equal(garmentIntelligence("a",input,{},{}).category.source, "imported");
+});
+
+test("open and closed layers have different possible roles and styling stays inferred", () => {
+  const result = { name:"Cardigan", prediction:{ category:"Outerwear",subcategory:"Cardigan",
+    scores:[],reviewReason:null }, palette:[], attributes:{
+      construction:{kind:"observable",value:"Open Front",source:"geometry"},
+      warmth:{kind:"inferred",value:"Warm",similarity:.27} },
+    models:{segmentation:"a",classification:"b",attributePolicy:"c",colour:"d"} };
+  const a = parseVisionResult(result);
+  const row = { name:"Cardigan", category:"Outerwear", subcategory:"Cardigan" };
+  const view = garmentIntelligence("id",row,a,{});
+  assert.deepEqual(view.styling.roles.value, ["mid","outer"]);
+  assert.equal(view.appearance.construction.source, "geometry");
+  assert.equal(view.appearance.construction.confidence, null);
+  assert.ok(garmentIntelligence("id",{ ...row,subcategory:"Waistcoat" },{},{}).styling.roles.value.includes("base"));
+  result.attributes.warmth.kind = "observable";
+  assert.throws(() => parseVisionResult(result), WardrobeError);
 });

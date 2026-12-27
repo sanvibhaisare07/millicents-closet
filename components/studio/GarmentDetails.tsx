@@ -63,11 +63,11 @@ export default function GarmentDetails({ garment, onClose, onSaved, onDeleted, o
     }
   }
 
-  async function processPhoto() {
+  async function processPhoto(recognitionOnly = false) {
     setError("");
     setPending(true);
     try {
-      await queueGarment(garment.id, replaceManual);
+      await queueGarment(garment.id, !recognitionOnly && replaceManual, recognitionOnly);
       onQueued({ ...garment, processingStatus: "pending", processingError: undefined, queued: true });
       setReplaceManual(false);
     } catch (error) {
@@ -144,6 +144,10 @@ export default function GarmentDetails({ garment, onClose, onSaved, onDeleted, o
                 onChange={(event) => setReplaceManual(event.target.checked)} />
               Replace my name and classification if the new prediction is accepted
             </label>
+            {garment.metadata.processedImage && garment.metadata.segmentationMask &&
+              <button type="button" disabled={pending} onClick={() => void processPhoto(true)}>
+                Reanalyse details and keep my edits
+              </button>}
             <button className="fashion-button" type="button" disabled={pending} onClick={() => void processPhoto()}>
               {garment.processingStatus === "failed" ? "Retry processing" : garment.processedAt ? "Reprocess photo" : "Process photo"}
             </button>

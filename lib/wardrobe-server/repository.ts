@@ -1,3 +1,4 @@
+import { garmentIntelligence } from "../studio/garment-intelligence.ts";
 import { randomUUID } from "node:crypto";
 import { Prisma, type Garment as GarmentRow, type PrismaClient } from "../../generated/prisma/client.ts";
 import {
@@ -32,6 +33,10 @@ function garmentResponse(row: GarmentRow): WardrobeGarment {
   const version = "&v=" + (row.processedAt?.getTime() ?? 0);
   return {
     id: row.id,
+    intelligence: garmentIntelligence(row.id, { name, category, ...metadata }, {
+      prediction: prediction ?? undefined, attributes: attributes ?? undefined,
+      palette: palette ?? undefined, models: models ?? undefined,
+    }, row),
     name,
     category,
     metadata: {
