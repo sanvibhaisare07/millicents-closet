@@ -12,7 +12,7 @@ from ..structure import describe_mask
 from ..config import OUTPUT_EDGE
 from ..images import png_bytes
 from ..segmentation import isolated_surface, possible_wearer, shoulder_structure
-from .contours import upper_kind, upper_mesh
+from .contours import strapped_dress, upper_kind, upper_mesh
 from .edges import clean_edges
 from .wearable import Wearable, wearable_surface
 from .occlusion import band_height, composition_guides, conceal_returns, quality_gates
@@ -227,7 +227,11 @@ def fit_garment(processed: bytes, segmentation: bytes, profile: str, correction:
         x = np.flatnonzero(solid.any(axis=0) & (top <= np.where(solid)[0].min()+.08*np.ptp(np.where(solid)[1])))
         if len(x) > 32:
             binding = band_height(front, x, top[x])
-    if panel:
+    dress = (strapped_dress(visible, profile, hints or {})
+             if profile in DRESSES-{"jumpsuit"} and correction is None else None)
+    if dress:
+        resolved, mesh = profile, dress
+    elif panel:
         resolved, mesh = profile, upper_mesh(visible, panel)
     else:
         resolved, mesh = garment_mesh(visible, surface_profile, correction, hints, binding)

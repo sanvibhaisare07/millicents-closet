@@ -61,3 +61,21 @@ class ConstructionTests(unittest.TestCase):
         with self.assertRaisesRegex(FitError, "person"):
             fit_garment(png_bytes(Image.merge("RGBA", (mask,)*4)), png_bytes(mask),
                         "tank", hints={"verifyCollar": True})
+
+    def test_dress_waist_and_diagonal_hem_ignore_photo_padding(self):
+        from cv_service.fitting.engine import fit_garment
+        from cv_service.images import png_bytes
+        mask = Image.new("L", (120, 240))
+        d = ImageDraw.Draw(mask)
+        d.polygon([(25,36),(60,54),(95,36),(87,90),(113,184),(7,231),(33,90)], 255)
+        for x in (25,94):
+            d.rectangle((x,4,x+2,45), 255)
+        for m in (mask, ImageOps.expand(mask, 34)):
+            garment = fit_garment(png_bytes(Image.merge("RGBA", (m,)*4)), png_bytes(m), "dress",
+                                  hints={"manualLength": True, "garmentLength": "Midi"})
+            self.assertEqual(garment.mesh.panel_kind, "strapped dress")
+            self.assertAlmostEqual(garment.mesh.target_landmarks["hem"][0,1], 1470)
+            self.assertGreater(garment.image.getpixel((378,445))[3], 128)
+            self.assertGreater(garment.image.getpixel((220,1360))[3], 128)
+            self.assertEqual(garment.image.getpixel((530,1360))[3], 0)
+            self.assertEqual(garment.metadata["validation"]["sourceCoverage"], 1)

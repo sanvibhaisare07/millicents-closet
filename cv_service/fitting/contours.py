@@ -122,3 +122,56 @@ def upper_mesh(mask, kind):
         contact("waist", .66, waist, 12)
         p.add("hem", 1, body["hipLeft"][1], shoulders+25)
     return p.build(kind)
+
+
+def strapped_dress(mask, profile, hints):
+    """Use the observed front opening and local waist minimum, independent of strap length."""
+    p = Stations(mask)
+    if min(p.w, p.h) < 44 or p.h < 1.5*p.w:
+        return None
+    middle = p.w//2
+    cap = p.a[round(.025*p.h):round(.07*p.h)]
+    if cap.mean() > .21 or cap[:, :middle].any(axis=1).mean() < .8 or cap[:, middle:].any(axis=1).mean() < .8:
+        return None
+    neck = np.median(p.a[:, middle-2:middle+3].argmax(axis=0))/(p.h-1)
+    if not .075 < neck < .3 or cap[:, round(.38*p.w):round(.62*p.w)].any():
+        return None
+    samples = np.linspace(neck+.13, min(.56, neck+.28), 24)
+    widths = np.array([p.span(f) for f in samples])
+    waist = np.median(samples[widths <= 1.02*widths.min()])
+    bust = neck+.32*(waist-neck)
+    chest = p.span(bust)
+    if p.a[round(bust*p.h)].sum() < .8*chest or chest < .44*p.w:
+        return None
+    body = p.body
+    natural = body["waistCenter"][1]
+    hip = body["fullHipLeft"][1]
+    length = str(hints.get("garmentLength") or "").lower().replace("-", " ").removesuffix(" length")
+    explicit = {"mini": 1080, "knee": body["kneeLeft"][1], "midi": 1470,
+                "ankle": body["ankleLeft"][1], "maxi": 1760, "full": 1780}
+    # Compare the skirt drop to the *bodice* width, excluding straps,
+    # sleeve volume and hem flare. A supplied length takes precedence.
+    estimate = np.clip(natural+(1-waist)*p.h*290/chest, 1030, 1780)
+    label = length if hints.get("manualLength") or profile == "dress" else profile.removesuffix("-dress")
+    end = explicit.get(label, estimate)
+
+    def anchor(key, pos, y, size):
+        p.add(key, pos, y, size*p.w/p.span(pos))
+
+    seat = body["strapSeatRight"][0]-body["strapSeatLeft"][0]
+    p.add("shoulder", 0, body["neckBase"][1], (seat+15)*p.w/p.span(.05))
+    anchor("neckline", neck, body["armpitLeft"][1]-28, 248)
+    anchor("bust", bust, body["bustCenter"][1], 249)
+    anchor("underbust", neck+.56*(waist-neck), body["underbust"][1], 226)
+    ease = np.clip(p.span(waist)/chest-.77, 0, .2)
+    anchor("waist", waist, natural, 192+120*ease)
+    # Keep a common horizontal scale below the hip. In particular, do
+    # not enlarge the narrowing end of a diagonal hem to a full skirt.
+    def at(y):
+        return waist+(1-waist)*(y-natural)/(end-natural)
+    anchor(None, at(body["hipLeft"][1]), body["hipLeft"][1], 306+80*ease)
+    span = p.span(at(hip))
+    width = max(370, span*265/chest)*p.w/span
+    p.add("hip", at(hip), hip, width)
+    p.add("hem", 1, end, width)
+    return p.build("strapped dress", "full")

@@ -243,7 +243,13 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       throw new WardrobeError("The resolved garment structure does not match this fitting job.", 422);
     }
     let required: readonly string[] = fittingRows[resolved as GarmentFitProfile];
-    if (result.panelKind !== undefined) {
+    if (result.panelKind === "strapped dress") {
+      if (result.landmarkMethod !== "silhouette" || resolved !== job.profile ||
+          !["dress", "mini-dress", "midi-dress", "maxi-dress"].includes(resolved)) {
+        throw new WardrobeError("Unexpected dress panel for this fitting job.", 422);
+      }
+      required = [...fittingRows.dress, "shoulder", "underbust", "hip"];
+    } else if (result.panelKind !== undefined) {
       if (result.landmarkMethod !== "silhouette" || resolved !== job.profile ||
           !["tee", "camisole", "auto", "strapless", "tank", "off-shoulder", "asymmetric"].includes(resolved) ||
           !["structured corset", "neck band", "halter", "one shoulder", "off shoulder", "cold shoulder", "peplum"].includes(String(result.panelKind))) {
