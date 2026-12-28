@@ -80,3 +80,20 @@ class ForegroundColourTests(unittest.TestCase):
         item = Image.new("RGBA", (100, 100), "#EFD6B5")
         item.paste("#FFFFFF", (0, 0, 24, 100))
         self.assertEqual([s["name"] for s in dominant_palette(item)], ["Cream", "White"])
+
+
+class ReliabilityTests(unittest.TestCase):
+    def test_margin_buckets_fit_only_development_and_omit_abstentions(self):
+        from cv_service.product_calibration import reliability
+        p = dict(category="Tops", subcategory="Shirt", reviewReason=None,
+                 product=dict(category="Tops", subcategory="Shirt", categoryGap=.05, subtypeGap=.02))
+        good = dict(category="Tops", subcategory="Shirt", prediction=p)
+        miss = dict(good, subcategory="Sweater")
+        evaluation = [miss, dict(miss, prediction=dict(p, reviewReason="multiple")),
+                      dict(miss, prediction=dict(p, subcategory=None))]
+        broad = reliability([good], evaluation)
+        exact = reliability([good], evaluation, True)
+        self.assertEqual(broad["observed"]["high"], [2, 2])
+        self.assertEqual(exact["observed"]["medium"], [0, 1])
+        self.assertAlmostEqual(exact["expectedCalibrationError"], 2/3)
+        self.assertIsNone(reliability([good], [])["expectedCalibrationError"])

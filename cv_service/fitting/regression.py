@@ -126,7 +126,7 @@ def contact_sheet(output, rows, baseline=None):
     return report
 
 
-def score_labels(data, rows):
+def labelled_rows(data, rows):
     """Join development labels only after fitting. Never feed expected data into recognition."""
     by_digest = {row["id"]: row for row in rows if row.get("origin") == "development"}
     seen, scored, missing = set(), [], []
@@ -150,4 +150,9 @@ def score_labels(data, rows):
             seen.add(key)
             scored.append({**label, "prediction": row.get("prediction"), "error": row.get("error"),
                            "attributes": row.get("attributes") or {}, "palette": row.get("palette")})
+    return scored, missing
+
+
+def score_labels(data, rows):
+    scored, missing = labelled_rows(data, rows)
     return {**recognition_metrics(scored), "missingLabels": missing}
