@@ -33,3 +33,11 @@ C131–C140 have pattern scores of 24–50 against overall colour scores of 71�
 ### 7.4E · Add 220 fixed proportion and layering review studies
 
 The curated cases in `tests/silhouette-cases.mjs` hold one base constant while varying five treatments in each of four studies. The 200 controlled comparisons examine rise, volume, sleeve clearance and one-piece hems. Twenty additional cases cover construction, overalls, low confidence, absent attributes and simulated fitting states. Colours are controlled examples. S cases have no real preview assets. The supplied context is a lens for comparison, distinct from detected cues. The suite checks all 220 selections for uniqueness, immutability, bounded scores, stable explanations, order invariance and retained slots. All 15 silhouette tests passed.
+
+### 7.4F · Offline human review
+
+Open `.millicent-data/phase7-4/review.html` locally. The 267 cards include 220 curated S studies, 39 W selections covering all 58 saved items and eight F selections using original failed records. F001–F004 failed surface extraction, F005–F006 landmark detection and F007–F008 geometry. They are part of the existing 78 unresolved records. None was replaced or silently removed.
+
+The generator reads effective wardrobe fields from Studio and the matched archive by ID. Original thumbnails and individual avatar previews are embedded separately. Select an image to enlarge it. W and F cases use actual images and S cases use illustrative diagrams. The physical field is estimated clearance. A dash indicates absent evidence or an inapplicable component. Expand each card for the individual measures, confidence and adjustments. Review defaults to Unreviewed on every load. Export judgements before closing. Save the private sheet alongside the exported IDs since the W indices refer to this specific wardrobe snapshot.
+
+All 267 review statuses were initially unreviewed. Checked the rendered layout, 204 WebP placements with 124 distinct images, collection filters, the 30 construction flags, search and the export payload. The shared layout also regenerated all 229 Phase 7.3 colour cases. Generated files and private images remain outside Git.
