@@ -78,9 +78,9 @@ export function describeColour(input: ColourInput) {
   const tone = l < 35 ? "dark" : l >= 70 ? "light" : "medium";
   const denim = name === "Denim Blue";
   const foundation = neutral || nearNeutral || denim || (muted && (tone === "dark" || family === "Brown"));
-  const pastel = l >= 72 && !neutral && chroma < 44;
+  const pastel = tone === "light" && !neutral && family !== "Neutral" && chroma < 44;
   const earth = ["Brown","Neutral"].includes(family) && b > 6 ||
-    (family === "Green" && b > 7 && chroma < 42) || name === "Rust";
+    (family === "Green" && b > 7 && muted) || name === "Rust";
   const jewel = l >= 21 && l < 56 && chroma >= 29 && saturation > .44 &&
     ["Red","Green","Blue","Purple","Teal"].includes(family);
   return { name, family, hex, rgb: [...rgb] as Triple, lab, hue, saturation, lightness, tone,

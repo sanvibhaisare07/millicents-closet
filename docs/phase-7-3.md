@@ -9,3 +9,21 @@ Starting point `7ca77cf`. This library evaluates an existing selection. It does 
 The pure TypeScript library accepts named references, hex and RGB, with optional measured D65 Lab triples. Lab samples consistent with the RGB value are retained. CIE76 distance is Euclidean in Lab. HSL hue is circular, saturation and lightness use 0–1. L* below 35 is dark and at least 70 is light. Chroma below 8 is neutral. Near-neutrals include chroma below 20 and reference neutrals. A weak or uncertain warm/cool projection stays null. Temperature is descriptive only. The worker imports the same 36 shade values in the same order.
 
 The adapter reads schema 7.1. Corrections override measured names and supplied pattern values. A corrected name uses its reference colour when its original measurement no longer applies. All allocations are new. The palette retains meaningful secondary colours, drops measured shares under 2% and normalises the rest. Unmeasured named colours use a provisional 65% primary with the rest split across supporting shades. Coverage below 20% after the primary is an accent. Pattern names are normalised. Missing patterns stay unknown. Numerical appearance scores from the worker are rank evidence, never probabilities.
+
+### 7.3B · Score visible colour and pattern relationships with evidence-based explanations
+
+Call `evaluateCompatibility(items, weights?)` with StyleGarment records, or `evaluateWardrobe(selection, weights?)` with the existing effective intelligence objects. Outputs include a version, a 0–100 overall score, five nullable components, confidence, evidence, gaps and layer weights. A missing factor is omitted and the remaining weights are renormalised. If nothing comparable is known, 50 is a placeholder explicitly marked insufficient with zero confidence. The values express one set of aesthetic preferences.
+
+| Component | Default weight | Evidence |
+| --- | ---: | --- |
+| Colour harmony | 30 | Hue distance, related colour qualities and a small three-hue bonus |
+| Palette cohesion | 24 | Repetition within 14 Lab units, foundation shades, shared hue and intensity |
+| Contrast balance | 16 | L* separation, deliberate repetition and dark-on-dark risk |
+| Pattern compatibility | 18 | Solids, common colours, different scales, density and contrast |
+| Accent balance | 12 | Visible neutral area and competition between large vivid fields |
+
+Hue gaps up to 16° count as monochromatic, up to 50° as analogous and at least 155° as complementary. Three distinct hues each covering at least 8% can form triadic or split-complementary arrangements within 18° of their ideal gaps. Tonal, light-dark, pastel, muted, earth, jewel, denim, neutral, accent and blocking relationships can overlap. No colour count or named pairing is forbidden. A large equal-strength complementary pair can still compete.
+
+Separates start at 46% top and 54% bottom. An outer layer takes 24% open, 56% closed and 40% when partial or unknown. Seventy percent of that area comes from the top. Dresses use the remaining area. Overalls allow an inner top. These are visibility estimates independent of mesh pixels. Pair contributions multiply coverage by visibility for both swatches. Within-layer pairs use a 0.35 multiplier. Tiny echoes cannot dominate the explanation. A single solid dress has cohesion evidence only.
+
+Two prints can share colours or use differing scales. Density and contrast together create competition. Missing measurements use midpoints for a comparison and reduce evidence quality. Unknown patterns abstain. Confidence uses an 80/20 colour/pattern blend weighted by visibility. Direct corrections start at 1, numeric swatches at 0.82 and names at 0.70 unless supplied confidence overrides the estimate. Missing or estimated details lower confidence. These are documented evidence weights, not calibrated probabilities.
