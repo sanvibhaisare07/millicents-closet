@@ -31,3 +31,7 @@ Two prints can share colours or use differing scales. Density and contrast toget
 ### 7.3C · Curate 190 styling cases and exercise independent Studio selections
 
 The fixed selections in `tests/styling-cases.mjs` cover 19 groups of ten. Each group sets an editorial expectation and rationale independently of the scorer. Cohesive means 75–100, exploratory 50–84 and challenging 0–70. Incomplete cases have no target. The overlapping ranges are prompts for review. Tests check distinct inputs, bounds, consistent explanations, order invariance, small RGB shifts, correction precedence and non-mutating Studio selection changes. No assertion requires a case to land in its preferred band. All 13 styling tests and targeted lint passed.
+
+### 7.3D · Clarify close tones and handle uncertain or relabelled swatches
+
+Review exposed colour lists without a styling explanation, e.g. navy and grey. The engine now describes shared foundations, jewel tones, vivid blocks or the measured lightness separation. Correcting a primary to an existing secondary coalesces that shade. Weak colour evidence suppresses temperature and weak pattern evidence is flagged. The editorial target bands and aesthetic weights were unchanged. All 14 styling tests and TypeScript passed.

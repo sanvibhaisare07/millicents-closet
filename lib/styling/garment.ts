@@ -74,8 +74,18 @@ export function prepareGarment(input: StyleGarment) {
     const measured = s.hex != null || s.rgb != null;
     const confidence = user ? 1 : number01(s.confidence) ?? number01(input.colourConfidence) ?? (measured ? .82 : .7);
     const proportion = number01(s.proportion) ?? (user && !i ? raw[0]?.proportion : undefined);
-    return [{ ...c, confidence, user, proportion }];
+    return [{ ...c, temperature: confidence < .45 ? null : c.temperature, confidence, user, proportion }];
   });
+  // A relabelled primary can now be the same shade as a measured secondary.
+  // Keep the corrected primary and combine shares only for this correction.
+  if (confirmed?.primary != null && primary && !confirmed.secondary) {
+    for (let i=entries.length-1; i>0; i--) {
+      if (entries[i].name.toLowerCase() !== primary.name.toLowerCase()) continue;
+      if (entries[0].proportion != null && entries[i].proportion != null)
+        entries[0].proportion += entries[i].proportion!;
+      entries.splice(i,1);
+    }
+  }
   const known = entries.reduce((sum,e) => sum+(e.proportion ?? 0),0);
   const missingCount = entries.filter(e => e.proportion == null).length;
   const estimated = missingCount > 0 || Math.abs(1-known) > .08;
@@ -100,6 +110,7 @@ export function prepareGarment(input: StyleGarment) {
     (printed && palette.length < 2 ? .77 : 1);
   if (palette.length && quality < .5) missing.push("low colour confidence");
   const patternConfidence = pattern === "unknown" ? 0 : confirmed?.pattern ? 1 : number01(input.patternConfidence) ?? .76;
+  if (pattern !== "unknown" && patternConfidence < .5) missing.push("low pattern confidence");
   const confidence = round((.8*colourConfidence + .2*patternConfidence *
     (printed && (scale == null || density == null) ? .7 : 1)) *
     (input.category === "Outerwear" && !input.opening ? .9 : 1));

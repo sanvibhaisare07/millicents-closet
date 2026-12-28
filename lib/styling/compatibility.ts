@@ -96,11 +96,14 @@ export function evaluateCompatibility(items: readonly StyleGarment[], overrides:
           mix.includes("pastels") ? " keep the palette light and soft." :
           mix.includes("denim") ? " use denim to connect the palette." :
           mix.includes("light and dark") ? " create a clear light–dark contrast." :
+          mix.includes("jewel tones") ? " share deep jewel tones." :
           mix.includes("muted") ? " share a muted finish." :
           mix.includes("complementary") ? " sit opposite each other on the colour wheel." :
           mix.includes("analogous") || mix.includes("monochromatic") ? " stay close in hue." :
           mix.includes("neutral and accent") ? " balance a quiet base with a stronger colour." :
-          mix.includes("neutrals") ? " keep the palette understated." : null;
+          mix.includes("neutrals") || (first.foundation && second.foundation) ? " keep the palette understated." :
+          mix.includes("colour blocking") ? " create distinct blocks of vivid colour." :
+          pair.light >= 20 ? " separate the layers through a change in lightness." : null;
         if (ending) positive.push({strength:.35+weight,text:names+ending});
         if (first.tone==="dark" && second.tone==="dark" && pair.light<12 && !pair.repeat)
           conflicts.push({strength:weight,text:names+" may blend together in low light."});
@@ -157,6 +160,11 @@ export function evaluateCompatibility(items: readonly StyleGarment[], overrides:
   const overall = known === 0 ? null : average(available);
   const missing = layers.flatMap(g=>g.missing.map(field=>({id:g.id,field})));
   const confidence = score(100*layers.reduce((s,l)=>s+l.visibility*l.confidence,0));
+  if (!positive.length && !conflicts.length && layers.length>1) {
+    const [first,second] = layers.filter(g=>g.palette.length).sort((a,b)=>b.visibility-a.visibility);
+    if (second) conflicts.push({strength:.1,text:"The "+describe(first)+" and "+describe(second)+
+      " differ in hue but sit close in lightness. A lighter or darker shade could define the layers."});
+  }
   const positiveFactors = uniqueText(positive), potentialConflicts = uniqueText(conflicts);
   const unknown = layers.filter(l=>!l.palette.length).map(label);
   const reason = unknown.length ? "Colour is missing for the "+unknown.join(" and ")+"."

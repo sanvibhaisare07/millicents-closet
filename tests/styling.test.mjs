@@ -186,3 +186,16 @@ test("existing Studio selection, replacement and layer retrieval feed scoring wi
   assert.deepEqual(evaluate(selectGarment(layers,clothes[3])).layers.map(g=>g.id),["3","2"]);
   assert.deepEqual({layers,clothes},original);
 });
+
+test("uncertain temperature and corrected duplicate shades do not imply extra evidence", () => {
+  const weak=prepareGarment({...top("Orange"),colourConfidence:.2,patternConfidence:.1});
+  assert.equal(weak.palette[0].temperature,null);
+  assert.ok(weak.missing.includes("low pattern confidence"));
+  const item={...top("Black"),confirmed:{primary:"Navy"},palette:[
+    {name:"Black",proportion:.7},{name:"Navy",proportion:.3}]};
+  const corrected=prepareGarment(item);
+  assert.equal(corrected.palette.length,1);
+  assert.equal(corrected.palette[0].coverage,1);
+  assert.equal(corrected.palette[0].name,"Navy");
+  assert.equal(item.palette[0].proportion,.7);
+});
