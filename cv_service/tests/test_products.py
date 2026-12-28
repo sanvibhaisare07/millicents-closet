@@ -1,5 +1,8 @@
 import unittest
 
+from PIL import Image, ImageEnhance
+from cv_service.colour import dominant_palette
+
 from cv_service.fashion import hierarchy, refine_product
 from cv_service.classification import CATEGORY_REVIEW, FOREGROUND_REVIEW, UNSUPPORTED_REVIEW, MULTIPLE_REVIEW
 from cv_service.download_models import checked_product
@@ -57,3 +60,23 @@ class ProductTests(unittest.TestCase):
             (root/"fashion-siglip"/"vision.onnx").write_bytes(b"incomplete")
             with self.assertRaises(RuntimeError):
                 checked_product(root)
+
+
+class ForegroundColourTests(unittest.TestCase):
+    def test_moderate_light_change_preserves_hue_and_dark_neutrals(self):
+        for swatch, name in [("#1B191B", "Black"), ("#4F332A", "Chocolate"),
+                             ("#711E40", "Burgundy"), ("#213250", "Navy"),
+                             ("#9BA68D", "Sage"), ("#6F733D", "Olive")]:
+            for gain in (.8, 1, 1.1):
+                base = Image.new("RGBA", (50, 60), swatch)
+                image = ImageEnhance.Brightness(base).enhance(gain)
+                self.assertEqual(dominant_palette(image)[0]["name"], name, (swatch, gain))
+
+    def test_warm_white_requires_sustained_highlights_in_same_fabric(self):
+        for width, expected in ((4, "Cream"), (20, "White")):
+            item = Image.new("RGBA", (100, 100), "#E8D7C6")
+            item.paste("#F2E4D4", (0, 0, width, 100))
+            self.assertEqual(dominant_palette(item)[0]["name"], expected)
+        item = Image.new("RGBA", (100, 100), "#EFD6B5")
+        item.paste("#FFFFFF", (0, 0, 24, 100))
+        self.assertEqual([s["name"] for s in dominant_palette(item)], ["Cream", "White"])

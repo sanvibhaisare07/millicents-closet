@@ -215,7 +215,7 @@ class GarmentPipeline:
                 "segmentation": source,
                 "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
                 "attributePolicy": "clip-multiview-v5",
-                "colour": "foreground-weighted-lab-v5",
+                "colour": "foreground-weighted-lab-v6",
                 "recognition": "millicent-7.2" if product else "millicent-7.1",
                 **({"product": "Marqo/marqo-fashionSigLIP@" + PRODUCT_REVISION} if product else {}),
             },

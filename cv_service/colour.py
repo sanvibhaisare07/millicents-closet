@@ -49,7 +49,10 @@ def colour_name(centre: np.ndarray) -> tuple[str, str]:
             return "White", "Neutral"
         return ("Charcoal" if lightness < 35 else "Grey"), "Neutral"
 
-    distances = np.linalg.norm((COLOUR_CENTRES - centre) * (1.15, 1, 1), axis=1)
+    # In yellow-greens the hue and saturation separate muted sage from
+    # strongly yellow olive even when a shadow makes sage as dark as grey.
+    light_weight = .65 if a <= -6 and b >= 8 and 40 <= lightness <= 75 else 1.15
+    distances = np.linalg.norm((COLOUR_CENTRES - centre) * (light_weight, 1, 1), axis=1)
     best, runner_up = np.argsort(distances)[:2]
     name, family, _ = SHADE_REFERENCES[best]
     if family != "Neutral" and (distances[best] > 24 or
@@ -163,10 +166,26 @@ def dominant_palette(cutout: Image.Image, *, check_background: bool = False, inc
         order = np.argsort(samples[:, 0])
         mid = order[np.searchsorted(mass[order].cumsum(), mass.sum()/2)]
         aim = np.average(samples, axis=0, weights=mass)
+        # Warm illumination can push white folds into cream. Require a
+        # sustained low-chroma lit area within the same cluster, ignoring
+        # clipped glare, isolated glints and neighbouring white stripes.
+        if name == "Cream" and np.hypot(aim[1], aim[2]) < 12:
+            lit = ((samples[:, 0] >= 89) & (samples[:, 0] < 97) &
+                   (np.hypot(samples[:, 1], samples[:, 2]) < 10))
+            if mass[lit].sum() >= .10 * total:
+                name = "White"
         aim[0] = samples[mid, 0]
         closest = (np.linalg.norm(samples-aim, axis=1) / np.sqrt(mass)).argmin()
         hex_rgb = "#" + bytes(rgb[members][closest]).hex().upper()
         colours.append({"name": name, "family": family, "hex": hex_rgb,
                         **({"lab": samples[closest].round(2).tolist()} if include_lab else {}),
                         "proportion": round(proportion, 2)})
-    return sorted(colours, key=lambda colour: colour["proportion"], reverse=True)[:4]
+    # A corrected name may coincide with a separate white cluster.
+    by_name = {}
+    for colour in sorted(colours, key=lambda c: c["proportion"], reverse=True):
+        existing = by_name.get(colour["name"])
+        if existing is None:
+            by_name[colour["name"]] = colour
+        else:
+            existing["proportion"] = min(1., round(existing["proportion"] + colour["proportion"], 2))
+    return sorted(by_name.values(), key=lambda colour: colour["proportion"], reverse=True)[:4]
