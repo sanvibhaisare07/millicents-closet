@@ -1,3 +1,5 @@
+import { cases, expectations } from "./styling-cases.mjs";
+import { selectGarment, availableLayers } from "../lib/studio/outfits.ts";
 import { evaluateCompatibility as rate, evaluateWardrobe } from "../lib/styling/compatibility.ts";
 import { colourPair, wheelGroups } from "../lib/styling/harmony.ts";
 import assert from "node:assert/strict";
@@ -139,4 +141,48 @@ test("effective wardrobe colours take priority across both real wardrobe slots",
   const out=evaluateWardrobe(items);
   assert.deepEqual(out.layers.map(g=>g.palette[0].name),["Burgundy","Cream"]);
   assert.equal(out.confidence,100);
+});
+
+test("the fixed review set has distinct, reversible selections with bounded, reproducible evidence", () => {
+  assert.ok(cases.length >= 150);
+  assert.equal(new Set(cases.map(c=>c.id)).size,cases.length);
+  assert.equal(new Set(cases.map(c=>JSON.stringify(c.items))).size,cases.length);
+  const original = structuredClone(cases);
+  for (const {items,id,recipe,rationale,expectation} of cases) {
+    assert.ok(Object.hasOwn(expectations,expectation) && rationale,id);
+    const result = rate(items);
+    assert.deepEqual(result,rate([...items].reverse()),id);
+    assert.ok(result.explanation.length>12,id);
+    assert.equal(result.layers.filter(g=>!g.palette.length).length,recipe.split("?").length-1,id);
+    assert.ok(Math.abs(1-result.layers.reduce((s,g)=>s+g.visibility,0))<1e-8,id);
+    for (const k of ["overall","confidence",...Object.keys(result.weights)]) {
+      const n=result[k];
+      assert.ok(n===null || (Number.isInteger(n) && n>=0 && n<=100),id+" "+k);
+    }
+    if (expectation==="incomplete") assert.notEqual(result.status,"scored",id);
+  }
+  assert.deepEqual(cases,original);
+});
+
+test("small RGB rounding changes are stable away from classification boundaries", () => {
+  const observe = n=>rate([top({rgb:[225+n,213+n,201+n]}),bottom("Navy")]);
+  for (const n of [-1,1]) {
+    assert.ok(Math.abs(observe(n).overall-observe(0).overall)<=2);
+    assert.equal(observe(n).explanation,observe(0).explanation);
+  }
+});
+
+test("existing Studio selection, replacement and layer retrieval feed scoring without writes", () => {
+  const clothes = [["Tops","Cream"],["Bottoms","Olive"],["Outerwear","Black"],["Dresses","Red"]]
+    .map(([category,colour],i)=>{
+      const id=String(i), data={category,colour,name:colour,pattern:"Solid"};
+      return {id,...data,metadata:{},intelligence:garmentIntelligence(id,data,{}, {categoryManual:true})};
+    });
+  const store=new Map(clothes.map(g=>[g.id,g]));
+  const layers=clothes.slice(0,3).reduce((s,g)=>selectGarment(s,g),{});
+  const original=structuredClone({layers,clothes});
+  const evaluate=slots=>evaluateWardrobe(Object.values(availableLayers(slots,store)).map(id=>store.get(id).intelligence));
+  assert.deepEqual(evaluate(layers).layers.map(g=>g.id),["0","1","2"]);
+  assert.deepEqual(evaluate(selectGarment(layers,clothes[3])).layers.map(g=>g.id),["3","2"]);
+  assert.deepEqual({layers,clothes},original);
 });
