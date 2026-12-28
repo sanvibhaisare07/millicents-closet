@@ -31,16 +31,17 @@ def wardrobe(data):
 def profiles(rows):
     # Exercise the same TypeScript routing function used by the queue.
     script = """
-      import { fittingProfile } from './lib/fitting/contract.ts';
+      import { fittingProfile, fittingSubtype } from './lib/fitting/contract.ts';
       import { readFileSync } from 'node:fs';
       const rows = JSON.parse(readFileSync(0, 'utf8'));
       console.log(JSON.stringify(rows.map(row => {
         const attrs = row.attributes ?? {};
-        return fittingProfile(row.category, row.subcategory, {
+        const subtype = fittingSubtype(row.category, row.subcategory, row.categoryManual, row.prediction);
+        return [fittingProfile(row.category, subtype, {
           neckline: row.neckline ?? attrs.neckline?.value,
           sleeveLength: row.sleeveLength ?? attrs.sleeveLength?.value,
           sleeveType: row.sleeveType ?? attrs.sleeveType?.value, strapType: attrs.strapType?.value
-        });
+        }), subtype];
       })));
     """
     return json.loads(subprocess.check_output(
@@ -100,7 +101,7 @@ def evaluate(data, output, photos, baseline=None, reviews=None, reuse=False):
             row["processingMs"] = round((perf_counter() - start) * 1000)
             print(path.name, row.get("category"), row.get("subcategory"), flush=True)
 
-    for row, profile in zip(rows, profiles(rows), strict=True):
+    for row, (profile, subtype) in zip(rows, profiles(rows), strict=True):
         directory = output / row["id"]
         prediction = row.get("prediction") or {}
         row["profile"] = profile
@@ -122,7 +123,7 @@ def evaluate(data, output, photos, baseline=None, reviews=None, reuse=False):
             if not profile:
                 raise FitError("No matching profile", "structure")
             result = fit_garment((directory / "processed.png").read_bytes(), (directory / "mask.png").read_bytes(),
-                                 profile, hints={**fitting_hints(row), "verifyCollar": verify})
+                                 profile, hints={**fitting_hints(row), "subcategory": subtype, "verifyCollar": verify})
             result.wearable.image.save(directory / "wearable.png")
             result.image.save(directory / "fitted.png")
             avatar_preview(result.image).save(directory / "preview.png")

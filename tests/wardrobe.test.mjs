@@ -1,3 +1,4 @@
+import { fittingProfile, fittingSubtype } from "../lib/fitting/contract.ts";
 import { garmentIntelligence } from "../lib/studio/garment-intelligence.ts";
 import { parseVisionResult } from "../lib/wardrobe-server/vision-result.ts";
 import assert from "node:assert/strict";
@@ -157,4 +158,13 @@ test("worn product evidence names a garment without sampling wearer pixels", () 
   assert.equal(view.recognition.containsWearer,true);
   prediction.product.categoryGap = -1;
   assert.throws(() => parseVisionResult(worker), WardrobeError);
+});
+
+test("a product length cannot change dress drape without confirmation", () => {
+  const p = {product:{subcategory:"Maxi Dress"}, subtypeSource:"combined"};
+  const automatic = fittingSubtype("Dresses", "Maxi Dress", false, p);
+  assert.equal(fittingProfile("Dresses", automatic), "dress");
+  assert.equal(fittingSubtype("Dresses", "Maxi Dress", true, p), "Maxi Dress");
+  assert.equal(fittingSubtype("Dresses", "Mini Dress", false, null), "Mini Dress");
+  assert.equal(fittingSubtype("Dresses", "Jumpsuit", false, p), "Jumpsuit");
 });

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import avatar from "../fitting/avatar.json" with { type: "json" };
 import algorithm from "../fitting/engine.json" with { type: "json" };
-import { fittingProfile, fittingRows, type FittingProfile, type FittingStatus, type FittingWorkerFailure,
+import { fittingProfile, fittingSubtype, fittingRows, type FittingProfile, type FittingStatus, type FittingWorkerFailure,
   type GarmentFitProfile } from "../fitting/contract.ts";
 import { Prisma, type GarmentFitting, type PrismaClient } from "../../generated/prisma/client.ts";
 import { WardrobeError, type GarmentAnalysis } from "../studio/wardrobe-contract.ts";
@@ -71,13 +71,14 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
     const verifyCollar = !!prediction?.containsWearer && !prediction.reviewReason &&
       garment.category === "Tops" && garment.subcategory === "Tank Top" &&
       (garment.modelInfo as { recognition?: string } | null)?.recognition === "millicent-5.2";
+    const subtype = fittingSubtype(garment.category, garment.subcategory, garment.categoryManual, prediction);
     const hints = {
       verifyCollar,
       recognition: prediction ? {
         review: prediction.reviewReason,
         candidates: prediction.scores?.slice(0, 2),
       } : null,
-      category: garment.category, subcategory: garment.subcategory,
+      category: garment.category, subcategory: subtype,
       garmentLength: garment.garmentLength ?? attributes?.garmentLength?.value,
       pattern: garment.pattern ?? attributes?.pattern?.value,
       fabric: garment.fabric, trim: attributes?.trim?.value,
@@ -89,7 +90,7 @@ export function fittingRepository(db: PrismaClient, photos: WardrobePhotoStores)
       waistRise: garment.waistRise,
       sleeveType: garment.sleeveType ?? attributes?.sleeveType?.value, strapType: attributes?.strapType?.value,
     };
-    const profile = fittingProfile(garment.category, garment.subcategory, hints);
+    const profile = fittingProfile(garment.category, subtype, hints);
     const previous = garment.garmentFitting;
     const message = prediction?.reviewReason;
     if (!profile) {

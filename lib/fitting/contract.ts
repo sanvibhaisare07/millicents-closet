@@ -88,6 +88,20 @@ for (const [category, groups] of Object.entries(taxonomy)) {
   }
 }
 
+// A product image has no body scale. A length named only by the product
+// encoder must not replace the automatic drape of an isolated dress.
+export function fittingSubtype(category: string | null, subtype: string | null,
+                               manual: boolean, prediction?: {
+  product?: { subcategory: string };
+  subtypeSource?: string;
+} | null): string | null {
+  if (!manual && category === "Dresses" && subtype && /^(Mini|Midi|Maxi) Dress$/.test(subtype) &&
+      prediction?.subtypeSource === "combined" && prediction.product?.subcategory === subtype) {
+    return null;
+  }
+  return subtype;
+}
+
 export function fittingProfile(category: string | null, subtype: string | null, structure?: {
   neckline?: string | null;
   sleeveLength?: string | null;
