@@ -1,0 +1,65 @@
+[
+  {
+    "file": "28576622.jpg",
+    "source": "https://images.pexels.com/photos/28576622/pexels-photo-28576622.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "sha256": "2f234c22e747b14ab72c4c06bba06f36a05f441da75b909f55a9a0e9c0fb814d",
+    "category": null,
+    "expectedDecision": "review",
+    "condition": "cropped collar and hand",
+    "split": "challenge"
+  },
+  {
+    "file": "22441295.jpg",
+    "source": "https://images.pexels.com/photos/22441295/pexels-photo-22441295.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "sha256": "8532ea62c8ec78d974fd8b55510fc47b363b00f9fbc96a3f9de9ad159ea6adb2",
+    "category": "Tops",
+    "colour": "White",
+    "condition": "pale short-sleeve top on hanger",
+    "split": "challenge"
+  },
+  {
+    "file": "17293343.jpg",
+    "source": "https://images.pexels.com/photos/17293343/pexels-photo-17293343.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "sha256": "c6e9143ecf1bba673a6d4db9658bf947f051c4702810ac65591b23abe22f70e6",
+    "category": null,
+    "expectedDecision": "review",
+    "condition": "multiple shirts",
+    "split": "challenge"
+  },
+  {
+    "file": "8453664.jpg",
+    "source": "https://images.pexels.com/photos/8453664/pexels-photo-8453664.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "sha256": "39dedcc7b6353e596c51880272df01924683876492ffa1f14d243c39f7efdf8d",
+    "category": null,
+    "expectedDecision": "review",
+    "condition": "crumpled clothing and legs",
+    "split": "challenge"
+  },
+  {
+    "file": "8463179.jpg",
+    "source": "https://images.pexels.com/photos/8463179/pexels-photo-8463179.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "sha256": "2782a5f94e8947c0b0cbe8b9ed2c56d3607113dfac33d4c8dd057e5cce2192c2",
+    "category": null,
+    "expectedDecision": "review",
+    "condition": "partly occluded jacket",
+    "split": "challenge"
+  },
+  {
+    "file": "16906744.jpg",
+    "source": "https://images.pexels.com/photos/16906744/pexels-photo-16906744.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "sha256": "5ae24f2a6c273c36daf33c4fc0b908fe0e75f0dd72c4590f2c155cec744fe200",
+    "category": null,
+    "expectedDecision": "review",
+    "condition": "denim jacket hanging sideways",
+    "split": "challenge"
+  },
+  {
+    "file": "11585383.jpg",
+    "source": "https://images.pexels.com/photos/11585383/pexels-photo-11585383.jpeg?auto=compress&cs=tinysrgb&w=900",
+    "sha256": "c96d45a90ba40858cd94547ef9c8527c992c3ca63598ebb7e78d86b786d4e778",
+    "category": null,
+    "expectedDecision": "review",
+    "condition": "multiple jackets",
+    "split": "challenge"
+  }
+]

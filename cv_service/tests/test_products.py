@@ -23,7 +23,7 @@ class ProductTests(unittest.TestCase):
 
     def setUp(self):
         self.scores = {s: .01 for k, labels in CATEGORIES.items() for s in (k, *labels)}
-        self.scores.update(Tops=.12, Shirt=.16, intimate=.02, worn=.09, alone=.02)
+        self.scores.update(Tops=.12, Shirt=.16, intimate=.02, worn=.09, alone=.02, rack=0, pile=0, single=.1)
         self.item = dict(category="Tops", subcategory=None, reviewReason=CATEGORY_REVIEW)
 
     def test_wearer_label_does_not_release_a_surface(self):
@@ -51,6 +51,15 @@ class ProductTests(unittest.TestCase):
             item = dict(self.item, subcategory=label)
             refine_product(item, self.scores)
             self.assertEqual(item["subcategory"], label)
+
+    def test_clutter_blocks_even_a_strong_product_label(self):
+        for key in ("rack", "pile"):
+            item = dict(self.item, reviewReason=None)
+            refine_product(item, {**self.scores, key: .16})
+            self.assertEqual(item["reviewReason"], MULTIPLE_REVIEW)
+        # A garment by itself on a hanger can be a valid input.
+        refine_product(self.item, dict(self.scores, rack=.105, worn=0))
+        self.assertIsNone(self.item["reviewReason"])
 
     def test_absent_model_supports_legacy_and_partial_model_is_refused(self):
         with TemporaryDirectory() as folder:

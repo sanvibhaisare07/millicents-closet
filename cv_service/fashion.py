@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageOps
 from tokenizers import Tokenizer
 
-from .classification import CATEGORY_REVIEW, FOREGROUND_REVIEW, GarmentClassifier, unit
+from .classification import CATEGORY_REVIEW, FOREGROUND_REVIEW, MULTIPLE_REVIEW, GarmentClassifier, unit
 from .labels import CATEGORIES, CATEGORY_PROMPTS, SUBCATEGORY_PROMPTS
 from .runtime import cpu_session
 
@@ -39,6 +39,11 @@ class ProductEncoder:
             "worn": ["a person modeling clothes, visible body and skin", "clothes being worn by a model"],
             "alone": ["a garment by itself without a person", "a flat lay of clothing", "clothes hanging on a hanger"],
             "intimate": ["underwear or lingerie", "a strapless bra", "a model showing undergarments"],
+            "single": ["a full photograph of a single garment", "a model wearing one fashion product for sale",
+                       "a single item of clothing hanging by itself"],
+            "pile": ["a pile of crumpled laundry on the floor", "several garments in a messy pile"],
+            "rack": ["a clothing store rail with many different clothes on hangers",
+                     "multiple jackets hanging in a closet"],
         }
         for key, group in contexts.items():
             self.vectors[key] = unit(GarmentClassifier.encode_text(self, group).mean(axis=0))
@@ -76,6 +81,11 @@ def refine_product(prediction, scores):
                              "categoryGap": round(gap, 6), "subtypeGap": round(detail_gap, 6)}
     reason = prediction["reviewReason"]
     if not prediction["category"] or reason not in (None, CATEGORY_REVIEW, FOREGROUND_REVIEW):
+        return
+    # A rack or pile can resemble a product even at high category
+    # confidence. Preserve the proposed label but require a single piece.
+    if max(scores["rack"], scores["pile"]) - scores["single"] >= .02:
+        prediction["reviewReason"] = MULTIPLE_REVIEW
         return
     # Additional evidence of a model in previously uncertain catalogue
     # shots can only strengthen isolation requirements.

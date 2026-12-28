@@ -185,7 +185,7 @@ class GarmentPipeline:
         if product is not None:
             refine_product(prediction, product.scores(photo))
             contains_wearer = prediction.get("containsWearer", False)
-            if contains_wearer:
+            if contains_wearer or prediction["reviewReason"]:
                 attributes = {}
         reason = prediction["reviewReason"]
         if reason:
