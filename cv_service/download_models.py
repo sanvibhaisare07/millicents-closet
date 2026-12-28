@@ -4,7 +4,7 @@ from pathlib import Path
 
 import httpx
 
-from .config import MODEL_FILES, model_directory
+from .config import MODEL_FILES, PRODUCT_FILES, model_directory
 
 
 def digest(path: Path) -> str:
@@ -21,11 +21,21 @@ def checked_models() -> Path:
     return directory
 
 
-def main() -> None:
-    directory = model_directory()
+def checked_product(directory: Path) -> Path | None:
+    product = directory / "fashion-siglip"
+    if not any((product/name).exists() for name in PRODUCT_FILES):
+        return None
+    for name, (_, expected) in PRODUCT_FILES.items():
+        path = product/name
+        if not path.is_file() or digest(path) != expected:
+            raise RuntimeError(f"Invalid fashion model {name}. Run python -m cv_service.download_models.")
+    return product
+
+
+def install(directory, files):
     directory.mkdir(parents=True, exist_ok=True)
     with httpx.Client(follow_redirects=True, timeout=90.0) as client:
-        for name, (url, checksum) in MODEL_FILES.items():
+        for name, (url, checksum) in files.items():
             path = directory / name
             if path.exists() and digest(path) == checksum:
                 print(f"Verified {name}")
@@ -42,6 +52,12 @@ def main() -> None:
                 partial.replace(path)
             finally:
                 partial.unlink(missing_ok=True)
+
+
+def main() -> None:
+    directory = model_directory()
+    install(directory, MODEL_FILES)
+    install(directory/"fashion-siglip", PRODUCT_FILES)
     print("Model weights verified.")
 
 

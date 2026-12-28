@@ -52,6 +52,12 @@ export interface GarmentAnalysis {
     subcategory: string | null;
     reviewReason: string | null;
     containsWearer?: boolean;
+    product?: {
+      category: GarmentCategory;
+      subcategory: string;
+      categoryGap: number;
+      subtypeGap: number;
+    };
     categorySource?: "model" | "geometry" | "combined";
     subtypeSource?: "model" | "geometry" | "combined";
     reviewCode?: "category" | "foreground" | "unsupported" | "multiple" | "crop";

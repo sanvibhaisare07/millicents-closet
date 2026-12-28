@@ -24,6 +24,17 @@ MODEL_FILES = {
     ),
 }
 
+PRODUCT_REVISION = "c56244cc94f92419e8369fa71efdaf403b124ce8"
+PRODUCT_BASE = f"https://huggingface.co/Marqo/marqo-fashionSigLIP/resolve/{PRODUCT_REVISION}"
+PRODUCT_FILES = {
+    "vision.onnx": (f"{PRODUCT_BASE}/onnx/vision_model_quantized.onnx",
+                    "f1009cfce0eedd409f601e8351eedab72e8529641105eee6517821a9a634a2f4"),
+    "text.onnx": (f"{PRODUCT_BASE}/onnx/text_model_quantized.onnx",
+                  "f5a7995e029c6ee9346fa46857661c4a171d28b164fa7703b85a527d73adf170"),
+    "tokenizer.json": (f"{PRODUCT_BASE}/tokenizer.json",
+                       "5bc9b16db0e7adf5c9a2bd57f8f9c8e6ebdaabe75679cc956d007f78036d5b4a"),
+}
+
 MAX_BYTES = 10 * 1024 * 1024
 MAX_DIMENSION = 8192
 MAX_PIXELS = 24_000_000

@@ -81,15 +81,15 @@ export function garmentIntelligence(id: string, stored: GarmentInput, analysis: 
   if (flags.nameManual) corrections.name = name;
   if (flags.categoryManual) Object.assign(corrections, { category, subcategory });
   const margin = broadMargin(p);
-  const usable = p && !p.containsWearer && !p.reviewReason;
-  const same = usable && p.category === category;
+  const same = p && !p.reviewReason && p.category === category;
+  const product = same && p.product?.category === category ? p.product : undefined;
   const source: Source = flags.categoryManual ? "user" : same ? p.categorySource ?? "model" : "imported";
   const detail: Source = flags.categoryManual ? "user" : same && p.subcategory === subcategory ?
     p.subtypeSource ?? (p.scores.some(s => s.label === subcategory) ? "model" : "imported") : "imported";
   const subtypeScore = detail === "model" ? p?.scores.find(s => s.label === subcategory)?.similarity : undefined;
   // An inference about a different garment category can conflict with a
   // correction. Keep the raw prediction for inspection and the colour samples.
-  const attrs = same ? analysis.attributes : undefined;
+  const attrs = same && !p.containsWearer ? analysis.attributes : undefined;
   const palette = p?.containsWearer ? undefined : analysis.palette;
   const names = [...new Set(palette?.map(c => c.name))];
   const primary = stored.colour ?? names[0];
@@ -115,8 +115,10 @@ export function garmentIntelligence(id: string, stored: GarmentInput, analysis: 
   const hasSleeves = !sleeveless && (sleeveType || (length && length.value.toLowerCase() !== "sleeveless"));
   return {
     id, schemaVersion: "7.1", analysisVersion: analysis.models?.recognition ?? null,
-    category: fact(category, source, source === "model" ? margin ?? undefined : undefined, "margin"),
-    subtype: category ? fact(subcategory, detail, subtypeScore) : null,
+    category: fact(category, source, source === "model" ? margin ?? undefined :
+      source === "combined" ? product?.categoryGap : undefined, "margin"),
+    subtype: category ? detail === "combined" && product?.subcategory === subcategory ?
+      fact(subcategory, detail, product?.subtypeGap, "margin") : fact(subcategory, detail, subtypeScore) : null,
     recognition: { reviewReason: p?.reviewReason ?? null, containsWearer: p?.containsWearer ?? null, margin },
     corrections,
     appearance: {

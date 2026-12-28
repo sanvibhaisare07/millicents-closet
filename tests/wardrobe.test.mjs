@@ -139,3 +139,22 @@ test("category corrections exclude stale attributes and retain independent evide
   assert.equal(corrected.appearance.construction, null);
   assert.equal(corrected.styling.styleTags, null);
 });
+
+test("worn product evidence names a garment without sampling wearer pixels", () => {
+  const row = { name: "Shirt", category: "Tops", subcategory: "Shirt" };
+  const prediction = { category: "Tops", subcategory: "Shirt", reviewReason: null,
+    containsWearer: true, categorySource: "combined", subtypeSource: "combined", scores: [],
+    product: {category:"Tops", subcategory:"Shirt", categoryGap:.04, subtypeGap:.02} };
+  const worker = { prediction, name:"Shirt", attributes:{}, palette:[],
+    models:{segmentation:"a",classification:"b",product:"encoder",attributePolicy:"c",colour:"d"} };
+  const parsed = parseVisionResult(worker);
+  assert.equal(parsed.models.product, "encoder");
+  parsed.palette.push({ name:"Tan", hex:"#B68F6B", proportion:1 });
+  const view = garmentIntelligence("id",row,parsed,{});
+  assert.equal(view.category.source,"combined");
+  assert.equal(view.subtype.confidence.value,.02);
+  assert.equal(view.appearance.primaryColour,null);
+  assert.equal(view.recognition.containsWearer,true);
+  prediction.product.categoryGap = -1;
+  assert.throws(() => parseVisionResult(worker), WardrobeError);
+});

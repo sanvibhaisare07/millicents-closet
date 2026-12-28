@@ -51,7 +51,15 @@ export function parseVisionResult(value: unknown): VisionResult {
   const reviewReason = proposal.reviewReason === null ? null : shortText(proposal.reviewReason, 220);
   if (!isGarmentCategory(category) && (category !== null || !reviewReason)) return invalid();
   if (proposal.containsWearer !== undefined && typeof proposal.containsWearer !== "boolean") return invalid();
+  const product = proposal.product === undefined ? undefined : object(proposal.product);
+  const productCategory = product?.category;
   const prediction = {
+    ...(product ? { product: {
+      category: isGarmentCategory(productCategory) ? productCategory : invalid(),
+      subcategory: shortText(product.subcategory, 100),
+      categoryGap: numbers(product.categoryGap, 0, 2),
+      subtypeGap: numbers(product.subtypeGap, 0, 2),
+    } } : {}),
     category,
     reviewReason,
     ...(proposal.reviewCode === undefined ? {} :
@@ -98,6 +106,7 @@ export function parseVisionResult(value: unknown): VisionResult {
   }
   const modelFields = object(fields.models);
   const modelKeys = ["segmentation", "classification", "attributePolicy", "colour"];
+  if (modelFields.product !== undefined) modelKeys.push("product");
   if (modelFields.recognition !== undefined) modelKeys.push("recognition");
   const models = Object.fromEntries(modelKeys.map((key) =>
     [key, shortText(modelFields[key], 180)],

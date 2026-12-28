@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageOps
 from tokenizers import Tokenizer
 
-from .classification import GarmentClassifier, unit
+from .classification import CATEGORY_REVIEW, FOREGROUND_REVIEW, GarmentClassifier, unit
 from .labels import CATEGORIES, CATEGORY_PROMPTS, SUBCATEGORY_PROMPTS
 from .runtime import cpu_session
 
@@ -34,6 +34,14 @@ class ProductEncoder:
         for key, group in prompts.items():
             self.vectors[key] = unit(vectors[offset:offset+len(group)].mean(axis=0))
             offset += len(group)
+        # Keep the extra prompts separate from the quantized label batches.
+        contexts = {
+            "worn": ["a person modeling clothes, visible body and skin", "clothes being worn by a model"],
+            "alone": ["a garment by itself without a person", "a flat lay of clothing", "clothes hanging on a hanger"],
+            "intimate": ["underwear or lingerie", "a strapless bra", "a model showing undergarments"],
+        }
+        for key, group in contexts.items():
+            self.vectors[key] = unit(GarmentClassifier.encode_text(self, group).mean(axis=0))
         # Prompt bank is fixed. Don't retain a second text session between jobs.
         del self.text, self.tokenizer
 
@@ -59,3 +67,33 @@ def hierarchy(scores):
     best, second = order[:2]
     first, runner = details[best][:2]
     return best, first, broad[best] - broad[second], scores[first] - scores[runner]
+
+
+def refine_product(prediction, scores):
+    """Resolve product identity only. Never release a blocked foreground for fitting."""
+    category, label, gap, detail_gap = hierarchy(scores)
+    prediction["product"] = {"category": category, "subcategory": label,
+                             "categoryGap": round(gap, 6), "subtypeGap": round(detail_gap, 6)}
+    reason = prediction["reviewReason"]
+    if not prediction["category"] or reason not in (None, CATEGORY_REVIEW, FOREGROUND_REVIEW):
+        return
+    # Additional evidence of a model in previously uncertain catalogue
+    # shots can only strengthen isolation requirements.
+    if reason and (reason == FOREGROUND_REVIEW or scores["worn"] - scores["alone"] >= .01):
+        prediction["containsWearer"] = True
+    worn = prediction.get("containsWearer", False)
+    agrees = category == prediction["category"]
+    if worn and scores[label] - scores["intimate"] < .05:
+        return
+    if not agrees and (not reason or gap < .02):
+        return
+    if gap < .01:
+        return
+    if reason:
+        prediction.update(category=category, categorySource="combined", reviewReason=None,
+                          subcategory=None)
+        prediction.pop("subtypeSource", None)
+    # A complete, structurally supported cutout takes priority over the
+    # product rank. In particular, short regular tees can resemble crops.
+    if detail_gap >= .005 and (worn or not prediction["subcategory"]):
+        prediction.update(subcategory=label, subtypeSource="combined")

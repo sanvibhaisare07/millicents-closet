@@ -9,7 +9,9 @@ from .classification import CATEGORY_REVIEW, FOREGROUND_REVIEW, UNSUPPORTED_REVI
 from .structure import confirm_construction, features
 from .colour import dominant_palette
 from .config import CLIP_REVISION, THUMBNAIL_EDGE
-from .download_models import checked_models
+from .download_models import checked_models, checked_product
+from .fashion import ProductEncoder, refine_product
+from .config import PRODUCT_REVISION
 from .images import PhotoError, decode_photo, png_bytes
 from .fitting.hanging import outline
 from .fitting.landmarks import extract
@@ -139,6 +141,8 @@ class GarmentPipeline:
         models = checked_models()
         self.segmenter = Segmenter(models / "u2netp.onnx")
         self.classifier = GarmentClassifier(models)
+        directory = checked_product(models)
+        self.product = ProductEncoder(directory, siglip=True) if directory else None
 
     def process(self, data: bytes, *, compare_views: bool = False) -> ProcessedGarment:
         intact = intact_bundled_source(data)
@@ -177,6 +181,12 @@ class GarmentPipeline:
             prediction["categorySource"] = "combined"
         if prediction["subcategory"] != before["subcategory"]:
             prediction["subtypeSource"] = "combined"
+        product = getattr(self, "product", None)
+        if product is not None:
+            refine_product(prediction, product.scores(photo))
+            contains_wearer = prediction.get("containsWearer", False)
+            if contains_wearer:
+                attributes = {}
         reason = prediction["reviewReason"]
         if reason:
             prediction["reviewCode"] = {
@@ -206,6 +216,7 @@ class GarmentPipeline:
                 "classification": "Xenova/clip-vit-base-patch32@" + CLIP_REVISION,
                 "attributePolicy": "clip-multiview-v5",
                 "colour": "foreground-weighted-lab-v5",
-                "recognition": "millicent-7.1",
+                "recognition": "millicent-7.2" if product else "millicent-7.1",
+                **({"product": "Marqo/marqo-fashionSigLIP@" + PRODUCT_REVISION} if product else {}),
             },
         }
