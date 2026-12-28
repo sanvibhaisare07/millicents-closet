@@ -1,3 +1,4 @@
+import {studies74} from "./silhouette-cases.mjs";
 import { evaluateStyling, evaluateWardrobeStyling } from "../lib/styling/evaluate.ts";
 import { cases as colours } from "./styling-cases.mjs";
 import { evaluateCompatibility } from "../lib/styling/compatibility.ts";
@@ -175,4 +176,20 @@ test("real schema integration respects confirmed fields and unavailable previews
   assert.equal(r.silhouette.layers[0].fit,"fitted");
   assert.equal(r.colour.layers[0].palette[0].name,"Cream");
   assert.deepEqual(selection,before);
+});
+
+test("220 unique studies retain input, independent slots, confidence bounds and explanation order",()=>{
+  assert.equal(studies74.length,220);
+  assert.equal(new Set(studies74.map(s=>JSON.stringify(s.items))).size,220);
+  const before=structuredClone(studies74);
+  for(const {id,items,context} of studies74){
+    const r=evaluateStyling(items,{context});
+    assert.deepEqual(r,evaluateStyling([...items].reverse(),{context}),id);
+    assert.equal(r.silhouette.layers.length,items.length,id);
+    assert.ok(r.explanation && r.silhouette.explanation,id);
+    for(const n of [r.overall,r.confidence,r.silhouette.overall,r.silhouette.confidence,
+      r.physicalFeasibility,...Object.keys(r.silhouette.weights).map(k=>r.silhouette[k])])
+      assert.ok(n===null || (Number.isInteger(n) && n>=0 && n<=100),id);
+  }
+  assert.deepEqual(studies74,before);
 });
