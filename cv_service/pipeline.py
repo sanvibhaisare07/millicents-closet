@@ -10,7 +10,7 @@ from .structure import confirm_construction, features
 from .colour import dominant_palette
 from .config import CLIP_REVISION, THUMBNAIL_EDGE
 from .download_models import checked_models, checked_product
-from .fashion import ProductEncoder, refine_product
+from .fashion import ProductEncoder, product_features, refine_product
 from .config import PRODUCT_REVISION
 from .images import PhotoError, decode_photo, png_bytes
 from .fitting.hanging import outline
@@ -183,7 +183,10 @@ class GarmentPipeline:
             prediction["subtypeSource"] = "combined"
         product = getattr(self, "product", None)
         if product is not None:
-            refine_product(prediction, product.scores(photo))
+            structural_subtype = prediction.get("subcategory") if not prediction["reviewReason"] else None
+            scores = product.scores(photo)
+            refine_product(prediction, scores)
+            prediction["product"]["features"] = product_features(scores, prediction, structural_subtype)
             contains_wearer = prediction.get("containsWearer", False)
             if contains_wearer or prediction["reviewReason"]:
                 attributes = {}

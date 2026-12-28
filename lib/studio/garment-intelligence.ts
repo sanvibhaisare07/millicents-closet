@@ -96,6 +96,10 @@ export function garmentIntelligence(id: string, stored: GarmentInput, analysis: 
   function attribute(key: string, user?: string, inferred = false) {
     if (user) return fact(user, "user");
     const item = attrs?.[key];
+    if (!item && !inferred && !p?.containsWearer) {
+      const feature = product?.features?.[key];
+      if (feature) return fact(feature.value, "model", feature.margin, "margin");
+    }
     if (!item || (item.kind === "inferred") !== inferred) return null;
     return fact(item.value, item.source ?? "model", item.similarity);
   }

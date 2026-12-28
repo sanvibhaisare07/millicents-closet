@@ -53,12 +53,22 @@ export function parseVisionResult(value: unknown): VisionResult {
   if (proposal.containsWearer !== undefined && typeof proposal.containsWearer !== "boolean") return invalid();
   const product = proposal.product === undefined ? undefined : object(proposal.product);
   const productCategory = product?.category;
+  const features: Record<string, { value: string; margin: number }> = {};
+  if (product?.features !== undefined) {
+    for (const [key, entry] of Object.entries(object(product.features))) {
+      if (!["neckline", "sleeveType", "sleeveLength", "strapType", "garmentLength", "silhouette",
+        "fit", "pattern", "outerwearClosure"].includes(key)) return invalid();
+      const item = object(entry);
+      features[key] = { value: shortText(item.value, 100), margin: numbers(item.margin, 0, 2) };
+    }
+  }
   const prediction = {
     ...(product ? { product: {
       category: isGarmentCategory(productCategory) ? productCategory : invalid(),
       subcategory: shortText(product.subcategory, 100),
       categoryGap: numbers(product.categoryGap, 0, 2),
       subtypeGap: numbers(product.subtypeGap, 0, 2),
+      ...(Object.keys(features).length ? { features } : {}),
     } } : {}),
     category,
     reviewReason,

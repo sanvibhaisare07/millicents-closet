@@ -168,3 +168,19 @@ test("a product length cannot change dress drape without confirmation", () => {
   assert.equal(fittingSubtype("Dresses", "Mini Dress", false, null), "Mini Dress");
   assert.equal(fittingSubtype("Dresses", "Jumpsuit", false, p), "Jumpsuit");
 });
+
+test("optional product features support the intelligence view without altering fit hints", () => {
+  const row = { name:"Coat", category:"Outerwear", subcategory:"Coat", fit:"Tailored" };
+  const features = { fit:{value:"Relaxed Fit",margin:.03}, silhouette:{value:"A-Line Silhouette",margin:.02} };
+  const prediction = { category:"Outerwear", subcategory:"Coat", reviewReason:null, scores:[],
+    product:{category:"Outerwear",subcategory:"Coat",categoryGap:.03,subtypeGap:.02,features} };
+  const worker = { prediction, name:"Coat", attributes:{}, palette:[],
+    models:{segmentation:"a",classification:"b",attributePolicy:"c",colour:"d"} };
+  const parsed = parseVisionResult(worker);
+  const view = garmentIntelligence("id",row,parsed,{});
+  assert.equal(view.appearance.fit.value,"Tailored");
+  assert.equal(view.appearance.silhouette.confidence.metric,"margin");
+  assert.equal(parsed.attributes.silhouette,undefined);
+  features.fit.margin = -1;
+  assert.throws(() => parseVisionResult(worker), WardrobeError);
+});

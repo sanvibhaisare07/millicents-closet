@@ -57,6 +57,7 @@ export interface GarmentAnalysis {
       subcategory: string;
       categoryGap: number;
       subtypeGap: number;
+      features?: Record<string, { value: string; margin: number }>;
     };
     categorySource?: "model" | "geometry" | "combined";
     subtypeSource?: "model" | "geometry" | "combined";

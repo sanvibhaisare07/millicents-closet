@@ -3,7 +3,7 @@ import unittest
 from PIL import Image, ImageEnhance
 from cv_service.colour import dominant_palette
 
-from cv_service.fashion import hierarchy, refine_product
+from cv_service.fashion import hierarchy, product_features, refine_product
 from cv_service.classification import CATEGORY_REVIEW, FOREGROUND_REVIEW, UNSUPPORTED_REVIEW, MULTIPLE_REVIEW
 from cv_service.download_models import checked_product
 from tempfile import TemporaryDirectory
@@ -60,6 +60,24 @@ class ProductTests(unittest.TestCase):
         # A garment by itself on a hanger can be a valid input.
         refine_product(self.item, dict(self.scores, rack=.105, worn=0))
         self.assertIsNone(self.item["reviewReason"])
+
+    def test_independent_appearance_abstains_on_conflict_and_missing_evidence(self):
+        p = dict(category="Bottoms", product={"category": "Bottoms"})
+        scores = {"fit": {"Oversized Fit": .12, "Slim Fit": .119},
+                  "neckline": {"Crew Neck": .2, "Unknown": .02},
+                  "silhouette": {"Flared Silhouette": .14, "Unknown": .09},
+                  "pattern": {"Unknown": .18, "Solid": .05}}
+        result = product_features(scores, p)
+        self.assertEqual(result, {"silhouette": {"value": "Flared Silhouette", "margin": .05}})
+        for change in ({"containsWearer": True}, {"reviewReason": "uncertain"}, {"category": "Tops"}):
+            self.assertEqual(product_features(scores, {**p, **change}), {})
+
+    def test_product_framing_does_not_shorten_an_ordinary_tee(self):
+        p = dict(category="Tops", subcategory="T-shirt", product={"category":"Tops", "subcategory":"Crop Top"})
+        scores = {"garmentLength":{"Cropped": .18, "Hip Length": .04},
+                  "sleeveType":{"Cap Sleeve": .2, "Unknown": .01},
+                  "sleeveLength":{"Sleeveless": .14, "Unknown": .03}}
+        self.assertEqual(product_features(scores, p), {})
 
     def test_absent_model_supports_legacy_and_partial_model_is_refused(self):
         with TemporaryDirectory() as folder:

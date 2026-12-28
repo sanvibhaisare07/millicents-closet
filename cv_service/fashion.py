@@ -6,8 +6,48 @@ from PIL import Image, ImageOps
 from tokenizers import Tokenizer
 
 from .classification import CATEGORY_REVIEW, FOREGROUND_REVIEW, MULTIPLE_REVIEW, GarmentClassifier, unit
-from .labels import CATEGORIES, CATEGORY_PROMPTS, SUBCATEGORY_PROMPTS
+from .labels import ATTRIBUTE_CONTEXT, CATEGORIES, CATEGORY_PROMPTS, OBSERVED, SUBCATEGORY_PROMPTS, UNKNOWN
 from .runtime import cpu_session
+
+
+APPEARANCE_FIELDS = ("neckline", "sleeveType", "sleeveLength", "strapType", "garmentLength",
+                     "silhouette", "fit", "pattern", "outerwearClosure")
+
+
+def product_features(scores, prediction, structural_subtype=None):
+    """Optional appearance evidence. Never supply these values as mesh parameters."""
+    if prediction.get("containsWearer") or prediction.get("reviewReason"):
+        return {}
+    category = prediction["category"]
+    if category != prediction["product"]["category"]:
+        return {}
+    features = {}
+    for key in APPEARANCE_FIELDS:
+        if key in ("neckline", "sleeveType", "sleeveLength", "strapType") and category == "Bottoms":
+            continue
+        if key == "outerwearClosure" and category != "Outerwear":
+            continue
+        if key == "strapType" and category == "Outerwear":
+            continue
+        choices = list(scores.get(key, {}).items())
+        if len(choices) < 2:
+            continue
+        (value, top), (_, second) = sorted(choices, key=lambda x: x[1], reverse=True)[:2]
+        if value == UNKNOWN or top < .04 or top - second < .012:
+            continue
+        if key == "garmentLength" and ((category in ("Tops", "Outerwear") and value not in ("Cropped", "Hip Length"))
+                                       or (category == "Bottoms" and value == "Hip Length")):
+            continue
+        # Product framing strongly biases the encoder toward "cropped".
+        # Only expose that suggestion with independent construction support.
+        if key == "garmentLength" and value == "Cropped" and "crop" not in (structural_subtype or "").lower():
+            continue
+        features[key] = {"value": value, "margin": round(top - second, 6)}
+    length = features.get("sleeveLength", {}).get("value")
+    sleeve = features.get("sleeveType", {}).get("value")
+    if length and sleeve and (length == "Sleeveless") != (sleeve == "Sleeveless"):
+        del features["sleeveLength"], features["sleeveType"]
+    return features
 
 
 class ProductEncoder:
@@ -47,10 +87,17 @@ class ProductEncoder:
         }
         for key, group in contexts.items():
             self.vectors[key] = unit(GarmentClassifier.encode_text(self, group).mean(axis=0))
+        self.feature_vectors = {}
+        if siglip:
+            for key in APPEARANCE_FIELDS:
+                values = (*OBSERVED[key], UNKNOWN)
+                phrases = [f"a fashion product with {v.lower()}" for v in OBSERVED[key]]
+                phrases.append(f"a garment with unclear {ATTRIBUTE_CONTEXT[key]}")
+                self.feature_vectors[key] = dict(zip(values, GarmentClassifier.encode_text(self, phrases), strict=True))
         # Prompt bank is fixed. Don't retain a second text session between jobs.
         del self.text, self.tokenizer
 
-    def scores(self, image: Image.Image) -> dict[str, float]:
+    def scores(self, image: Image.Image) -> dict:
         if self.siglip:
             item = ImageOps.contain(image, (216, 216), Image.Resampling.BICUBIC)
             canvas = Image.new("RGB", (224, 224), (238,) * 3)
@@ -61,7 +108,10 @@ class ProductEncoder:
             vector = unit(self.vision.run(["image_embeds"], {"pixel_values": tensor})[0])[0]
         else:
             vector = GarmentClassifier.embed(self, image)
-        return {label: float(vector @ target) for label, target in self.vectors.items()}
+        scores = {label: float(vector @ target) for label, target in self.vectors.items()}
+        for key, choices in self.feature_vectors.items():
+            scores[key] = {name: float(vector @ v) for name, v in choices.items()}
+        return scores
 
 
 def hierarchy(scores):
