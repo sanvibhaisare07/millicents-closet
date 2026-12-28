@@ -1,3 +1,4 @@
+import {evaluateSilhouette as assess} from "../lib/styling/silhouette.ts";
 import { aesthetics, proportions, stylingContext } from "../lib/styling/proportion.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -73,4 +74,66 @@ test("context is a soft, optional lens with evidence and no automatic bonus",()=
   assert.ok(stylingContext(look,"streetwear").score>stylingContext(look,"tailored").score);
   assert.ok(stylingContext([top("Cropped top"),bottom("Low-rise jeans")].map(describeShape),"y2k").score>90);
   assert.ok(stylingContext([top("Corset"),bottom("Flowing maxi skirt")].map(describeShape),"romantic").score>90);
+});
+
+const outer=(subtype,props={})=>({id:"o",category:"Outerwear",subtype,...props});
+const dress=(subtype,props={})=>({id:"d",category:"Dresses",subtype,...props});
+const ready={status:"ready",asset:"local"};
+test("necklines, open fronts and sleeves retain separate evidence",()=>{
+  const blouse=top("Puff-sleeve blouse",{fit:"fitted",neckline:"Square",sleeveLength:"long"});
+  const blazer=outer("Blazer",{fit:"fitted",opening:"open",sleeveLength:"short"});
+  const open=assess([blouse,blazer]), closed=assess([blouse,{...blazer,opening:"closed"}]);
+  assert.ok(open.layout.estimatedChestCoverage<closed.layout.estimatedChestCoverage);
+  assert.ok(open.necklineCompatibility>closed.necklineCompatibility);
+  assert.match(open.explanation,/puff sleeves may bunch/);
+  assert.ok(open.potentialConflicts.some(t=>t.includes("cuffs")));
+  assert.ok(open.physicalFeasibility<50);
+  assert.equal(assess([blouse,outer("Vest")]).sleeveCompatibility,null);
+  assert.equal(assess([blouse,bottom("Skirt")]).sleeveCompatibility,null);
+  assert.ok(assess([top("Turtleneck"),blazer]).positiveFactors.some(t=>t.includes("lapels")));
+  assert.ok(assess([top("Off-shoulder blouse"),blazer]).constructionWarnings.length);
+});
+test("outer structures and hem relations distinguish short, sleeveless, roomy and long",()=>{
+  for(const name of ["Shrug","Bolero","Cropped jacket","Denim jacket","Leather jacket","Blazer",
+    "Cardigan","Puffer jacket","Waistcoat","Vest","Hoodie","Coat","Trench coat"]){
+    const r=assess([dress("Mini dress"),outer(name)]);
+    assert.ok(r.layout.kind && r.layout.kind!=="jacket",name);
+  }
+  const mini=dress("Bodycon mini dress");
+  assert.equal(assess([mini,outer("Shrug")]).layout.opening,"open");
+  assert.match(assess([mini,outer("Long coat",{opening:"closed"})]).explanation,/conceal/);
+  const sweater=top("Chunky sweater");
+  assert.ok(assess([sweater,outer("Fitted jacket")]).constructionWarnings.length);
+  const aligned=assess([top("Camisole"),bottom("High-rise trousers"),outer("Cropped jacket")]);
+  assert.ok(aligned.positiveFactors.some(t=>t.includes("high-rise waistband")));
+});
+test("hard Studio constraints are separate from soft construction concerns",()=>{
+  assert.throws(()=>assess([top("Top"),dress("Slip dress")]),RangeError);
+  assert.throws(()=>assess([bottom("Shorts"),dress("Overalls")]),RangeError);
+  assert.throws(()=>assess([top("Top"),top("Blouse")]),RangeError);
+  assert.deepEqual(assess([outer("Jacket"),dress("Dungarees"),top("Tee")]).layout.order,["t","d","o"]);
+  assert.throws(()=>assess([top("Top")],{weights:{proportionBalance:-1}}),RangeError);
+});
+test("preview readiness never changes aesthetic scoring and warnings are preserved",()=>{
+  const items=[top("Fitted tee",{fitting:ready}),bottom("Wide-leg jeans",{fitting:ready})];
+  const base=assess(items), warn=assess([{...items[0],warnings:["Check hem"]},items[1]]);
+  assert.equal(base.previewReadiness.status,"ready");
+  assert.equal(warn.previewReadiness.status,"ready with warnings");
+  for (const status of ["failed","unsupported","unavailable","queued","ready"]) {
+    const other=assess([{...items[0],fitting:{status,message:"Review"}},items[1]]);
+    assert.equal(other.overall,base.overall);
+    assert.equal(other.previewReadiness.available,false);
+    assert.equal(other.previewReadiness.warnings[0].message,"Review");
+  }
+});
+test("insufficient evidence, lower quality, optional weights and canonical order",()=>{
+  const a=assess([top(),bottom()]);
+  assert.equal(a.status,"insufficient");
+  assert.equal(a.confidence,0);
+  const look=[top("Oversized hoodie"),bottom("Baggy jeans")];
+  const score=assess(look), weak=assess(look.map(g=>({...g,evidenceQuality:.15})));
+  assert.equal(score.overall,weak.overall);
+  assert.ok(score.confidence>weak.confidence);
+  assert.deepEqual(score,assess([...look].reverse()));
+  assert.ok(assess(look,{context:"streetwear"}).overall>assess(look,{context:"classic"}).overall);
 });
