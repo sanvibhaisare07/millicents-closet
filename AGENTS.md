@@ -10,5 +10,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Checkpoint commits
 
-Commit each completed checkpoint before starting the next one. Keep commits small
-and focused, and run the relevant checks before each commit.
+Automatically commit each meaningful, tested checkpoint before starting the next
+one. Inspect Git status first, run the relevant checks and stage only the intended
+changes. Use small, descriptive commits. Preserve unrelated user changes and keep
+credentials, secrets, private photos, model caches and large generated outputs out
+of Git. Do not commit a failing implementation as completed work.
+
+Do not wait for confirmation to commit. Push only when the user explicitly asks.
+Report the final commit hash and working-tree status.
