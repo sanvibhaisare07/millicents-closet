@@ -35,3 +35,11 @@ The fixed selections in `tests/styling-cases.mjs` cover 19 groups of ten. Each g
 ### 7.3D · Clarify close tones and handle uncertain or relabelled swatches
 
 Review exposed colour lists without a styling explanation, e.g. navy and grey. The engine now describes shared foundations, jewel tones, vivid blocks or the measured lightness separation. Correcting a primary to an existing secondary coalesces that shade. Weak colour evidence suppresses temperature and weak pattern evidence is flagged. The editorial target bands and aesthetic weights were unchanged. All 14 styling tests and TypeScript passed.
+
+### 7.3E · Build a private offline review sheet for saved and curated selections
+
+Open `.millicent-data/phase7-3/review.html` locally. The report embeds private thumbnails. Keep it out of commits and public folders. The wardrobe section contains 39 fixed combinations W001–W039 drawn from the ID-sorted local snapshot of 58 garments. It includes 87 PNG placements and 58 distinct thumbnails. W entries have no target and use effective wardrobe evidence. C001–C190 use illustrative diagrams of the curated inputs. The swatch bars and expandable evidence show the actual scoring colours and shares. The diagrams do not depict fit or accurately reproduce print proportions.
+
+Use the collection selector to inspect cases outside the editorial band. Search includes the expanded evidence. Choose Agree, Unsure or Disagree, then export judgements before closing. The download contains only scoring version, case IDs and choices. No network or persistence is needed to view the file. The generator uses read-only requests to localhost. Its category order guard detects many wardrobe changes but replacing a garment with one of the same category can change a W case. Preserve the private HTML alongside any exported feedback.
+
+From the repository root, run `node --experimental-strip-types tests/styling-review.mjs` with the original snapshot served at http://127.0.0.1:3000. Add `--fixtures-only` for a self-contained, portable run with no wardrobe access that writes `fixtures.html` instead. Both modes were checked. Verified card counts, distinct PNGs, collection filters, search and the export payload. Inspected the rendered sheet at desktop and 375 px widths.
