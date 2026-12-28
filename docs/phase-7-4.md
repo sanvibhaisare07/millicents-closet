@@ -41,3 +41,76 @@ Open `.millicent-data/phase7-4/review.html` locally. The 267 cards include 220 c
 The generator reads effective wardrobe fields from Studio and the matched archive by ID. Original thumbnails and individual avatar previews are embedded separately. Select an image to enlarge it. W and F cases use actual images and S cases use illustrative diagrams. The physical field is estimated clearance. A dash indicates absent evidence or an inapplicable component. Expand each card for the individual measures, confidence and adjustments. Review defaults to Unreviewed on every load. Export judgements before closing. Save the private sheet alongside the exported IDs since the W indices refer to this specific wardrobe snapshot.
 
 All 267 review statuses were initially unreviewed. Checked the rendered layout, 204 WebP placements with 124 distinct images, collection filters, the 30 construction flags, search and the export payload. The shared layout also regenerated all 229 Phase 7.3 colour cases. Generated files and private images remain outside Git.
+
+## Using the engine
+
+```ts
+import { evaluateStyling } from "./lib/styling/evaluate.ts";
+
+const assessment = evaluateStyling([
+  { id: "blouse", category: "Tops", subtype: "Puff sleeve blouse",
+    fit: "fitted", neckline: "Square", garmentLength: "waist", palette: ["Cream"], pattern: "Solid" },
+  { id: "jeans", category: "Bottoms", subtype: "Wide-leg jeans",
+    waistRise: "high", garmentLength: "full", palette: ["Denim Blue"], pattern: "Solid" },
+  { id: "jacket", category: "Outerwear", subtype: "Fitted blazer", opening: "open",
+    garmentLength: "regular", sleeveLength: "long", palette: ["Charcoal"], pattern: "Solid" },
+], { context: "classic", moduleWeights: { colour: 1, silhouette: 1 } });
+```
+
+This is S103. Inspect `assessment.silhouette.layout` for order, openings and estimated coverage, `assessment.physicalFeasibility` for potential clearance, and `assessment.previewReadiness.layers` for asset state. Pass `weights` to adjust individual silhouette weights and `colourWeights` for the existing palette components. Category and unique ID are required. Optional evidence includes subtype, user-effective appearance, geometry, a fitting status including asset availability, warnings and quality from 0 to 1. No photo or user body measurement is required.
+
+## Results and interpretation
+
+| Case | Overall | Shape | Combined confidence | Estimated clearance | Evidence |
+| --- | ---: | ---: | ---: | ---: | --- |
+| S001 | 90 | 84 | 59 | — | Micro-cropped tank ends above the high waistband. |
+| S051 | 93 | 89 | 67 | — | Fitted tee with baggy jeans balances volume. |
+| S103 | 88 | 85 | 68 | 38 | Puff sleeves may bunch in a fitted blazer despite the coordinated silhouette. |
+| S181 | 80 | 81 | 59 | 90 | A closed long coat can hide most of a bodycon mini dress. |
+| S211 | — | — | 0 | — | No comparable metadata for either separate. |
+| W001 | 90 | 86 | 47 | 91 | The tank overlaps the high waistband. All three assets available. |
+| F001 | 90 | 86 | 37 | 91 | The blazer failed extraction. Similar styling evidence despite an unavailable preview. |
+
+Three curated cases, one saved selection and three historical selections had insufficient shape evidence. Colour supplied a partial result in five of these seven cases. Two studies were insufficient overall. Construction cautions appeared in 28 curated, one saved and one historical selection. All 39 saved selections had every asset available. None of the eight historical selections did. The two simulated ready states in the S set are excluded from live counts.
+
+These are technical checks and development examples. No human approval, aesthetic accuracy or actual physical fit is claimed. The reported overall score can rely on a single available module or dimension. Read component availability, quality and warnings together.
+
+## Regression checks
+
+- A fresh run processed 58 saved and 254 development records against `.millicent-data/phase7-3/after`. All 312 IDs, statuses, outcomes, predicted labels, attributes, palettes and segmentation identifiers matched. Both fitted PNGs and avatar previews were byte-identical for all 234 successes. No additional cases passed.
+- The 78 unresolved cases comprise 52 surface extraction, 21 recognition, two geometry, two landmark and one segmentation failure. The original safeguards remain active.
+- The recognition reports matched exactly. Broad category was 126/133 (94.7%), exact subtype 88/126 (69.8%) and colour 19/21 (90.5%). FashionSigLIP returned product features for 170 development records.
+- Live checks compared all 58 wardrobe rows including corrections and 232 SHA-256 digests of originals, thumbnails, masks and processed images before and after. Studio and all 58 ready PNG previews responded successfully. The worker took longer than the initial restart check. A subsequent health check confirmed the models loaded and the worker was enabled.
+- All 125 Python tests and 60 Node tests (45 existing plus 15 new) passed, including independent Studio layer selection and the 7.3 colour tests. TypeScript, ESLint, production build and Git whitespace checks passed. No new migrations or application UI changes.
+
+### Reproduction
+
+Run from the repository root with the local development archive and installed models. Use a fresh output directory for repeat evaluations to retain the original private evidence. The review generator expects the recorded run at `.millicent-data/phase7-4/after` and the matching local wardrobe at http://127.0.0.1:3000. Its `--fixtures-only` mode needs neither service nor archive and writes `fixtures.html`.
+
+```powershell
+.venv/Scripts/python.exe -m unittest discover -s cv_service/tests
+npm test
+node_modules/.bin/tsc.cmd --noEmit
+npm run lint -- --ignore-pattern '.millicent-data/**'
+npm run build
+.venv/Scripts/python.exe -m cv_service.fitting.evaluate .millicent-data/phase7-4/recheck --discover --baseline .millicent-data/phase7-3/after --photos assets/millicents-closet-assets/Millicents_Fitting_Test_Assets --fail-on-regression
+node --experimental-strip-types tests/silhouette-review.mjs
+node --experimental-strip-types tests/silhouette-review.mjs --fixtures-only
+```
+
+## Modified files
+
+| Paths | Purpose |
+| --- | --- |
+| `lib/styling/shape.ts`, `lib/styling/selection.ts` | Evidence, landmarks and shared slot validation |
+| `lib/styling/proportion.ts`, `lib/styling/layering.ts` | Context, garment balance, geometry relationships, clearance and readiness |
+| `lib/styling/silhouette.ts`, `lib/styling/evaluate.ts`, `lib/styling/compatibility.ts` | Score assembly, combined interface and explicit competing print evidence |
+| `tests/silhouette-cases.mjs`, `tests/silhouette.test.mjs`, `package.json` | Controlled studies and application test command |
+| `tests/review-page.mjs`, `tests/styling-review.mjs`, `tests/silhouette-review.mjs` | Common offline review controls and the two sheet generators |
+| `docs/phase-7-4.md` | Methodology and verification |
+
+## Limitations and recommended next checkpoint
+
+Shape and construction rules depend on available wording, projected seams and coarse garment classes. Fabric thickness, stretch, fastening tension and movement are often unknown. Visible regions are approximate, and the colour module keeps its existing area model. A context can be ambiguous or absent. The diagrams illustrate test conditions only. The archive is a snapshot and should be refreshed if source garments or corrections change.
+
+Collect independent judgements on warning cases, especially puff sleeves, closed coats and deliberate oversized looks. Compare those judgements with held-out garments before changing thresholds or weights. Phase 7.4 stops here.
