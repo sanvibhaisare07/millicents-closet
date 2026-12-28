@@ -1,3 +1,4 @@
+import { orderedSelection } from "./selection.ts";
 import type { GarmentIntelligence } from "../studio/garment-intelligence.ts";
 import { clamp, round } from "./colour.ts";
 import { fromIntelligence, prepareGarment, type Prepared, type StyleGarment } from "./garment.ts";
@@ -11,7 +12,6 @@ type Factor = keyof typeof defaultWeights;
 type Weights = Record<Factor, number>;
 const factors = Object.keys(defaultWeights) as Factor[];
 const slot = { Tops:"top", Bottoms:"bottom", Dresses:"one-piece", Outerwear:"outer layer" };
-const order = Object.keys(slot);
 const label = (g: Prepared) => g.subtype?.trim().toLowerCase() || slot[g.category];
 const describe = (g: Prepared) => [g.palette[0]?.name.toLowerCase(), label(g)].filter(Boolean).join(" ");
 const score = (value: number) => Math.round(clamp(value,100));
@@ -22,16 +22,9 @@ function average(samples: Sample[]) {
 }
 
 function visibleLayers(items: readonly StyleGarment[]) {
-  const layers = items.map(prepareGarment).sort((a,b)=>order.indexOf(a.category)-order.indexOf(b.category));
-  const dress = layers.find(g=>g.category === "Dresses");
+  const layers = orderedSelection(items).map(prepareGarment);
+  const dress = layers.some(g=>g.category === "Dresses");
   const hasTop = layers.some(g=>g.category === "Tops");
-  const hasBottom = layers.some(g=>g.category === "Bottoms");
-  if (!items.length || layers.some(g=>!order.includes(g.category)) ||
-      new Set(layers.map(g=>g.category)).size !== layers.length ||
-      new Set(layers.map(g=>g.id)).size !== layers.length ||
-      (dress && (hasBottom || (hasTop && !/^(overalls|dungarees)$/i.test(dress.subtype ?? ""))))) {
-    throw new RangeError("Use distinct Studio layers with a one-piece or separates.");
-  }
   const coat = layers.find(g=>g.category === "Outerwear");
   const outer = !coat ? 0 : coat.opening === "closed" ? .56 : coat.opening === "open" ? .24 : .4;
   // A closed outer layer mostly obscures the torso. The hem remains visible.
