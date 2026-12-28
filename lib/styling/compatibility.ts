@@ -44,6 +44,7 @@ export function evaluateCompatibility(items: readonly StyleGarment[], overrides:
     throw new RangeError("Choose nonnegative finite weights with at least one positive value.");
   const layers = visibleLayers(items);
   const positive: FactorText[] = [], conflicts: FactorText[] = [];
+  const competingPrints: { first:string; second:string; message:string }[] = [];
   const types = new Set<Harmony>();
   const samples: Record<Factor, Sample[]> = { colourHarmony:[], paletteCohesion:[], contrastBalance:[],
     patternCompatibility:[], accentBalance:[] };
@@ -111,9 +112,11 @@ export function evaluateCompatibility(items: readonly StyleGarment[], overrides:
             " design on the "+label(print)+" space."});
         } else if (a.printed && b.printed) {
           const prints = "The "+a.pattern+" "+label(a)+" and "+b.pattern+" "+label(b);
-          if (pattern.competition > .5)
-            conflicts.push({strength:1+pairWeight,text:prints+" compete in density and contrast. Try a quieter layer."});
-          else if (pattern.score>=72 && (repetition>.15 || (a.scale!=null && b.scale!=null && a.scale!==b.scale)))
+          if (pattern.competition > .5) {
+            const message=prints+" compete in density and contrast. Try a quieter layer.";
+            competingPrints.push({first:a.id,second:b.id,message});
+            conflicts.push({strength:1+pairWeight,text:message});
+          } else if (pattern.score>=72 && (repetition>.15 || (a.scale!=null && b.scale!=null && a.scale!==b.scale)))
             positive.push({strength:.65+pairWeight,text:prints+(repetition>.15 ?
               " share a repeated colour." : " use different print scales.")});
         }
@@ -167,7 +170,7 @@ export function evaluateCompatibility(items: readonly StyleGarment[], overrides:
   const explanation = [positiveFactors[0],potentialConflicts[0] ?? positiveFactors[1],reason].filter(Boolean).join(" ");
   return { scoringVersion, overall:overall ?? 50, ...breakdown, confidence:overall==null ? 0 : confidence,
     status: overall==null ? "insufficient" : missing.length ? "partial" : "scored",
-    harmonyTypes:[...types], positiveFactors, potentialConflicts, explanation, missing, weights,
+    harmonyTypes:[...types], competingPrints, positiveFactors, potentialConflicts, explanation, missing, weights,
     neutralShare:round(neutralShare), vividShare:round(vividShare), layers };
 }
 

@@ -1,3 +1,6 @@
+import { evaluateStyling, evaluateWardrobeStyling } from "../lib/styling/evaluate.ts";
+import { cases as colours } from "./styling-cases.mjs";
+import { evaluateCompatibility } from "../lib/styling/compatibility.ts";
 import {evaluateSilhouette as assess} from "../lib/styling/silhouette.ts";
 import { aesthetics, proportions, stylingContext } from "../lib/styling/proportion.ts";
 import assert from "node:assert/strict";
@@ -136,4 +139,40 @@ test("insufficient evidence, lower quality, optional weights and canonical order
   assert.ok(score.confidence>weak.confidence);
   assert.deepEqual(score,assess([...look].reverse()));
   assert.ok(assess(look,{context:"streetwear"}).overall>assess(look,{context:"classic"}).overall);
+});
+
+test("combined evaluation counts modules once and abstains on absent evidence",()=>{
+  const items=[top("Fitted tee",{palette:["Navy"]}),bottom("Baggy jeans",{palette:["Grey"]})];
+  const result=evaluateStyling(items);
+  assert.deepEqual(result.colour,evaluateCompatibility(items));
+  assert.deepEqual(result.silhouette,assess(items));
+  assert.equal(result.overall,Math.round((result.colour.overall+result.silhouette.overall)/2));
+  assert.equal(evaluateStyling(items,{moduleWeights:{colour:0}}).overall,result.silhouette.overall);
+  const noColour=evaluateStyling(items.map(g=>({...g,palette:[]})));
+  assert.equal(noColour.overall,result.silhouette.overall);
+  assert.equal(noColour.status,"partial");
+  assert.ok(noColour.confidence<result.confidence);
+  assert.throws(()=>evaluateStyling(items,{moduleWeights:{colour:0,silhouette:0}}),RangeError);
+});
+test("expose actual competing print evidence without penalising all print pairs",()=>{
+  for (const c of colours.slice(120,140)) {
+    const result=evaluateStyling(c.items);
+    assert.equal(result.reviewPrints,result.colour.potentialConflicts.some(t=>t.includes("compete in density")));
+    if (result.reviewPrints) assert.match(result.explanation,/^The .* compete in density/);
+  }
+  const striped=evaluateStyling(colours[130].items);
+  assert.equal(striped.colour.overall,79);
+  assert.equal(striped.colour.patternCompatibility,40);
+  assert.equal(striped.reviewPrints,true);
+});
+test("real schema integration respects confirmed fields and unavailable previews",()=>{
+  const selection=[["Tops","Blouse","Fitted","Cream"],["Bottoms","Jeans","Oversized","Navy"]]
+    .map(([category,subcategory,fit,colour],i)=>({intelligence:garmentIntelligence(String(i),
+      {name:subcategory,category,subcategory,fit,colour},{},{categoryManual:true}),fitting:i?ready:{status:"failed"}}));
+  const before=structuredClone(selection);
+  const r=evaluateWardrobeStyling(selection);
+  assert.equal(r.previewReadiness.status,"unavailable");
+  assert.equal(r.silhouette.layers[0].fit,"fitted");
+  assert.equal(r.colour.layers[0].palette[0].name,"Cream");
+  assert.deepEqual(selection,before);
 });
