@@ -87,6 +87,8 @@ export function evaluateContext(items:readonly ShapeInput[],options:ContextOptio
   const adjustments=[...climate.suggestedAdjustments];
   const names=look.map(g=>g.shape.label).join(" and ");
   const note=(n:number,message:string)=>(n>=70?positiveFactors:potentialConflicts).push(message);
+  if(request.season && request.season!=="unknown" && !climate.seasonSuperseded && seasonalCompatibility==null)
+    missing.push("regional season evidence");
   if(request.occasion && !event.event) missing.push("unknown occasion");
   if(event.event && occasionCompatibility!=null) note(occasionCompatibility,"The "+names+
     (occasionCompatibility>=70?" suit ":" may need adjustments for ")+event.event.name+".");
@@ -131,7 +133,15 @@ export function evaluateContext(items:readonly ShapeInput[],options:ContextOptio
   for (const v of alignment.votes) note(v.value,v.message);
   missing.push(...hard.uncertain.map(x=>x.field));
   for(const g of look) if(g.weak) missing.push("low recognition confidence for "+g.shape.label);
-  const quality=mean(look.map(g=>score(100*(g.item.evidenceQuality??.8))))??0;
+  const useColour=!!(p.palette && p.palette!=="any" || p.colours?.length || p.dislikedColours?.length || constraints.excludedColours?.length);
+  const usePattern=!!(p.patterns?.length || p.dislikedPatterns?.length);
+  const quality=mean(look.map(g=>{
+    const {colour,item}=g;
+    let q=item.evidenceQuality??.8;
+    if(useColour) q=Math.min(q,colour.palette.reduce((n,c)=>n+c.coverage*c.confidence,0));
+    if(usePattern) q=Math.min(q,colour.pattern==="unknown"?0:item.confirmed?.pattern?1:item.patternConfidence??.76);
+    return score(100*q);
+  }))??0;
   const confidence=overall==null?0:score(quality/(1+.18*new Set(missing).size));
   const explanation=[conflicts[0]?.message,potentialConflicts[0],positiveFactors[0]]
     .filter((v,i,a)=>v && a.indexOf(v)===i).join(" ");

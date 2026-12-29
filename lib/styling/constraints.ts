@@ -1,5 +1,5 @@
 import { stylingContext } from "./proportion.ts";
-import { covers, normal, possibleCategories, shade, subtype, type Look } from "./evidence.ts";
+import { evidence, covers, normal, possibleCategories, shade, subtype, type Look } from "./evidence.ts";
 import { emptyProfile,validateProfile } from "./profile.ts";
 import type { Constraints, StyleProfile, StylingRequest } from "./request.ts";
 
@@ -39,13 +39,28 @@ export function eligibility(look:Look, request:StylingRequest={}, profile?:Style
     const cats=possibleCategories(s);
     return cats.length && cats.every(k=>c.excludedCategories?.includes(k));
   };
+  const requiredSlots=new Map<string,string>();
   for(const id of c.requiredIds??[]) {
     const item=look.find(g=>g.item.id===id)?.item??inventory?.find(g=>g.id===id);
     if(c.excludedIds?.includes(id) || (item && (c.excludedCategories?.includes(item.category) || banned(item.subtype??""))))
       issue("contradiction","requiredIds","A required garment is explicitly excluded.",id);
+    if(item) {
+      if(requiredSlots.has(item.category))
+        issue("contradiction","requiredIds","Two required garments occupy the same "+item.category+" slot.",id);
+      requiredSlots.set(item.category,id);
+      if(!look.some(g=>g.item.id===id)) {
+        const candidate=evidence([item])[0];
+        if(!candidate.weak && ((c.noCrops && item.category==="Tops" && candidate.shape.length?.includes("crop")) ||
+          (c.noSleeveless && candidate.shape.sleeveLength==="none") ||
+          c.excludedColours?.some(n=>candidate.colour.palette.some(x=>x.confidence>=.5 && shade(x,n)))))
+          issue("contradiction","requiredIds","A required garment conflicts with a clothing or colour exclusion.",id);
+      }
+    }
     if (inventory && !inventory.some(g=>g.id===id)) issue("unavailable","requiredIds","The required garment is absent from the supplied wardrobe.",id);
     else if(!look.some(g=>g.item.id===id)) issue("violation","requiredIds","The selection omits a required garment.",id);
   }
+  if (requiredSlots.has("Dresses") && requiredSlots.has("Bottoms"))
+    issue("contradiction","requiredIds","A required one-piece replaces the required bottom.");
   for(const k of c.requiredCategories??[]) {
     if(c.excludedCategories?.includes(k) || (k==="Bottoms" && c.requiredCategories?.includes("Dresses")))
       issue("contradiction","category",k+" conflicts with another required or excluded slot.");
@@ -119,6 +134,10 @@ export function eligibility(look:Look, request:StylingRequest={}, profile?:Style
     issue("hard-vs-soft","layering","Outerwear is required despite the preference for fewer layers.");
   if(p.comfort?.includes("sleeveless") && c.noSleeveless)
     issue("hard-vs-soft","comfort","Sleeveless pieces are preferred and excluded.");
+  for(const f of conflicts) if(f.kind==="violation" && f.id && c.requiredIds?.includes(f.id) && f.field!=="requiredIds") {
+    f.kind="contradiction";
+    f.action="Resolve the exclusion or change the required garment.";
+  }
   const violations=conflicts.filter(f=>!["hard-vs-soft","uncertain"].includes(f.kind));
   const uncertain=conflicts.filter(f=>f.kind==="uncertain");
   const status=violations.length?"ineligible":uncertain.length?"uncertain":"eligible";

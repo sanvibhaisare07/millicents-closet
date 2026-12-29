@@ -185,3 +185,18 @@ test("wardrobe integration respects corrected properties and keeps warnings sepa
   assert.ok(r.contextual.occasion.matches[0].tagged);
   assert.deepEqual(items,before);
 });
+
+test("contradictory required IDs are identified even outside the selected layers",()=>{
+  const other={...top("Crop top"),id:"other"};
+  const inventory=[...pair,other];
+  for(const constraints of [{requiredIds:["t","other"]},{requiredIds:["other"],noCrops:true}]){
+    assert.ok(judge(pair,constraints,{inventory}).conflicts.some(c=>c.kind==="contradiction"));
+  }
+});
+test("weak palette evidence lowers contextual confidence without changing soft taste",()=>{
+  const options={request:{preferences:{colours:["Cream"]}}};
+  const good=evaluateContext(pair,options);
+  const weak=evaluateContext(pair.map(g=>({...g,colourConfidence:.1})),options);
+  assert.equal(good.overall,weak.overall);
+  assert.ok(good.confidence>weak.confidence);
+});
