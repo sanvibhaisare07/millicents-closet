@@ -95,3 +95,43 @@ test("identify contradictions, missing candidates and unavailable pieces separat
   assert.deepEqual(kinds({requiredIds:["o"]},[...pair,outer("Jacket")]),["violation"]);
   assert.ok(kinds({requiredCategories:["Outerwear"]},pair).includes("insufficient-options"));
 });
+
+import {occasionFactors,occasions} from "../lib/styling/occasion.ts";
+import {climateFactors} from "../lib/styling/climate.ts";
+const comfy=[top("Oversized hoodie"),lower("Sweatpants",{fit:"relaxed"})];
+const light=[top("Camisole",{material:"Light linen"}),lower("Shorts")];
+const cold=[top("Heavy sweater"),jeans,outer("Puffer jacket")];
+test("all occasions resolve, suit ranges overlap and coordinated layers change formality",()=>{
+  assert.equal(Object.keys(occasions).length,27);
+  const rate=(items,occasion)=>occasionFactors(evidence(items),{occasion},{});
+  for(const key of Object.keys(occasions)) assert.ok(rate(pair,key).event);
+  assert.ok(rate(comfy,"college").occasionCompatibility>rate(comfy,"interview").occasionCompatibility);
+  assert.ok(rate([...pair,outer("Blazer")],"presentation").outline[1]>rate(pair,"presentation").outline[1]);
+  assert.equal(rate(pair,{name:"Review",activity:"work",range:["casual","formal"]}).formalityCompatibility,94);
+});
+test("multiple requested aesthetics retain distinct evidence and canonical IDs",()=>{
+  const x=occasionFactors(evidence(comfy),{aesthetics:["feminine","streetwear"]},{});
+  assert.deepEqual(x.matches.map(m=>m.style),["feminine","streetwear"]);
+  assert.ok(x.matches[1].score>x.matches[0].score);
+});
+const climate=(items,weather,context={},prefs={})=>climateFactors(evidence(items),{weather,...context},prefs);
+test("actual and apparent temperatures override seasons and honour comfort ranges",()=>{
+  assert.ok(climate(light,{temperatureC:33}).weatherCompatibility>climate(cold,{temperatureC:33}).weatherCompatibility);
+  assert.ok(climate(light,{temperatureC:0}).weatherCompatibility<climate(cold,{temperatureC:0}).weatherCompatibility);
+  const q=climate(pair,{temperatureC:30,feelsLikeC:18},{season:"winter"});
+  assert.equal(q.climate,"mild");
+  assert.equal(q.seasonalCompatibility,null);
+  assert.equal(climate(pair,{temperatureC:27},{},{comfortC:[23,29]}).climate,"mild");
+  assert.equal(climate(pair,undefined,{season:"summer"}).weatherCompatibility,null);
+  assert.equal(climate(pair,{humidityPercent:90,temperatureC:25}).climate,"hot");
+  assert.throws(()=>climate(pair,{humidityPercent:110}),RangeError);
+});
+test("rain, wind, mixed settings, layering and comfort use separate evidence",()=>{
+  const jacket=[...light,outer("Cardigan")];
+  assert.ok(climate(jacket,{rain:true,windKph:29}).weatherCompatibility>climate(light,{rain:true,windKph:29}).weatherCompatibility);
+  assert.equal(climate(light,{rain:true},{setting:"indoors"}).weatherCompatibility,null);
+  assert.equal(climate(light,undefined,{setting:"air-conditioned"}).climate,"cool");
+  assert.ok(climate(jacket,{conditions:"hot"},{setting:"mixed"}).removable);
+  assert.equal(climate(light,undefined,{},{comfort:["shorts","sleeveless"]}).comfortSuitability,95);
+  assert.ok(climate(jacket,undefined,{},{layering:"minimal"}).comfortSuitability<50);
+});
