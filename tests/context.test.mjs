@@ -48,3 +48,50 @@ test("weather provider supplies isolated manual fixtures without a location",asy
   assert.equal((await source.read()).temperatureC,26);
   assert.equal(await fixedWeather().read(),undefined);
 });
+
+import { eligibility,resolveContext } from "../lib/styling/constraints.ts";
+import { evidence } from "../lib/styling/evidence.ts";
+const top=(subtype,props={})=>({id:"t",category:"Tops",subtype,...props});
+const lower=(subtype,props={})=>({id:"b",category:"Bottoms",subtype,...props});
+const outer=(subtype,props={})=>({id:"o",category:"Outerwear",subtype,...props});
+const tee=top("Fitted tee",{palette:["Cream"],pattern:"Solid",garmentLength:"waist",sleeveLength:"short"});
+const jeans=lower("Straight-leg jeans",{waistRise:"high",garmentLength:"full",palette:["Navy"],pattern:"Solid"});
+const pair=[tee,jeans];
+const judge=(items,constraints,extra={},profile)=>eligibility(evidence(items),{constraints,...extra},profile);
+test("strict clothing, colour, coverage and slot exclusions override scores",()=>{
+  for(const [item,rules] of [[top("Cropped tee"),{noCrops:true}],[top("Camisole"),{noSleeveless:true}],
+    [lower("Pleated mini skirt"),{excludedSubtypes:["Skirts"]}],[jeans,{excludedCategories:["Bottoms"]}],
+    [tee,{excludedIds:["t"]}],[{...tee,palette:[{name:"Cream",proportion:.9},{name:"Black",proportion:.1}]},{excludedColours:["Black"]}]])
+    assert.equal(judge([item],rules).status,"ineligible");
+  assert.equal(judge(pair,{coverage:["full-length","no-midriff"]}).status,"eligible");
+  assert.equal(judge([top("Crop top"),lower("Low-rise jeans")],{coverage:["no-midriff"]}).status,"ineligible");
+});
+test("unreliable metadata never silently satisfies restrictions",()=>{
+  for(const [item,rules] of [[top(),{noCrops:true}],[top(),{noSleeveless:true}],[lower(),{excludedSubtypes:["skirt"]}],
+    [{...jeans,evidenceQuality:.2},{excludedSubtypes:["skirt"]}],[tee,{requiredSeasons:["summer"]}],
+    [{...tee,colourConfidence:.1},{excludedColours:["Black"]}],[top("Tank"),{excludedColours:["Navy"]}]]){
+    const r=judge([item],rules);
+    assert.equal(r.status,"uncertain");
+    assert.ok(r.uncertain[0].action);
+  }
+  assert.equal(judge([{...tee,colourConfidence:.1,confirmed:{primary:"Black"}}],{excludedColours:["Black"]}).status,"ineligible");
+});
+test("temporary soft overrides never weaken persistent hard rules",()=>{
+  const profile={version:1,preferences:{colours:["Black"]},constraints:{excludedSubtypes:["skirt"],noCrops:true}};
+  const before=structuredClone(profile);
+  const request={preferences:{colours:["White"],subtypes:["skirt"]},constraints:{noCrops:false}};
+  const resolved=resolveContext(request,profile);
+  assert.deepEqual(resolved.preferences.colours,["White"]);
+  assert.ok(resolved.constraints.noCrops);
+  const check=eligibility(evidence(pair),request,profile);
+  assert.ok(check.requiresResolution && check.conflicts.some(c=>c.kind==="hard-vs-soft"));
+  assert.deepEqual(profile,before);
+});
+test("identify contradictions, missing candidates and unavailable pieces separately",()=>{
+  const kinds=(c,inventory)=>judge(pair,c,{inventory}).conflicts.map(f=>f.kind);
+  assert.ok(kinds({requiredSubtypes:["Jacket"],excludedCategories:["Outerwear"]}).includes("contradiction"));
+  assert.ok(kinds({requiredIds:["t"],excludedIds:["t"]}).includes("contradiction"));
+  assert.deepEqual(kinds({requiredIds:["o"]},pair),["unavailable"]);
+  assert.deepEqual(kinds({requiredIds:["o"]},[...pair,outer("Jacket")]),["violation"]);
+  assert.ok(kinds({requiredCategories:["Outerwear"]},pair).includes("insufficient-options"));
+});

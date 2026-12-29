@@ -5,6 +5,7 @@ import { clamp, round } from "./colour.ts";
 import { fromIntelligence, type StyleGarment } from "./garment.ts";
 
 export interface ShapeInput extends StyleGarment {
+  styling?: GarmentIntelligence["styling"];
   fit?: string;
   silhouette?: string;
   garmentLength?: string;
@@ -39,7 +40,7 @@ export function shapeFromIntelligence(item: GarmentIntelligence, fitting?: Fitti
   const user=item.category?.source==="user";
   const uncertain=!user && (item.recognition.reviewReason ||
     (item.category?.source==="model" && item.recognition.margin!=null && item.recognition.margin<.01));
-  return { ...base, fit:c.fit ?? a.fit?.value, silhouette:c.silhouette ?? a.silhouette?.value,
+  return { ...base, styling:item.styling, fit:c.fit ?? a.fit?.value, silhouette:c.silhouette ?? a.silhouette?.value,
     garmentLength:c.garmentLength ?? a.garmentLength?.value, waistRise:c.waistRise ?? a.waistRise?.value,
     neckline:c.neckline ?? a.neckline?.value, sleeveType:c.sleeveType ?? a.sleeveType?.value ?? a.straps?.value,
     sleeveLength:c.sleeveLength ?? a.sleeveLength?.value, shoulderConstruction:a.shoulderConstruction?.value,
