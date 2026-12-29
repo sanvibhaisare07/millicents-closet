@@ -135,3 +135,53 @@ test("rain, wind, mixed settings, layering and comfort use separate evidence",()
   assert.equal(climate(light,undefined,{},{comfort:["shorts","sleeveless"]}).comfortSuitability,95);
   assert.ok(climate(jacket,undefined,{},{layering:"minimal"}).comfortSuitability<50);
 });
+
+import { evaluateStyling,evaluateWardrobeStyling } from "../lib/styling/evaluate.ts";
+import { evaluateContext } from "../lib/styling/context.ts";
+import { garmentIntelligence } from "../lib/studio/garment-intelligence.ts";
+test("the same outfit changes across events and personal preferences independently of style quality",()=>{
+  const compare=request=>evaluateStyling(comfy,{request});
+  const neutral=compare({}), formal=compare({occasion:"formal",inventory:comfy}), casual=compare({occasion:"college"});
+  assert.equal(neutral.contextual.overall,null);
+  assert.ok(neutral.overall>0 && casual.contextual.overall>formal.contextual.overall);
+  assert.equal(formal.overall,casual.overall);
+  assert.ok(formal.contextual.conflicts.some(c=>c.kind==="insufficient-options"));
+  const profile={...emptyProfile(),preferences:{colours:["Cream"],patterns:["solid"],rises:["high"]}};
+  const a=evaluateContext(pair,{profile});
+  const b=evaluateContext(pair,{profile,request:{preferences:{colours:["Black"],patterns:["floral"],rises:["low"]}}});
+  assert.ok(a.overall>b.overall);
+  assert.match(a.explanation,/Cream/);
+  assert.equal(a.overall,a.preferenceAlignment);
+});
+test("contextual weights, missing evidence and temporary formality are independent",()=>{
+  const options={request:{formality:"more formal",weather:{temperatureC:35}},profile:{...emptyProfile(),preferences:{formality:["casual"]}}};
+  const out=evaluateContext(pair,{...options,contextWeights:{weatherCompatibility:0}});
+  assert.equal(out.overall,out.formalityCompatibility);
+  assert.deepEqual(out.occasion.target,[3]);
+  assert.throws(()=>evaluateContext(pair,{contextWeights:{weatherCompatibility:-1}}));
+  const none=evaluateContext([top()],{request:{weather:{temperatureC:5}}});
+  assert.equal(none.weatherCompatibility,null);
+  assert.equal(none.confidence,0);
+});
+test("strict failures and compromises are visible even when aesthetics score highly",()=>{
+  const request={constraints:{requiredIds:["o"]},weather:{temperatureC:37}};
+  const first=evaluateStyling(cold,{request});
+  assert.ok(first.contextual.conflicts.some(x=>x.kind==="compromise"));
+  assert.ok(first.mayRecommend);
+  const blocked=evaluateStyling(cold,{request,profile:{...emptyProfile(),constraints:{excludedIds:["o"]}}});
+  assert.equal(blocked.overall,first.overall);
+  assert.equal(blocked.mayRecommend,false);
+  assert.match(blocked.explanation,/excluded/);
+  assert.equal(evaluateStyling([top()],{request:{constraints:{noSleeveless:true}}}).mayRecommend,false);
+});
+test("wardrobe integration respects corrected properties and keeps warnings separate",()=>{
+  const items=pair.map((g,i)=>({intelligence:garmentIntelligence(g.id,{category:g.category,name:g.subtype,
+    subcategory:g.subtype,colour:i?"Blue":"Cream",styleTags:["Vintage"]},{},{categoryManual:true}),
+    fitting:{status:i?"failed":"ready",asset:i?undefined:"local",message:i?"Review hem":undefined}}));
+  const before=structuredClone(items);
+  const r=evaluateWardrobeStyling(items,{request:{aesthetics:["vintage","minimalist"],constraints:{excludedColours:["Black"]}}});
+  assert.equal(r.previewReadiness.available,false);
+  assert.equal(r.eligibility,"eligible");
+  assert.ok(r.contextual.occasion.matches[0].tagged);
+  assert.deepEqual(items,before);
+});
