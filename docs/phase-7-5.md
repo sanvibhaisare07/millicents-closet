@@ -37,3 +37,7 @@ Personal alignment averages observed votes per preference field. Colours use the
 ### 7.5E · Check incompatible required slots and contextual evidence quality
 
 Two different required IDs cannot occupy one Studio slot. A required one-piece and bottom also conflict. When inventory is supplied, direct conflicts involving required garments can be identified before those pieces are selected. Preference confidence now reflects swatch and pattern reliability when those fields matter, without changing taste scores. Eighteen contextual tests and TypeScript passed.
+
+### 7.5F · Exercise 300 fixed context and profile comparisons
+
+C001–C270 compare ten fixed looks across all 27 occasion definitions. C271–C300 isolate weather, indoor transitions, personal tastes, exclusions, mixed aesthetics, inventory gaps, uncertain recognition and failed previews. These are controlled inputs. No case is chosen for its score. Tests assert unique inputs, valid bounds, stable ordering and explanations, immutable selection and profile data, and that a failed or uncertain constraint never yields a recommendation flag. All 19 contextual tests passed.

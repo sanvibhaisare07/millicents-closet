@@ -200,3 +200,20 @@ test("weak palette evidence lowers contextual confidence without changing soft t
   assert.equal(good.overall,weak.overall);
   assert.ok(good.confidence>weak.confidence);
 });
+
+import { contextualCases } from "./context-cases.mjs";
+test("300 fixed contextual studies are deterministic, bounded and preserve inputs",()=>{
+  const original=structuredClone(contextualCases);
+  assert.equal(contextualCases.length,300);
+  assert.equal(new Set(contextualCases.map(({items,request,profile})=>JSON.stringify([items,request,profile]))).size,300);
+  for(const {items,id,request,profile} of contextualCases) {
+    const result=evaluateStyling(items,{request,profile});
+    assert.deepEqual(result,evaluateStyling([...items].reverse(),{request,profile}),id);
+    const c=result.contextual;
+    for(const value of [c.overall,c.confidence,...Object.keys(c.weights).map(k=>c[k])])
+      assert.ok(value==null || (Number.isInteger(value) && value>=0 && value<=100),id);
+    if(c.eligibility!=="eligible") assert.equal(result.mayRecommend,false,id);
+    if(c.overall!=null) assert.ok(c.explanation.length>0,id);
+  }
+  assert.deepEqual(contextualCases,original);
+});
