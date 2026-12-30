@@ -51,3 +51,91 @@ Verified 378 cards, 174 thumbnail placements, 58 distinct images, filters, searc
 ### 7.5H · Explain formality gaps and respect explicit dress codes
 
 W001B initially described a tank top, denim shorts and denim jacket as suitable for an interview even though the entire estimated formality interval fell below the target. The evaluator now states when the whole range falls short. A short hem contributes a soft coverage cue only for a dressier work request with an existing formality gap. An explicit casual dress code removes that condition. No category is banned. W001B changed from 73 to 65 while W001A retained 78. A focused test verifies the override. All 80 application tests, TypeScript and lint passed. The review was regenerated and rechecked.
+
+## How to call the service
+
+```ts
+import { evaluateWardrobeStyling } from "./lib/styling/evaluate.ts";
+import { styleProfileStore } from "./lib/styling/profile.ts";
+import { fixedWeather } from "./lib/styling/request.ts";
+
+const store = styleProfileStore();
+const request = {
+  occasion: "college",
+  setting: "mixed",
+  aesthetics: ["feminine", "streetwear"],
+  weather: await fixedWeather({ temperatureC: 32, humidityPercent: 75 }).read(),
+  preferences: { comfort: ["movement"] },
+  constraints: { excludedSubtypes: ["skirt"] },
+} as const;
+const evaluation = evaluateWardrobeStyling(selection, { request, profile: store.read() });
+```
+
+Pass the already selected layers as an array of objects containing `intelligence` plus optional `fitting` and `warnings`. Use `evaluateStyling` with direct structured ShapeInput records for offline cases. Use `evaluateContext` for the contextual axis alone. There is no browser storage access inside those functions. Only invoke the store in a browser or pass a storage adapter. For an explicit edit use `store.update({ preferences: { rises: ["high"] } })`, then `store.remove("preferences", "rises")` to clear that field. `store.reset()` changes only this profile. The review does not read a real personal profile.
+
+### Request and response contract
+
+| Input | Meaning |
+| --- | --- |
+| occasion, activity, activityLevel, time, setting | Preset or custom occasion, intended task, low/moderate/high movement, day part and indoor/outdoor/air-conditioned/mixed setting |
+| weather, season | Optional temperatureC, feelsLikeC, humidityPercent, windKph, rain, qualitative conditions and season |
+| aesthetics, formality | Canonical style list and an explicit level or more formal |
+| preferences | Soft colours and palette, patterns, favourite/disliked categories, subtypes, silhouettes, lengths, rises, sleeves, necklines, formality, layering, comfortC, coverage and comfort |
+| constraints | Required or excluded IDs, slots and subtypes, excluded colours, noCrops, noSleeveless, coverage, required seasons and aesthetics |
+| inventory | Optional complete list of ShapeInput records solely for availability and shortage diagnostics |
+
+Absent context does not change the underlying style score. Use the nested contextual fields for suitability, applicable evidence and missing properties. A context score can still be high when a hard rule blocks the candidate. Check eligibility before using scores. A conflict type distinguishes a contradiction, hard-vs-soft disagreement, unavailable ID, insufficient options, uncertain evidence, a selection violation or a contextual compromise. The entry includes an action. Never treat a compromise warning as permission to drop a required layer.
+
+## Evaluation
+
+| Collection | Cases | Eligible | Ineligible | Uncertain | Numerical score | No score |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Controlled studies | 300 | 289 | 8 | 3 | 288 | 12 |
+| Saved garment comparisons | 78 | 68 | 9 | 1 | 70 | 8 |
+| Total | 378 | 357 | 17 | 4 | 358 | 20 |
+
+There were 38 flagged cases including trade-offs. Eligibility counts describe the hard rules only. The score abstains if there is no applicable soft evaluation, including some constraints-only requests.
+
+| Example | Context suitability | Interpretation |
+| --- | ---: | --- |
+| C002 / C162 | 94 / 48 | Hoodie and sweatpants at college and at an interview |
+| C271 / C272 | 89 / 29 | Cropped tank and shorts in hot and cold outdoor conditions |
+| C281 / C282 | 95 / 33 | Same blouse and jeans with two explicit taste profiles |
+| C290 | — | A required ID is also excluded. The contradiction needs resolution. |
+| C297 | — | Low-confidence lower garment identity cannot establish a no-skirt requirement. |
+| W001A / W001B | 78 / 65 | Same three wardrobe items against college and interview presets |
+
+These paired cases check sensitivity and handling of missing evidence. They cannot establish universal fashion accuracy. All review choices remain unreviewed until a person records a judgement.
+
+## Regression and reproduction
+
+- All 125 Python tests, 80 application tests including 20 Phase 7.5 tests, TypeScript, lint and the production build passed. Existing colour, silhouette, layer selection and outfit composition tests remain enabled.
+- The 58 complete wardrobe rows including corrections matched the starting snapshot. All 232 originals, cutouts, thumbnails and masks matched their SHA-256 digests. The local worker confirmed its models loaded and all 58 live previews returned PNGs after startup.
+- No successful garment was re-fitted. The archived 312 records and recognition report matched their starting hashes. All 234 successful fitted files and 234 preview PNGs matched the previous archive byte for byte and retained their initial hashes. The 78 unresolved cases remain 52 surface extraction, 21 recognition, two geometry, two landmark and one segmentation failure.
+- Re-scoring stored predictions against the existing labels reproduced the full recognition report. Broad recognition was 126/133 (94.7%), subtype 88/126 (69.8%) and colour 19/21 (90.5%). This is an archive regression check, not a fresh model benchmark.
+
+From the repository root with the local worker dependencies installed, run the following. The full report expects the matching Phase 7.4 archive and the local wardrobe at http://127.0.0.1:3000. The fixtures-only command works offline without a wardrobe.
+
+```powershell
+.venv/Scripts/python.exe -m unittest discover -s cv_service/tests
+npm test
+node_modules/.bin/tsc.cmd --noEmit
+npm run lint -- --ignore-pattern '.millicent-data/**'
+npm run build
+node --experimental-strip-types tests/context-review.mjs --fixtures-only
+node --experimental-strip-types tests/context-review.mjs
+```
+
+## Files and next checkpoint
+
+| Files | Responsibility |
+| --- | --- |
+| `lib/styling/request.ts`, `lib/styling/profile.ts` | Contracts, deterministic weather provider, profile persistence and validation |
+| `lib/styling/evidence.ts`, `lib/styling/shape.ts`, `lib/styling/constraints.ts` | Effective appearance, coverage and hard rules |
+| `lib/styling/occasion.ts`, `lib/styling/climate.ts`, `lib/styling/context.ts`, `lib/styling/evaluate.ts` | Component scores and combined response |
+| `tests/context.test.mjs`, `tests/context-cases.mjs`, `package.json` | Test integration and controlled dataset |
+| `tests/context-review.mjs`, `tests/review-page.mjs`, `docs/phase-7-5.md` | Offline review generator, shared report layout and implementation report |
+
+These estimates cannot determine exact garment construction, a personal comfort threshold or a venue's actual dress code. Partial metadata can leave a high score supported by very few factors. Subtype checks use canonical labels and phrases. Availability can only be diagnosed against the supplied inventory. Browser storage is local to the origin and browser profile, and clearing site data removes it. No preference interface was added.
+
+Next, review uncertain and conflicting cases with real users. For a future candidate selection system, apply structural checks and hard constraints first and preserve uncertainty, feasibility and preview warnings independently. Phase 7.5 stops at evaluation.
