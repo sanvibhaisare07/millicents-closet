@@ -217,3 +217,13 @@ test("300 fixed contextual studies are deterministic, bounded and preserve input
   }
   assert.deepEqual(contextualCases,original);
 });
+
+test("a work preset surfaces the dress-code gap and respects an explicit casual override",()=>{
+  const items=[top("Tank top"),lower("Denim shorts"),outer("Denim jacket")];
+  const interview=evaluateContext(items,{request:{occasion:"interview"}});
+  const casual=evaluateContext(items,{request:{occasion:"interview",formality:"casual"}});
+  assert.ok(interview.occasionCompatibility<casual.occasionCompatibility);
+  assert.match(interview.explanation,/more casual than the target for an interview/);
+  assert.doesNotMatch(casual.explanation,/more casual than/);
+  assert.equal(interview.eligibility,"eligible");
+});

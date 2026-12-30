@@ -81,6 +81,7 @@ export function occasionFactors(look:Look,request:StylingRequest,p:StylePreferen
   const distance=(n:number)=>outline?Math.max(0,outline[0]-n,n-outline[1]):0;
   const desiredLevels=event && !request.formality?formalities.map((_,i)=>i).filter(i=>i>=target[0] && i<=target[1]):target;
   const gap=desiredLevels.length && outline?Math.min(...desiredLevels.map(distance)):null;
+  const belowRange=!!(outline && desiredLevels.length && outline[1]<Math.min(...desiredLevels));
   const formalityCompatibility=gap==null?null:score(94-24*gap);
   const activity=request.activity??event?.activity;
   const occasionParts:number[]=[];
@@ -95,9 +96,12 @@ export function occasionFactors(look:Look,request:StylingRequest,p:StylePreferen
       if(best) occasionParts.push(best);
     }
     if(activity==="work" && shapes.some(g=>g.neckline==="collared" || g.structure==="structured")) occasionParts.push(90);
-    if(activity==="work" && shapes.some(g=>g.category==="Tops" && g.length?.includes("crop"))) occasionParts.push(62);
+    // A coverage cue is relevant to a dressier work brief only. It cannot veto an outfit.
+    if(activity==="work" && belowRange && target[0]>=3 && shapes.some(g=>
+      (g.category==="Tops" && g.length?.includes("crop")) || g.length==="shorts" || g.length==="mini"))
+      occasionParts.push(48);
   }
   const occasionCompatibility=mean(occasionParts);
-  return {event,activity,matches,outline,target,formalityCompatibility,aestheticCompatibility,occasionCompatibility,
+  return {event,activity,matches,outline,target,belowRange,formalityCompatibility,aestheticCompatibility,occasionCompatibility,
     raisedBy:tailored?.shape.label};
 }

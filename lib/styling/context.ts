@@ -85,19 +85,23 @@ export function evaluateContext(items:readonly ShapeInput[],options:ContextOptio
   const positiveFactors:string[]=[], potentialConflicts:string[]=[];
   const missing=[...alignment.missing];
   const adjustments=[...climate.suggestedAdjustments];
-  const names=look.map(g=>g.shape.label).join(" and ");
+  const names=new Intl.ListFormat("en",{type:"conjunction"}).format(look.map(g=>g.shape.label));
   const note=(n:number,message:string)=>(n>=70?positiveFactors:potentialConflicts).push(message);
   if(request.season && request.season!=="unknown" && !climate.seasonSuperseded && seasonalCompatibility==null)
     missing.push("regional season evidence");
   if(request.occasion && !event.event) missing.push("unknown occasion");
-  if(event.event && occasionCompatibility!=null) note(occasionCompatibility,"The "+names+
-    (occasionCompatibility>=70?" suit ":" may need adjustments for ")+event.event.name+".");
+  if(event.event && occasionCompatibility!=null && !event.belowRange) {
+    const verb=look.length===1?" suits ":" suit ";
+    note(occasionCompatibility,"The "+names+
+      (occasionCompatibility>=70?verb:" may need adjustments for ")+event.event.name+".");
+  }
   if(event.target.length && formalityCompatibility==null) missing.push("garment formality");
   if(formalityCompatibility!=null) {
     if(event.raisedBy) positiveFactors.push("The structured "+event.raisedBy+" raises the estimated formality.");
-    if(formalityCompatibility<70) {
-      const tooCasual=event.outline![1]<Math.min(...event.target);
-      const message="The "+names+(tooCasual?" lean more casual":" lean more formal")+" than requested.";
+    if(formalityCompatibility<70 || event.belowRange) {
+      const tooCasual=event.belowRange;
+      const message="The "+names+(look.length===1?" looks":" look")+(tooCasual?" more casual":" more formal")+
+        (event.event?" than the target for "+event.event.name+".":" than requested.");
       potentialConflicts.push(message);
       adjustments.push(tooCasual?"Try a more structured piece.":"Consider a less structured layer.");
       if(request.inventory && (request.inventory.length===0 || request.inventory.every(item=>{
@@ -128,8 +132,11 @@ export function evaluateContext(items:readonly ShapeInput[],options:ContextOptio
   if(comfortSuitability!=null) note(comfortSuitability,"The "+names+(comfortSuitability>=70?" reflect ":" may conflict with ")+
     [...(p.comfort??[]),...(p.coverage??[]),...(p.layering && p.layering!=="any"?[p.layering+" layering"]:[])].join(", ")+".");
   else if(p.comfort?.length || p.coverage?.length) missing.push("comfort or coverage details");
-  if(practicalitySuitability!=null) note(practicalitySuitability,"Estimated ease and coverage "+
-    (practicalitySuitability>=70?"support ":"may limit ")+(event.activity??request.setting??"movement")+".");
+  if(practicalitySuitability!=null && (practicalitySuitability<60 || practicalitySuitability>=70))
+    note(practicalitySuitability,"Estimated ease and coverage "+
+      (practicalitySuitability>=70?"support ":"may limit ")+(event.activity??request.setting??"movement")+".");
+  else if(practicalitySuitability!=null && !positiveFactors.length && !potentialConflicts.length)
+    potentialConflicts.push("Check movement in the "+names+" during "+(event.activity??"long wear")+".");
   for (const v of alignment.votes) note(v.value,v.message);
   missing.push(...hard.uncertain.map(x=>x.field));
   for(const g of look) if(g.weak) missing.push("low recognition confidence for "+g.shape.label);

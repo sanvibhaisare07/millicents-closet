@@ -47,3 +47,7 @@ C001–C270 compare ten fixed looks across all 27 occasion definitions. C271–C
 Open `.millicent-data/phase7-5/review.html` privately. The 300 controlled C cases use illustrative diagrams. W001A–W039B repeat each of the same 39 wardrobe selections under two requests, with thumbnails of all 58 saved pieces. The sheet embeds local thumbnails for offline viewing. It is excluded from Git. Use the selector for constraints and trade-offs, search, enlarge an image or expand the evidence. All human reviews start Unreviewed. Export judgements before closing. No feedback is tracked.
 
 Verified 378 cards, 174 thumbnail placements, 58 distinct images, filters, search, the export payload and the rendered desktop layout. The first review exposed a weak interview assessment for W001B, documented below. The full application suite passed 79 tests. TypeScript and lint passed.
+
+### 7.5H · Explain formality gaps and respect explicit dress codes
+
+W001B initially described a tank top, denim shorts and denim jacket as suitable for an interview even though the entire estimated formality interval fell below the target. The evaluator now states when the whole range falls short. A short hem contributes a soft coverage cue only for a dressier work request with an existing formality gap. An explicit casual dress code removes that condition. No category is banned. W001B changed from 73 to 65 while W001A retained 78. A focused test verifies the override. All 80 application tests, TypeScript and lint passed. The review was regenerated and rechecked.
