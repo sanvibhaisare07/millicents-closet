@@ -56,3 +56,9 @@ The first check was too strict about missing non-bottom subtypes for a skirt ban
 ### 7.6G · Check fitting identity and explain contextual evidence and exclusions
 
 Demote blank assets and explicit garment, role or avatar mismatches to uncertain previews. Validate constraint fields before merging. Include supporting context and recorded palette restrictions in explanations. Fifteen generation tests and TypeScript passed. Repeated the full study with identical counts and distances, 8.96 ms median and 16.53 ms p95. The source of truth for asset existence remains the caller.
+
+### 7.6H · Generate a private side-by-side wardrobe review with offline verdicts
+
+After the study, run `node tests/generation-review.mjs` with the Phase 7.4 archive available. Open `.millicent-data/phase7-6/review.html` locally. The template embeds reduced copies of the original images and existing individual avatar previews. There is no composite rendering. The actual review, study and benchmark files stay in the ignored local data directory.
+
+Choose a capsule and compare any two requests. The seven presets compare the same wardrobe. Try capsule 7 for college versus interview, 1 for weather, Y2K versus minimalist, a fixed top, skirts and top replacement, or 2 for simulated missing previews. A comparison may retain the same leader. Open request details for exact preferences and timings. Expand each card for compatibility breakdown, missing evidence and cautions. Human verdicts start empty and stay in memory until exported to a local JSON file. Headless Chrome rendered all 1,044 cards across 420 requests and passed navigation, modal, verdict and simulated export checks.

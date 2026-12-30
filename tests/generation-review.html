@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Millicent’s Closet · Outfit review</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1280px;padding:30px 4vw 60px;background:#faf7f2;color:#392936;font:14px/1.48 system-ui}
+h1,h2,h3,p{margin:0}h1{font:normal clamp(30px,4vw,48px) Georgia;letter-spacing:-1px}
+h2{font:normal 26px Georgia}h3,small{font:600 11px/1.4 system-ui;text-transform:uppercase;letter-spacing:1.6px;color:#79516a}
+header,.row,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{padding-bottom:16px}nav{margin:18px 0 14px}button,select{font:inherit;color:inherit;border-radius:30px;border:1px solid #dacbc6;background:#fffdfa;cursor:pointer;padding:7px 14px}
+button:hover,button.active{background:#633652;color:white;border-color:#633652}
+#tabs{display:flex;flex-wrap:wrap;gap:6px}.line{display:flex;gap:8px;overflow-x:auto;padding:12px 0 16px;border-block:1px solid #e1d6d1}
+.tile{flex:1;min-width:110px;border:0;border-radius:10px;padding:6px;font-size:12px}.tile img{display:block;width:100%;height:73px;object-fit:contain;margin-bottom:4px}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:25px}
+section>select{width:100%;font:normal 24px Georgia;border:none;padding:0;background:transparent;margin:6px 0}
+section>p{color:#735f63;min-height:46px}article,aside{padding:18px;background:#fffefa;border:1px solid #e6ddd8;border-radius:16px;margin:12px 0}
+strong{color:#713c5d}.set{display:flex;gap:7px;margin:13px 0 9px}.piece{flex:1;min-width:0;text-align:center;font-size:12px}
+.photos{display:flex;background:#f6f0eb;border-radius:10px;align-items:center;justify-content:center;margin-bottom:4px;padding:6px}
+.photos button{padding:1px;border:0;background:none;width:56%}.photos button+button{width:44%}
+.photos img{width:100%;height:132px;object-fit:contain;display:block}.photos img:hover{transform:scale(1.06)}
+dl{display:grid;grid-template-columns:repeat(5,1fr);margin:10px 0;text-align:center;background:#f3eee8;padding:9px 0;border-radius:9px;font-size:11px}
+dd{margin:0;font:20px Georgia}details{font-size:13px;margin:8px 0;overflow-wrap:anywhere}summary{cursor:pointer;color:#794c66}
+footer{font-size:12px;color:#73656b;border-top:1px solid #eee4db;margin-top:10px;padding-top:9px}
+footer select{font-size:12px;padding:5px 8px}.hint{color:#6b5d61;font-size:12px}pre{white-space:pre-wrap}
+dialog{border:0;border-radius:20px;text-align:center;max-width:94vw}dialog::backdrop{background:#29172999}dialog img{max-width:85vw;max-height:74vh;display:block;margin:auto}
+@media(max-width:830px){main{grid-template-columns:1fr}.photos img{height:108px}section>p{min-height:0}article{padding:12px}dl{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}}
+</style>
+<header><div><small>Millicent’s Closet &nbsp; / &nbsp; 07.6</small><h1>Outfit review</h1></div>
+<div><div id="count"></div><button id="save">Export review notes ↓</button></div></header>
+<div class="row"><h3>Available wardrobe</h3><div><button id="prev" aria-label="Previous capsule">←</button>
+<select id="group" aria-label="Wardrobe capsule"></select> <button id="next" aria-label="Next capsule">→</button></div></div>
+<div class="line" id="pool"></div>
+<nav><h3>Compare</h3><div id="tabs"></div></nav>
+<p class="hint">Each piece shows the original and its individual fit. Select an image to enlarge it. Scores reflect styling estimates. A dash means unavailable or inapplicable. Export notes before closing this local file.</p>
+<main><section id="left"></section><section id="right"></section></main>
+<dialog><img alt=""><p></p><button>Close</button></dialog>
+<script id="data" type="application/json">/*STUDY*/</script>
+<script>
+const $=id=>document.getElementById(id);
+const {results,wardrobe,stats}=JSON.parse($('data').textContent);
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const pairs=[['Occasion',1,2],['Weather',6,7],['Aesthetic',10,12],['Required top',0,14],['No skirts',0,16],['Replace top',15,20],['Preview',22,23]];
+const notes={};
+const label=i=>'#'+(i+1)+' '+wardrobe[i].name;
+const format=s=>s.replace(/([A-Z])/g,' $1').toLowerCase();
+const opts=(list,value)=>list.map((s,i)=>'<option value="'+i+'" '+(value===i?'selected':'')+'>'+esc(s)+'</option>').join('');
+const show=(id,type)=>'<button data-image="'+id+'" data-kind="'+type+'"><img alt="'+esc(label(id)+' '+type)+'" src="'+wardrobe[id][type]+'"></button>';
+let group=6,a=1,b=2;
+$('group').innerHTML=opts(results.map((r,i)=>'Capsule '+(i+1)+' of '+results.length),group);
+function progress(){
+  $('count').textContent=stats.scenarios+' requests · '+Object.keys(notes).length+' / '+stats.looks+' looks reviewed';
+}
+function card(r,q,which){
+  const key=[group,which,r.position].join('-');
+  const pictures=r.ids.map(i=>'<div class="piece"><div class="photos">'+show(i,'original')+
+    (q.failed.includes(i)?'<em>Fit missing</em>':show(i,'preview'))+'</div>'+esc(label(i))+'</div>').join('');
+  const breakdown=r.details.map((d,i)=>'<b>'+['Colour','Shape','Context'][i]+'</b><br>'+
+    Object.entries(d).filter(([k])=>!['overall','waistRelation','overlap','tuck'].includes(k)).map(([k,v])=>format(k)+' '+(v??'—')).join(' · ')).join('<br>');
+  const scores=Object.entries(r.components).map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+(v??'—')+'</dd></div>').join('');
+  const missing=[...new Set(r.missing.map(m=>m.field??m))];
+  const evidence=[['Strengths',r.positives],['Cautions',r.warnings],['Adjustments',r.suggestions],['Missing',missing]]
+    .filter(([,v])=>v.length).map(([k,v])=>'<p><b>'+k+'</b> '+esc(v.join(' · '))+'</p>').join('');
+  return '<article><div class="row"><h2>Look '+r.position+' &nbsp; <strong>'+r.score+'/100</strong></h2>'+
+    '<span>Rules '+esc(r.eligibility)+' · Preview '+esc(r.preview)+'</span></div><div class="set">'+pictures+'</div>'+
+    '<dl>'+scores+'</dl><p>'+esc(r.explanation)+'</p><details><summary>Compatibility, evidence and limitations</summary>'+breakdown+evidence+
+    '</details><footer><span>Similarity '+Math.round(100*r.diversity.similarity)+'% · diversity penalty '+r.diversity.penalty+'</span>'+
+    '<select aria-label="Review verdict" data-review="'+key+'">'+opts(['Unreviewed','Suitable','Needs work','Unsuitable'],notes[key]?.value??0)+'</select></footer></article>';
+}
+function render(id,which){
+  const cases=results[group].cases,q=cases[which],d=q.diagnostics;
+  const request=JSON.stringify(q.opts,(_,v)=>{const i=wardrobe.findIndex(g=>g.id===v);return i<0?v:label(i)},2);
+  $(id).innerHTML='<select aria-label="Request '+id+'">'+opts(cases.map(c=>c.title),which)+'</select><p>'+esc(q.expect)+'</p>'+
+    (q.failed.length?'<strong>Simulated missing fit · '+esc(q.failed.map(label).join(', '))+'</strong>':'')+
+    '<details><summary>Request & preferences · '+d.considered+' candidates · '+d.totalMs+' ms</summary>'+
+    esc([d.strategy,d.eligible+' eligible garments',d.rejected+' rejected looks',d.generationMs+' ms search',d.evaluationMs+' ms scoring',d.rankingMs+' ms ranking',...q.flags].join(' · '))+
+    '<pre>'+esc(request)+'</pre></details>'+q.cards.map(r=>card(r,q,which)).join('')+
+    q.conflicts.map(c=>'<aside>'+esc(c.message+' '+c.action)+'</aside>').join('');
+  $(id).querySelector('select').onchange=e=>{if(id==='left')a=+e.target.value;else b=+e.target.value;draw()};
+}
+function draw(){
+  $('group').value=group;
+  $('tabs').innerHTML=pairs.map(([name,x,y],i)=>'<button data-pair="'+i+'" class="'+(a===x&&b===y?'active':'')+'">'+name+'</button>').join('');
+  $('pool').innerHTML=results[group].ordinals.map(i=>'<button class="tile" data-image="'+i+'" data-kind="original"><img alt="" src="'+wardrobe[i].original+'">'+esc(label(i))+'</button>').join('');
+  render('left',a);render('right',b);progress();
+}
+$('group').onchange=e=>{group=+e.target.value;draw()};
+$('prev').onclick=()=>{group=(group+results.length-1)%results.length;draw()};
+$('next').onclick=()=>{group=(group+1)%results.length;draw()};
+const dialog=document.querySelector('dialog');
+dialog.querySelector('button').onclick=()=>dialog.close();
+document.addEventListener('click',e=>{
+  const el=e.target.closest('button')?.dataset;
+  if(el?.pair!=null){[,a,b]=pairs[+el.pair];draw()}
+  if(el?.image!=null){
+    dialog.querySelector('img').src=wardrobe[el.image][el.kind];
+    dialog.querySelector('p').textContent=label(+el.image)+' · '+el.kind;
+    dialog.showModal();
+  }
+});
+document.addEventListener('change',e=>{
+  const k=e.target.dataset.review;
+  if(!k)return;
+  const [g,q,r]=k.split('-').map(Number);
+  const c=results[g].cases[q];
+  if(+e.target.value)notes[k]={capsule:g+1,title:c.title,rank:r,garments:c.cards[r-1].ids.map(label),value:+e.target.value,verdict:e.target.selectedOptions[0].text};
+  else delete notes[k];
+  progress();
+  for(const select of document.querySelectorAll('[data-review="'+k+'"]'))select.value=e.target.value;
+});
+$('save').onclick=()=>{
+  const link=document.createElement('a');
+  link.download='outfit-review.json';
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(Object.values(notes),null,2)],{type:'application/json'}));
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+draw();
+</script></html>
