@@ -74,3 +74,41 @@ test("bounded search samples without replacement and honors all pinned slots",()
   assert.ok(results.candidates.every(c=>c.items.some(g=>g.id==="2")));
   assert.deepEqual(find([...many].reverse(),o),results);
 });
+
+import {candidate,diversify,priorities} from "../lib/styling/generation/rank.ts";
+import {evaluationCache} from "../lib/styling/generation/cache.ts";
+function ranked(items,o={},store=evaluationCache()){
+  const plan=prepare(items,o), {options,weights}=priorities(plan,o);
+  const {evaluate,stats}=store.session(plan,options);
+  const pool=search(plan,o).candidates.map(c=>candidate(c.key,c.items,evaluate(c.items),plan,weights));
+  return {winners:diversify(pool,plan.count,o.diversity),stats,weights,options};
+}
+test("priorities adjust module weights without a second pattern or aesthetic score",()=>{
+  const base=ranked(closet);
+  for(const request of [{occasion:"interview"},{weather:{temperatureC:35}},{aesthetics:["streetwear"]}])
+    assert.ok(ranked(closet,{request}).weights.context>base.weights.context);
+  const result=ranked(closet,{weights:{silhouette:0,context:0,confidence:0,feasibility:0}});
+  assert.ok(result.winners.every(({candidate:c})=>c.rank.score===c.rank.components.colour));
+});
+test("diversity ignores locks and collapses repeated bases and identical styling",()=>{
+  const locked=ranked([top,tank,jeans],restrict({requiredIds:["b"]})).winners;
+  assert.equal(locked.length,2);
+  assert.equal(locked[1].diversity.shared,0);
+  const same=[top,jeans,{...top,id:"copy"},coat];
+  assert.equal(ranked(same).winners.length,1);
+  assert.equal(ranked(same,{diversity:0}).winners.length,4);
+  assert.deepEqual(ranked(closet).winners,ranked([...closet].reverse()).winners);
+});
+test("bounded evaluations reuse unchanged candidates and invalidate context and affected layers",()=>{
+  const cache=evaluationCache(12);
+  assert.equal(ranked(closet,{},cache).stats.misses,10);
+  assert.equal(ranked(closet,{},cache).stats.hits,10);
+  const changed=[{...top,confirmed:{primary:"Red"}},...closet.slice(1)];
+  assert.deepEqual(ranked(changed,{},cache).stats,{hits:6,misses:4});
+  const result=ranked(changed,{request:{occasion:"college"}},cache);
+  assert.equal(result.stats.misses,10);
+  assert.equal(cache.size(),12);
+  assert.equal(ranked(changed,restrict({excludedColours:["Red"]}),cache).stats.hits,0);
+  cache.clear();
+  assert.equal(cache.size(),0);
+});
