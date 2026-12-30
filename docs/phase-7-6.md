@@ -62,3 +62,42 @@ Demote blank assets and explicit garment, role or avatar mismatches to uncertain
 After the study, run `node tests/generation-review.mjs` with the Phase 7.4 archive available. Open `.millicent-data/phase7-6/review.html` locally. The template embeds reduced copies of the original images and existing individual avatar previews. There is no composite rendering. The actual review, study and benchmark files stay in the ignored local data directory.
 
 Choose a capsule and compare any two requests. The seven presets compare the same wardrobe. Try capsule 7 for college versus interview, 1 for weather, Y2K versus minimalist, a fixed top, skirts and top replacement, or 2 for simulated missing previews. A comparison may retain the same leader. Open request details for exact preferences and timings. Expand each card for compatibility breakdown, missing evidence and cautions. Human verdicts start empty and stay in memory until exported to a local JSON file. Headless Chrome rendered all 1,044 cards across 420 requests and passed navigation, modal, verdict and simulated export checks.
+
+### 7.6I · Document regression evidence and the Phase 8 service contract
+
+### Regression evidence
+
+- `npm test` passed 95 tests including 15 generation tests, existing manual Studio composition, layer retrieval, wardrobe persistence and cleanup, colour, pattern, silhouette, layering, context, corrections and profile persistence. The sandboxed run could not complete the isolated SQLite child process. The full rerun outside the sandbox passed. Profiles were tested with isolated storage. No live browser preferences were read or written.
+- `.venv/Scripts/python.exe -m unittest discover -s cv_service/tests` passed 125 tests. `node_modules/.bin/tsc.cmd --noEmit`, `npm run lint -- --ignore-pattern '.millicent-data/**'` and `npm run build` passed. The lint exclusion covers private runtime data.
+- Read-only comparison against `.millicent-data/phase7-5/proof.json` matched 58 complete database rows including corrections, 232 stored image hashes, archived results, the recognition summary and both PNGs for each of 234 successful fits. Studio, 12 linked assets, 58 fitting responses and all 58 referenced PNGs loaded. The worker reported ready with models loaded.
+- Recomputed label metrics on archived results matched 126/133 broad (94.7%), 88/126 exact subtype (69.8%) and 19/21 colour (90.5%). A separate fresh local FashionSigLIP encoder smoke test on one striped tank returned Tops and Tank Top. The full benchmark used archived predictions. No refits. Of 312 archived cases, 78 remain unresolved across surface extraction (52), recognition (21), geometry (2), landmarks (2) and segmentation (1).
+
+### Files changed
+
+|Paths|Responsibility|
+|---|---|
+|`lib/styling/generation/{input,search,rank,cache,service}.ts`|Typed input, eligibility, search, ranking, caching and application service|
+|`lib/styling/climate.ts`|Export the existing warmth estimator|
+|`package.json`, `tests/generation.test.mjs`|Application suite and generation assertions|
+|`tests/generation-{benchmark,fixtures,scenarios,evaluate}.mjs`|Synthetic load tests and saved wardrobe study|
+|`tests/generation-review.mjs`, `tests/generation-review.html`|Private report generator and template|
+|`docs/phase-7-6.md`|Architecture, measurements and verification|
+
+### Phase 8 integration requirements
+
+```ts
+import { createOutfitService } from "./lib/styling/generation/service.ts";
+
+const service = createOutfitService();
+const result = service.generate(entries, {
+  mode: "style",
+  request: { occasion: "college", constraints: { requiredIds: [jeansId] } },
+  profile, count: 3, preview: "prefer"
+});
+const completions = service.complete(entries, { Bottoms: jeansId }, { profile });
+const changes = service.replace(entries, selected, "Tops", { profile, change: "solid" });
+```
+
+Supply current saved intelligence, availability and fitting statuses for one wardrobe. Pass a validated Phase 7.5 profile and per-request preferences. IDs are opaque. Scope the in-memory service to one wardrobe and clear it on a user change. Default count is five, maximum 50. Keep expensive searches off an interactive rendering thread. A response status of `invalid` means correct the input. For `limited`, inspect conflicts, actions and exclusions. A bounded miss does not establish impossibility. On `ok`, show warnings, partial evidence and weak-context flags. Keep performance internals private.
+
+Use position for display order. Score is a subjective weighted estimate and may be based on very few applicable factors. Shape, colour and situational evidence can be incomplete even for a confident category. Explain the evidence and allow user corrections. Do not treat physical feasibility as a fit guarantee. Before future application revalidate ownership, current locks and asset revisions, then use the role map and independent ordered layers. Never imply the combination was rendered from a list of individual previews. This phase leaves the Studio interface and active selection unchanged. No conversational layer or automatic dressing has been added.
