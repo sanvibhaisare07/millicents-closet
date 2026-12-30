@@ -41,3 +41,14 @@ Run `node --expose-gc --experimental-strip-types tests/generation-benchmark.mjs`
 |500|3035050|900|42.26|567.26|3.12|612.65|65.29|19.06|230.92|
 
 All warm rankings matched. Full assessment dominated cold time. Retained 900 visits as the default. On six 50-item fixtures across different contexts with caching and diversity off, bounded took 408–653 ms versus 1560–2158 ms exhaustive. Best score tied five times and trailed by one point once. Exact top-five signature overlap was only 12/30, including one zero-overlap run. A close score does not guarantee retrieval of a particular look. Rare combinations can be missed in large wardrobes. These timings are observations, not latency guarantees.
+
+### 7.6F · Audit recommendations on 420 saved-wardrobe scenarios
+
+With Studio running against the unchanged 58-record snapshot, run `node --experimental-strip-types tests/generation-evaluate.mjs`. Fifteen deliberately mixed, seven-item wardrobes cover all 58 items. Each has 28 tasks, including two hypothetical stored preference profiles, temporary preferences and three simulated missing-fit cases. The tests use preselected role, item, colour and preview conditions independent of ranking. Additional synthetic unit and benchmark cases cover empty, incomplete, ambiguous and large inventories.
+
+The first check was too strict about missing non-bottom subtypes for a skirt ban. The corrected check examines the bottom. Review of two limitations confirmed that one top needs category confirmation and one capsule has only black bases. We recorded these expectations and isolated the preview comparison from category exclusions. This is a regression dataset, not a blind evaluation.
+
+- 420/420 identical recommendations and conflicts on reverse input. 32 expected limitations including 15 conflicting requests and 15 missing required previews. No changes to inputs. First-pass latency across these small requests was 10.37 ms median, 18.62 ms p95 on a shared service.
+- 1,044/1,044 valid structures, zero unknown IDs, zero detected hard violations, zero repeat signatures within lists. All 194 anchored recommendations retained the required pieces. 1,044/1,044 preview flags and fitted references agreed with supplied availability (1,014 ready, 30 simulated incomplete).
+- 1,044/1,044 passed evidence inclusion and preview wording checks plus applicable retention and replacement checks. These are mechanical checks. Mean pairwise Jaccard distance excluding locks was 0.9111 across 969 within-list pairs. Small inventories constrain the diversity measure.
+- Styling alternatives and qualitative criteria were written separately from the scorer for human review. No human verdicts collected.
