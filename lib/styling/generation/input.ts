@@ -1,10 +1,11 @@
+import { warmth } from "../climate.ts";
 import { garmentCategories, type GarmentCategory as Role, type SelectedGarmentLayers } from "../../studio/outfits.ts";
 import type { GarmentIntelligence } from "../../studio/garment-intelligence.ts";
 import type { FittingStatus } from "../../fitting/contract.ts";
 import { eligibility, resolveContext, type Conflict } from "../constraints.ts";
 import { evidence } from "../evidence.ts";
 import { previewReadiness } from "../layering.ts";
-import { occasions } from "../occasion.ts";
+import { occasions,formalityRange } from "../occasion.ts";
 import { formalities, seasons, type StylingRequest, type StyleProfile } from "../request.ts";
 import { orderedSelection } from "../selection.ts";
 import { shapeFromIntelligence, type ShapeInput } from "../shape.ts";
@@ -24,6 +25,7 @@ export interface GenerationOptions {
   selected?:Readonly<SelectedGarmentLayers>;
   lockedIds?:readonly string[];
   replace?:Role;
+  change?:"lighter"|"more-formal"|"solid";
   removeOuterwear?:boolean;
   skipSignatures?:readonly string[];
   weights?:Partial<typeof defaults>;
@@ -42,7 +44,7 @@ function keys(o:object,allowed:string[]) {
 }
 function validate(o:GenerationOptions) {
   keys(o,["mode","request","profile","count","diversity","preview","selected","lockedIds","replace",
-    "removeOuterwear","skipSignatures","weights","search","budget"]);
+    "change","removeOuterwear","skipSignatures","weights","search","budget"]);
   const r=o.request??{};
   keys(r,["occasion","activity","aesthetics","formality","time","setting","season","weather","activityLevel",
     "preferences","constraints"]);
@@ -51,6 +53,8 @@ function validate(o:GenerationOptions) {
   };
   check(o.mode,modes);check(o.preview,["ignore","prefer","require"]);check(o.search,["auto","bounded","exhaustive"]);
   check(o.replace,garmentCategories);
+  check(o.change,["lighter","more-formal","solid"]);
+  if(o.change && (!o.replace || o.removeOuterwear)) invalid("A change needs a replacement role.");
   check(r.season,seasons);check(r.formality,[...formalities,"more formal"]);
   check(r.setting,["indoors","outdoors","mixed","air-conditioned"]);
   check(r.time,["morning","afternoon","evening","night"]);check(r.activityLevel,["low","moderate","high"]);
@@ -122,6 +126,10 @@ export function prepare(entries:readonly WardrobeEntry[],o:GenerationOptions={})
   }
   if((mode==="complete" || mode==="replace") && !Object.keys(selected).length) invalid("Supply a Studio selection.");
   if(o.replace && !selected[o.replace]) invalid("Select an existing garment to replace.");
+  if(o.replace && !conflicts.length) {
+    orderedSelection(current);
+    if(!selected.Dresses && !(selected.Tops && selected.Bottoms)) invalid("Replace requires a complete outfit.");
+  }
   const required=new Set(o.lockedIds??[]);
   if(mode==="complete" || mode==="replace" || mode==="style")
     for(const g of current) if(g.category!==o.replace) required.add(g.id);
@@ -142,6 +150,7 @@ export function prepare(entries:readonly WardrobeEntry[],o:GenerationOptions={})
   const filter={excludedCategories:c.excludedCategories??[],excludedIds:c.excludedIds??[],
     excludedSubtypes:c.excludedSubtypes??[],excludedColours:c.excludedColours??[],
     noCrops:c.noCrops??false,noSleeveless:c.noSleeveless??false,requiredSeasons:c.requiredSeasons??[]};
+  const old=current.find(g=>g.category===o.replace);
   for(const item of inventory) {
     const {id,category}=item;
     const reasons:Problem[]=[...eligibility(evidence([item]),{constraints:filter}).conflicts];
@@ -151,6 +160,22 @@ export function prepare(entries:readonly WardrobeEntry[],o:GenerationOptions={})
       reasons.push({kind:"structure",message:"Slot reserved for a required garment.",action:"Keep the required piece."});
     if(o.replace && (id===selected[o.replace] || !selected[category] || (o.removeOuterwear && category==="Outerwear")))
       reasons.push({kind:"replacement",message:"Outside the requested change.",action:"Keep the remaining roles unchanged."});
+    if(!reasons.length && category===o.replace && old && o.change) {
+      const next=evidence([item])[0], before=evidence([old])[0];
+      const change=o.change;
+      const value=(piece:typeof next)=>{
+        if(change==="lighter") return warmth(piece);
+        if(change==="solid") return piece.colour.pattern==="unknown" || piece.colour.missing.includes("low pattern confidence")?
+          null:Number(piece.colour.pattern==="solid");
+        const range=formalityRange(piece);
+        return range?(range[0]+range[1])/2:null;
+      };
+      const a=change==="solid"?0:value(before),b=value(next);
+      if(a==null || b==null || next.weak || (change!=="solid" && before.weak))
+        reasons.push({kind:"uncertain",message:"Unconfirmed replacement property.",action:"Confirm the "+change+" comparison."});
+      else if(change==="lighter"?b>=a:b<=a)
+        reasons.push({kind:"replacement",message:"Does not meet the requested change.",action:"Review the "+change+" requirement."});
+    }
     if(reasons.length) {
       exclusions.push({id,reasons});
       if(pins.has(id)) conflicts.push(...reasons.map(f=>({...f,id})));

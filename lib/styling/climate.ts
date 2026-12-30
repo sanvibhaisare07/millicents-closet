@@ -2,7 +2,7 @@ import { covers, normal, upper, type Look, type Piece } from "./evidence.ts";
 import { mean,score } from "./occasion.ts";
 import type {Activity,StylingRequest,StylePreferences} from "./request.ts";
 
-function warmth({item,shape:g}:Piece) {
+export function warmth({item,shape:g}:Piece) {
   const tag=normal(item.styling?.estimatedWarmth?.value??"");
   const material=normal(item.material??"");
   if(g.bulky || /insulated/.test(tag)) return 95;

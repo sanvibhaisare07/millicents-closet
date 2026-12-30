@@ -112,3 +112,65 @@ test("bounded evaluations reuse unchanged candidates and invalidate context and 
   cache.clear();
   assert.equal(cache.size(),0);
 });
+
+import {createOutfitService} from "../lib/styling/generation/service.ts";
+const service=createOutfitService();
+test("shared service never violates a prohibition, mutates inputs or leaks mutable cache results",()=>{
+  const before=structuredClone(closet);
+  const options={mode:"style",...restrict({requiredIds:["b"],excludedSubtypes:["skirt"],excludedColours:["Black"]})};
+  const result=service.generate(closet,options);
+  assert.equal(result.status,"ok");
+  for(const r of result.recommendations) {
+    assert.deepEqual(r.garmentIds.slice(0,2),["t","b"]);
+    assert.ok(r.assessment.mayRecommend);
+    assert.equal(r.eligibility,"eligible");
+    assert.match(service.explain(r),/jeans/);
+    assert.ok(r.layers.every(l=>r.selection[l.role]===l.id));
+  }
+  const copy=structuredClone(result.recommendations);
+  result.recommendations[0].assessment.colour.layers[0].palette.length=0;
+  assert.deepEqual(service.generate([...closet].reverse(),options).recommendations,copy);
+  assert.deepEqual(closet,before);
+  assert.equal(service.generate(closet,{...options,profile:{version:1,preferences:{},constraints:{excludedIds:["b"]}}}).status,"limited");
+});
+test("preview policies distinguish pending, partial, unresolved, unknown and known warnings",()=>{
+  const partial=[ready(top),{...jeans,fitting:{status:"failed",message:"Review hem"}}];
+  const r=service.generate(partial).recommendations[0];
+  assert.equal(r.preview.partial,true);
+  assert.deepEqual(r.preview.unresolved,["b"]);
+  assert.equal(service.preview(r).warnings[0].message,"Review hem");
+  assert.equal(r.layers[1].asset,undefined);
+  assert.match(r.explanation,/Preview unavailable/);
+  assert.equal(service.generate(partial,{preview:"require"}).conflicts[0].kind,"preview");
+  for(const fitting of [{status:"queued"},{status:"ready"},{status:"ready",asset:"x",needsInputChange:true}])
+    assert.equal(service.generate([top,{...jeans,fitting}]).recommendations[0].preview.available,false);
+  const readyOnly=service.generate([...partial,ready(dress)],{mode:"preview"});
+  assert.deepEqual(readyOnly.recommendations.map(x=>x.garmentIds),[["d"]]);
+  const pool=[top,ready({...top,id:"zz"}),ready(jeans)];
+  assert.equal(service.generate(pool,{preview:"prefer"}).recommendations[0].selection.Tops,"zz");
+});
+test("completion and replacement preserve all other roles and compare the requested attribute",()=>{
+  const selected={Tops:"t",Bottoms:"b",Outerwear:"o"};
+  const puffer={...coat,subtype:"Puffer jacket"};
+  const options=[top,tank,jeans,puffer,{...coat,id:"light",subtype:"Cardigan"}];
+  const changed=service.replace(options,selected,"Outerwear",{change:"lighter"}).recommendations[0];
+  assert.deepEqual(changed.selection,{...selected,Outerwear:"light"});
+  assert.match(changed.explanation,/lower estimated warmth/);
+  assert.deepEqual(service.replace(options,selected,"Outerwear",{removeOuterwear:true}).recommendations[0].garmentIds,["t","b"]);
+  assert.equal(service.replace(options,selected,"Outerwear",{change:"more-formal"}).status,"limited");
+  const known=[top,jeans,{...coat,subtype:"Hoodie"},{...coat,id:"blazer"}];
+  assert.equal(service.replace(known,selected,"Outerwear",{change:"more-formal"}).recommendations[0].selection.Outerwear,"blazer");
+  assert.equal(service.replace(options,selected,"Bottoms").conflicts[0].kind,"replacement");
+  const plain=service.replace([{...top,pattern:"Floral"},tank,jeans],{Tops:"t",Bottoms:"b"},"Tops",{change:"solid"});
+  assert.equal(plain.recommendations[0].selection.Tops,"s");
+  assert.ok(service.complete(closet,{Dresses:"d"},restrict({requiredCategories:["Outerwear"]})).recommendations[0].selection.Outerwear);
+});
+test("structured failures are distinct from weak results and missing metadata",()=>{
+  assert.equal(service.generate([]).conflicts[0].kind,"structure");
+  assert.equal(service.generate(closet,{count:0}).status,"invalid");
+  assert.equal(service.generate(closet,restrict({requiredIds:["missing"]})).conflicts[0].kind,"unavailable");
+  assert.equal(service.generate([top,skirt],restrict({excludedSubtypes:["Skirt"]})).status,"limited");
+  const weak=service.generate([top,{...jeans,evidenceQuality:.15}],restrict({excludedSubtypes:["Skirt"]}));
+  assert.equal(weak.conflicts[0].kind,"uncertain");
+  assert.equal(service.generate([dress],{mode:"best"}).recommendations.length,1);
+});
