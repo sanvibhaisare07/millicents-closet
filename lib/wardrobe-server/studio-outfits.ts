@@ -1,0 +1,47 @@
+import { createOutfitService } from "../styling/generation/service.ts";
+import type { GenerationOptions } from "../styling/generation/input.ts";
+import type { FittingStatus } from "../fitting/contract.ts";
+import { WardrobeError, type WardrobeGarment } from "../studio/wardrobe-contract.ts";
+
+export type StudioRequest = Pick<GenerationOptions,
+  "request" | "profile" | "selected" | "replace" | "removeOuterwear" | "skipSignatures">;
+
+const service = createOutfitService();
+
+export async function studioOutfits(input: unknown, wardrobe: WardrobeGarment[],
+  status: (id: string) => Promise<FittingStatus>) {
+  const fields = ["request", "profile", "selected", "replace", "removeOuterwear", "skipSignatures"];
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).some(key => !fields.includes(key))) throw new WardrobeError("Invalid Studio request.");
+  const options = input as StudioRequest;
+  const saved = new Map(wardrobe.map(g => [g.id, g]));
+  const entries = [];
+  // Bound concurrent SQLite reads. Look up existing fits without requesting new work.
+  for (let i = 0; i < wardrobe.length; i += 8) {
+    entries.push(...await Promise.all(wardrobe.slice(i, i+8).map(async g => ({
+      intelligence: g.intelligence, revision: g.updatedAt, fitting: await status(g.id),
+    }))));
+  }
+  const mode = options.replace ? "replace" : options.selected ? "complete" :
+    options.request?.constraints?.requiredIds?.length ? "style" : "multiple";
+  const result = service.generate(entries, { ...options, mode, count: 5, preview: "require" });
+  const problem = result.conflicts[0];
+  if (result.status === "invalid") throw new WardrobeError(problem.message);
+
+  const looks = result.recommendations.map(r => ({
+    signature: r.id,
+    explanation: service.explain(r),
+    layers: r.layers.map(({ id, role, asset }) => ({ id, role, asset: asset!, updatedAt: saved.get(id)!.updatedAt })),
+  }));
+  if (looks.length) return { looks, message: "" };
+  let message = problem?.message || "No complete outfit matches these settings.";
+  if (!wardrobe.length) message = "Add garments to your wardrobe to generate an outfit.";
+  else if (problem?.kind === "structure") message = "Add a dress or both a top and a bottom to complete an outfit.";
+  else if (problem?.kind === "preview") message = "No matching outfit has every fitted preview ready. Check fitting in Wardrobe.";
+  else if (problem?.kind === "replacement") message = "No suitable replacement keeps the other pieces in place.";
+  else if (result.diagnostics?.skipped && !result.diagnostics.considered)
+    message = "No more outfits match these settings.";
+  return { looks, message };
+}
+export type StudioResponse = Awaited<ReturnType<typeof studioOutfits>>;
+export type StudioLook = StudioResponse["looks"][number];
