@@ -27,3 +27,17 @@ Each service has a private LRU of 1,200 complete evaluations by default. Keys in
 Call `createOutfitService()` in `lib/styling/generation/service.ts`. The service offers generate, complete, replace, explain, preview and clearCache. Modes are best, multiple, style (requires anchors), complete, replace, alternative and preview. All run through the same selection search and full `evaluateStyling` gate. Use a required Outerwear category when completing a dress with a jacket. A replacement may specify solid, lighter or more-formal. Those filters reuse effective pattern evidence, warmth and formality ranges. Unknown comparisons abstain. Explicit outer removal reassesses the base only.
 
 A response contains status, flags, conflicts, item exclusions, grouped candidate rejections, diagnostics and ranked recommendations. Each recommendation contains the complete assessment, components, ID, role map, independent asset references, ordered layers, opening and overlap instructions, adjustments, limitations, evidence, confidence and diversity. The preview object distinguishes full readiness, partial readiness, unresolved fits, pending work and unknown or inconsistent states. The caller supplies current fit status and existing asset references. Readiness does not fetch or validate an image over the network. Missing assets never qualify. Missing metadata can yield fewer results. No constraint is relaxed. Timings are diagnostic and excluded from identity. Thirteen tests and TypeScript passed.
+
+### 7.6E · Measure candidate coverage, latency and memory against exhaustive search
+
+Run `node --expose-gc --experimental-strip-types tests/generation-benchmark.mjs`. One cold and one reversed warm run per synthetic college wardrobe, five recommendations, Windows x64, Node 24.14.1, Ryzen 7 7730U, 16 logical processors, 15 GiB available physical capacity. Times in ms. Heap is cold delta subject to GC. RSS is cumulative process high water in MiB.
+
+|Items|Space|Visited|Generate|Evaluate|Rank|Cold|Warm|Heap MiB|Peak RSS|
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|20|250|250|19.39|292.81|5.99|318.20|12.67|11.66|89.59|
+|50|3355|900|11.98|716.34|8.25|736.58|26.52|14.50|120.80|
+|100|25410|900|15.02|596.31|8.52|619.86|36.29|13.33|170.33|
+|250|383775|900|33.66|641.01|3.73|678.41|33.25|43.44|226.70|
+|500|3035050|900|42.26|567.26|3.12|612.65|65.29|19.06|230.92|
+
+All warm rankings matched. Full assessment dominated cold time. Retained 900 visits as the default. On six 50-item fixtures across different contexts with caching and diversity off, bounded took 408–653 ms versus 1560–2158 ms exhaustive. Best score tied five times and trailed by one point once. Exact top-five signature overlap was only 12/30, including one zero-overlap run. A close score does not guarantee retrieval of a particular look. Rare combinations can be missed in large wardrobes. These timings are observations, not latency guarantees.
