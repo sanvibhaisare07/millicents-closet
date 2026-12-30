@@ -41,3 +41,9 @@ Two different required IDs cannot occupy one Studio slot. A required one-piece a
 ### 7.5F · Exercise 300 fixed context and profile comparisons
 
 C001–C270 compare ten fixed looks across all 27 occasion definitions. C271–C300 isolate weather, indoor transitions, personal tastes, exclusions, mixed aesthetics, inventory gaps, uncertain recognition and failed previews. These are controlled inputs. No case is chosen for its score. Tests assert unique inputs, valid bounds, stable ordering and explanations, immutable selection and profile data, and that a failed or uncertain constraint never yields a recommendation flag. All 19 contextual tests passed.
+
+### 7.5G · Build an offline comparison report with paired wardrobe requests
+
+Open `.millicent-data/phase7-5/review.html` privately. The 300 controlled C cases use illustrative diagrams. W001A–W039B repeat each of the same 39 wardrobe selections under two requests, with thumbnails of all 58 saved pieces. The sheet embeds local thumbnails for offline viewing. It is excluded from Git. Use the selector for constraints and trade-offs, search, enlarge an image or expand the evidence. All human reviews start Unreviewed. Export judgements before closing. No feedback is tracked.
+
+Verified 378 cards, 174 thumbnail placements, 58 distinct images, filters, search, the export payload and the rendered desktop layout. The first review exposed a weak interview assessment for W001B, documented below. The full application suite passed 79 tests. TypeScript and lint passed.

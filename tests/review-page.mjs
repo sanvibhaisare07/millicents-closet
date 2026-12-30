@@ -10,9 +10,9 @@ export const selections = [
   [34,4],[35,20],[36,37],[38,26,0],[39,12],[41,46],[43,56],[45,44,6],[47,3],[48,20],
   [49,25],[50,33],[52,51],[54,56],[55,46,57],[18,9],[19,40],[21,28],[53],
 ];
-export function reviewPage({real,curated,difficult=[],card,scoringVersion,shape=false}) {
+export function reviewPage({real,curated,difficult=[],card,scoringVersion,shape=false,contextual=false}) {
   const rows=[...real,...difficult,...curated];
-  const title=shape?"Silhouette studies":"Colour studies";
+  const title=contextual?"Context studies":shape?"Silhouette studies":"Colour studies";
   return `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
@@ -63,13 +63,20 @@ dialog{border:0;border-radius:12px;background:#faf3eb}
 dialog img{display:block;width:min(80vw,600px);height:75vh}
 dialog::backdrop{background:#28151cc9}
 @media(max-width:550px){.pair{flex-direction:column}.pair button{width:100%}.pair img{height:128px}.metrics{flex-wrap:wrap}.metrics div{flex-basis:30%}}
+.contextual .pair button{width:100%}
+.contextual .pair img{height:144px}
+.contextual .pair{min-height:150px}
+.contextual .metrics div{flex-basis:25%}
+.contextual .metrics{flex-wrap:wrap;row-gap:10px}
+.contextual .note{overflow-wrap:anywhere}
+@media(min-width:1100px){.contextual main{grid-template-columns:repeat(2,1fr)}.contextual article{max-width:none}}
 </style>
-<div class="brand">Millicent’s Closet &nbsp; / &nbsp; ${scoringVersion}</div>
+<body class="${contextual?"contextual":""}"><div class="brand">Millicent’s Closet &nbsp; / &nbsp; ${scoringVersion}</div>
 <h1>${title}</h1>
-<p>${shape?"Compare individual garments and their separate avatar previews. S cases use diagrams and simulated states. All cases start unreviewed.":"Compare the palette with your own judgement."} Confidence reflects the available evidence. A dash means there is too little to score.</p>
+<p>${contextual?"Compare A and B for the same pieces. W cards use local thumbnails. C cards use illustrative diagrams. A restriction takes priority over any score.":shape?"Compare individual garments and their separate avatar previews. S cases use diagrams and simulated states. All cases start unreviewed.":"Compare the palette with your own judgement."} Confidence reflects the available evidence. A dash means there is too little to score.</p>
 <nav><select id="source" aria-label="Collection">
 ${real.length?'<option value="wardrobe">Wardrobe · '+real.length+'</option>':""}
-<option value="cases">Curated · ${curated.length}</option><option value="outside">${shape?"Layering warnings":"Outside expected band"}</option>
+<option value="cases">Curated · ${curated.length}</option><option value="outside">${contextual?"Constraints & trade-offs":shape?"Layering warnings":"Outside expected band"}</option>
 ${difficult.length?'<option value="difficult">Fitting failures · '+difficult.length+'</option>':""}
 <option value="all">All selections</option></select>
 <input type="search" id="find" placeholder="Find a case…" aria-label="Find a case">
@@ -94,7 +101,7 @@ function filter(){
     a.hidden=!match||!index[i].includes(search.value.trim().toLowerCase());
     if(!a.hidden)n++;
   });
-  document.getElementById("summary").textContent=n+" shown · "+(${shape}?"Select an image to enlarge it.":source.value==="wardrobe"?
+  document.getElementById("summary").textContent=n+" shown · "+(${shape||contextual}?"Select an image to enlarge it.":source.value==="wardrobe"?
     "Private thumbnails and effective wardrobe palettes.":"C cases use illustrative diagrams and editorial expectations.")+
     " Export your choices before closing.";
 }
@@ -105,7 +112,7 @@ document.getElementById("save").onclick=()=>{
     .filter(r=>r.judgement);
   const url=URL.createObjectURL(new Blob([JSON.stringify({version:"${scoringVersion}",reviews},null,2)],{type:"application/json"}));
   const link=document.createElement("a");
-  link.href=url;link.download="${shape?"silhouette":"colour"}-review.json";link.click();
+  link.href=url;link.download="${contextual?"context":shape?"silhouette":"colour"}-review.json";link.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 </script></html>`;
