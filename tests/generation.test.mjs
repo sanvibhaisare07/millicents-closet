@@ -174,3 +174,29 @@ test("structured failures are distinct from weak results and missing metadata",(
   assert.equal(weak.conflicts[0].kind,"uncertain");
   assert.equal(service.generate([dress],{mode:"best"}).recommendations.length,1);
 });
+
+test("mismatched fit records and malformed restrictions cannot establish readiness or eligibility",()=>{
+  for(const result of [{garmentId:"foreign"},{avatarVersion:"retired"},{structure:{category:"Dresses"}}]){
+    const entries=[ready(top),{...jeans,fitting:{status:"ready",asset:"/x",result}}];
+    const r=service.generate(entries).recommendations[0];
+    assert.equal(r.preview.available,false);
+    assert.deepEqual(r.preview.uncertain,["b"]);
+    assert.equal(service.generate(entries,{preview:"require"}).status,"limited");
+  }
+  assert.equal(service.generate([{...dress,fitting:{status:"ready",asset:"  "}}],{mode:"preview"}).status,"limited");
+  assert.equal(service.generate(closet,restrict({requiredIds:"b"})).status,"invalid");
+  assert.equal(service.generate(closet,{request:{constraints:[]}}).status,"invalid");
+});
+test("scarce inventories and unknown bottom types never weaken the request",()=>{
+  for(const entries of [[],[top],[jeans],[coat],[top,coat],[jeans,coat]])
+    assert.equal(service.generate(entries).status,"limited");
+  assert.equal(service.generate([{...dress,subtype:"Jumpsuit"}]).status,"ok");
+  assert.equal(service.generate([dress],restrict({requiredCategories:["Outerwear"]})).status,"limited");
+  assert.equal(service.generate([top,{...skirt,subtype:undefined}],restrict({excludedSubtypes:["skirt"]})).status,"limited");
+  const options={request:{occasion:"interview",aesthetics:["minimalist"],weather:{temperatureC:34},
+    constraints:{excludedColours:["Black"]}}};
+  for(const r of service.generate([top,jeans,coat],options).recommendations){
+    assert.match(r.explanation,/Avoids Black/);
+    assert.ok(r.assessment.contextual.positiveFactors.every(note=>r.explanation.includes(note)));
+  }
+});

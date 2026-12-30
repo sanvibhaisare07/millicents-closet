@@ -1,3 +1,5 @@
+import calibration from "../../fitting/avatar.json" with { type: "json" };
+import { validateProfile } from "../profile.ts";
 import { warmth } from "../climate.ts";
 import { garmentCategories, type GarmentCategory as Role, type SelectedGarmentLayers } from "../../studio/outfits.ts";
 import type { GarmentIntelligence } from "../../studio/garment-intelligence.ts";
@@ -69,6 +71,9 @@ function validate(o:GenerationOptions) {
     check(x.activity,activities);
     resolveContext({aesthetics:x.aesthetics});
   }
+  // Validate temporary values before spreading or deduplicating them into a profile.
+  validateProfile({version:1,preferences:r.preferences===undefined?{}:r.preferences,
+    constraints:r.constraints===undefined?{}:r.constraints});
   const w=r.weather??{};
   keys(w,["temperatureC","feelsLikeC","humidityPercent","rain","windKph","conditions"]);
   check(w.conditions,["hot","cold","cool","mild"]);
@@ -104,6 +109,7 @@ export function prepare(entries:readonly WardrobeEntry[],o:GenerationOptions={})
     const id="intelligence" in entry?entry.intelligence.id:entry.id;
     if(!isId(id) || ids.has(id)) invalid("Wardrobe IDs must be distinct and nonempty.");
     ids.add(id);
+    if(entry.available!==undefined && typeof entry.available!=="boolean") invalid("Invalid garment availability.");
     if(entry.available===false || (raw && !raw.category)) {
       exclusions.push({id,reasons:[{kind:entry.available===false?"unavailable":"uncertain",
         message:"Garment unavailable or category unconfirmed.",action:"Check this wardrobe entry."}]});
@@ -111,7 +117,15 @@ export function prepare(entries:readonly WardrobeEntry[],o:GenerationOptions={})
     }
     const item="intelligence" in entry?shapeFromIntelligence(entry.intelligence,entry.fitting,entry.warnings):entry;
     if(!garmentCategories.includes(item.category)) invalid("Unknown Studio slot.");
-    all.set(id,item);
+    const f=item.fitting;
+    const result=f?.result as {garmentId?:string;avatarVersion?:string;structure?:{category?:string}}|undefined;
+    const mismatched=(result?.garmentId!=null && result.garmentId!==id) ||
+      (result?.avatarVersion!=null && result.avatarVersion!==calibration.version) ||
+      (result?.structure?.category!=null && result.structure.category!==item.category);
+    if(f?.status==="ready" && (!isId(f.asset) || mismatched)) {
+      all.set(id,{...item,fitting:{...f,asset:undefined},
+        warnings:[...(item.warnings??[]),mismatched?"Fitting metadata does not match this garment or avatar.":"Missing fitted asset."]});
+    } else all.set(id,item);
     revisions.set(id,entry.revision??raw?.analysisVersion??"");
   }
   const inventory=[...all.values()].sort((a,b)=>compare(a.id,b.id));

@@ -21,6 +21,8 @@ function recommendation(pick:ReturnType<typeof diversify>[number],a:Assessment,p
   const checks:string[]=[];
   if(locked.length) checks.push("Keeps the required "+locked.join(" and ")+".");
   if(plan.constraints.excludedSubtypes?.length) checks.push("Avoids "+plan.constraints.excludedSubtypes.join(" and ")+".");
+  if(plan.constraints.excludedColours?.length) checks.push("Avoids "+plan.constraints.excludedColours.join(" and ")+" in the recorded palette.");
+  if(plan.constraints.excludedCategories?.length) checks.push("Excludes "+plan.constraints.excludedCategories.join(" and ")+".");
   if(o.removeOuterwear) checks.push("Reassessed without the outer layer.");
   if(change) {
     const previous=plan.current.find(g=>g.category===o.replace)!;
@@ -35,7 +37,9 @@ function recommendation(pick:ReturnType<typeof diversify>[number],a:Assessment,p
   const adjustments=[...new Set([...a.suggestedAdjustments,...context.suggestedAdjustments])];
   const factors=[...new Set([...context.positiveFactors,...a.positiveFactors])];
   const conflicts=[...new Set([...context.potentialConflicts,...a.potentialConflicts,...a.constructionWarnings])];
-  const explanation=[...checks,a.explanation,...limitations,adjustments[0]].filter(Boolean).join(" ");
+  const contextNotes=[...context.potentialConflicts,...context.positiveFactors]
+    .filter(note=>!a.explanation.includes(note));
+  const explanation=[...checks,a.explanation,...contextNotes,...limitations,adjustments[0]].filter(Boolean).join(" ");
   return {generationVersion,scoringVersion:a.scoringVersion,id:c.key,position,
     garmentIds:layers.map(l=>l.id),selection,layers,structure:c.structure,
     composition:{...a.silhouette.layout,waistRelation:a.silhouette.waistRelation,tuck:a.silhouette.tuck},

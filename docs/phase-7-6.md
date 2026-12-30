@@ -52,3 +52,7 @@ The first check was too strict about missing non-bottom subtypes for a skirt ban
 - 1,044/1,044 valid structures, zero unknown IDs, zero detected hard violations, zero repeat signatures within lists. All 194 anchored recommendations retained the required pieces. 1,044/1,044 preview flags and fitted references agreed with supplied availability (1,014 ready, 30 simulated incomplete).
 - 1,044/1,044 passed evidence inclusion and preview wording checks plus applicable retention and replacement checks. These are mechanical checks. Mean pairwise Jaccard distance excluding locks was 0.9111 across 969 within-list pairs. Small inventories constrain the diversity measure.
 - Styling alternatives and qualitative criteria were written separately from the scorer for human review. No human verdicts collected.
+
+### 7.6G · Check fitting identity and explain contextual evidence and exclusions
+
+Demote blank assets and explicit garment, role or avatar mismatches to uncertain previews. Validate constraint fields before merging. Include supporting context and recorded palette restrictions in explanations. Fifteen generation tests and TypeScript passed. Repeated the full study with identical counts and distances, 8.96 ms median and 16.53 ms p95. The source of truth for asset existence remains the caller.
