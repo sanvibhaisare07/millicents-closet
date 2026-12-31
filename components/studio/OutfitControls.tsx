@@ -28,6 +28,9 @@ export default function OutfitControls({ generator, wardrobe, layers }: {
     const occasion = String(form.get("occasion") || "");
     const aesthetic = aesthetics.find(name => name === form.get("aesthetic"));
     const required = String(form.get("required") || "");
+    const excludedSubtypes = [];
+    if (form.has("noSkirts")) excludedSubtypes.push("skirt");
+    if (form.has("noShorts")) excludedSubtypes.push("shorts");
     const excludedCategories: GarmentCategory[] = [];
     if (form.has("noDresses")) excludedCategories.push("Dresses");
     if (form.has("noOuterwear")) excludedCategories.push("Outerwear");
@@ -40,7 +43,7 @@ export default function OutfitControls({ generator, wardrobe, layers }: {
         ...(temperature && { weather: { temperatureC: Number(temperature) } }),
         constraints: {
           excludedCategories,
-          ...(form.has("noSkirts") && { excludedSubtypes: ["skirt"] }),
+          excludedSubtypes,
           ...(form.has("noCrops") && { noCrops: true }),
           ...(required && { requiredIds: [required] }),
         },
@@ -100,6 +103,7 @@ export default function OutfitControls({ generator, wardrobe, layers }: {
         <fieldset className="wide">
           <legend>For this outfit</legend>
           <label><input name="noSkirts" type="checkbox" defaultChecked={constraints?.excludedSubtypes?.includes("skirt")}/> No skirts</label>
+          <label><input name="noShorts" type="checkbox" defaultChecked={constraints?.excludedSubtypes?.includes("shorts")}/> No shorts</label>
           <label><input name="noDresses" type="checkbox" defaultChecked={constraints?.excludedCategories?.includes("Dresses")}/> No dresses</label>
           <label><input name="noCrops" type="checkbox" defaultChecked={constraints?.noCrops}/> No crop tops</label>
           <label><input name="noOuterwear" type="checkbox" defaultChecked={constraints?.excludedCategories?.includes("Outerwear")}/> No outerwear</label>

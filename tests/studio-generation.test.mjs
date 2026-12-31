@@ -73,3 +73,46 @@ test("aborted image loads cannot commit an old selection",async()=>{
     return load(l);
   }),{name:"AbortError"});
 });
+
+const noShorts={constraints:{excludedSubtypes:["shorts"]}};
+test("shorts are a binding subtype exclusion, including confirmed variants and locked pieces",async()=>{
+  for(const label of ["Shorts","Denim Shorts","Bermuda Shorts","Tailored Shorts","Cargo Shorts",
+    "Biker Shorts","Athletic Shorts","Mid-Thigh Shorts","RELAXED shorts","Fitted Shorts","Very Short Shorts","Casual Shorts"]){
+    const shorts=saved("short","Bottoms",label,"Black");
+    const items=[wardrobe[0],shorts];
+    const blocked=await studioOutfits({request:noShorts},items,ready);
+    assert.deepEqual(blocked.looks,[],label);
+    const locked=await studioOutfits({request:noShorts,selected:{Bottoms:"short"}},items,ready);
+    assert.match(locked.message,/required .*shorts.*conflicts.*shorts/i);
+    assert.equal((await studioOutfits({},items,ready)).looks.length,1);
+  }
+});
+test("no shorts permits trousers and jeans, respects corrections and abstains on uncertain bottoms",async()=>{
+  const checks=async bottom=>studioOutfits({request:noShorts},[wardrobe[0],bottom],ready);
+  for(const label of ["Jeans","Trousers","Cropped Trousers","Full-length Trousers","Straight Jeans"]){
+    const bottom=saved("b","Bottoms",label,"Black");
+    assert.equal((await checks(bottom)).looks.length,1,label);
+  }
+  const unknown=saved("x","Bottoms",undefined,"Grey");
+  assert.equal((await checks(unknown)).looks.length,0);
+  const fields={category:"Bottoms",subcategory:"Jeans",name:"Denim Shorts",colour:"Blue"};
+  const analysis={prediction:{category:"Bottoms",subcategory:"Denim Shorts",reviewReason:"Low confidence",scores:[]}};
+  const entry=categoryManual=>({id:"x",updatedAt:"r",intelligence:garmentIntelligence("x",fields,analysis,{categoryManual})});
+  assert.equal((await checks(entry(false))).looks.length,0);
+  assert.equal((await checks(entry(true))).looks.length,1);
+  fields.subcategory="Cargo Shorts";
+  fields.name="Jeans";
+  assert.equal((await checks(entry(true))).looks.length,0);
+});
+test("combined bans hold during completion, regeneration and bottom replacement",async()=>{
+  const items=[...wardrobe,saved("short","Bottoms","Cargo Shorts","Khaki"),
+    saved("pants","Bottoms","Cropped Trousers","Charcoal")];
+  const request={constraints:{excludedSubtypes:["skirt","shorts"],excludedCategories:["Dresses","Outerwear"]}};
+  const first=await studioOutfits({request,selected:{Tops:"t"}},items,ready);
+  assert.ok(first.looks.length);
+  const more=await studioOutfits({request,skipSignatures:first.looks.map(l=>l.signature)},items,ready);
+  assert.ok(more.looks.length);
+  for(const l of [...first.looks,...more.looks])assert.ok(["b","pants"].includes(ids(l)[1]));
+  const swap=await studioOutfits({request,selected:{Tops:"t",Bottoms:"b"},replace:"Bottoms"},items,ready);
+  assert.deepEqual(swap.looks.map(ids),[["t","pants"]]);
+});

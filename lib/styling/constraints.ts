@@ -42,7 +42,10 @@ export function eligibility(look:Look, request:StylingRequest={}, profile?:Style
   const requiredSlots=new Map<string,string>();
   for(const id of c.requiredIds??[]) {
     const item=look.find(g=>g.item.id===id)?.item??inventory?.find(g=>g.id===id);
-    if(c.excludedIds?.includes(id) || (item && (c.excludedCategories?.includes(item.category) || banned(item.subtype??""))))
+    const excludedType=c.excludedSubtypes?.find(t=>item?.subtype && subtype(item.subtype,t));
+    if(excludedType)
+      issue("contradiction","requiredIds","The required "+item!.subtype+" conflicts with the "+excludedType+" exclusion. Choose another garment or remove that exclusion.",id);
+    else if(c.excludedIds?.includes(id) || (item && c.excludedCategories?.includes(item.category)))
       issue("contradiction","requiredIds","A required garment is explicitly excluded.",id);
     if(item) {
       if(requiredSlots.has(item.category))
