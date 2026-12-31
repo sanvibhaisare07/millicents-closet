@@ -48,3 +48,28 @@ test("Studio rejects injected candidates, overrides, malformed requests and repo
   assert.equal(result.looks.length,0);
   assert.ok(result.message);
 });
+
+import {prepareLook} from "../lib/studio/prepare-look.ts";
+const catalog=wardrobe.map(g=>({...g,category:g.intelligence.category.value,
+  metadata:{subcategory:g.intelligence.subtype.value}}));
+const load=async layer=>ready(layer.id);
+test("prepare a complete outfit in rank order and skip failed images without mixing layers",async()=>{
+  const first=await studioOutfits({selected:{Tops:"t",Bottoms:"b"}},wardrobe,ready);
+  const second=await studioOutfits({selected:{Dresses:"d"}},wardrobe,ready);
+  const looks=[first.looks[0],second.looks[0]], signal=new AbortController().signal;
+  const broken=async layer=>layer.id==="b"?Promise.reject(Error("404")):load(layer);
+  const r=await prepareLook(looks,0,1,catalog,signal,broken);
+  assert.equal(r.selection.Dresses,"d");
+  assert.equal(r.fits.has("t"),false);
+  assert.equal(r.index,0);
+  assert.equal(r.looks.length,1);
+  await assert.rejects(prepareLook(looks,0,1,catalog,signal,async()=>({status:"failed"})),/unchanged/);
+  await assert.rejects(prepareLook(looks,0,1,catalog.slice(1),signal,load),/wardrobe changed/);
+});
+test("aborted image loads cannot commit an old selection",async()=>{
+  const c=new AbortController(),{looks}=await studioOutfits({},wardrobe,ready);
+  await assert.rejects(prepareLook(looks,0,1,catalog,c.signal,async l=>{
+    c.abort();
+    return load(l);
+  }),{name:"AbortError"});
+});
