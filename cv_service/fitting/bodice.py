@@ -81,6 +81,20 @@ def joined_one_piece(alpha, waist_seam, top_mesh, hints):
     return replace(joined, lower=details)
 
 
+def paired_low_cuffs(shape):
+    """Two narrow fabric runs continuing below the torso of a long-sleeved jacket."""
+    # A closed front can end above both cuffs. The outer span then stays
+    # wide all the way down, so the usual drop in width never happens.
+    band = shape.solid[shape.row(.90):shape.row(.98)+1, shape.x0:shape.x1+1]
+    quarter = round(.25 * shape.width)
+    left = band[:, :quarter].mean(axis=1)
+    right = band[:, -quarter:].mean(axis=1)
+    centre = band[:, quarter:-quarter].mean(axis=1)
+    paired = (left > .16) & (right > .16) & (centre < .04)
+    torso = shape.solid[shape.row(.53):shape.row(.72), shape.x0+quarter:shape.x1-quarter]
+    return paired.mean() >= .70 and torso.mean() >= .70
+
+
 def bodice_mesh(alpha, profile, hints=None):
     hints = hints or {}
     shape = Silhouette(alpha)
@@ -109,8 +123,12 @@ def bodice_mesh(alpha, profile, hints=None):
         if observed_front(alpha) != "open":
             raise FitError("The front opening is hidden. Lay the panels apart to show the layer underneath.")
     y0 = {"bare": 416, "halter": 315, "single": 348}.get(kind, 307 if is_outer else 332)
+    low_cuffs = profile == "outer" and ratio >= 1.3 and paired_low_cuffs(shape)
     if is_outer:
         end_y = np.clip(305 + ratio * 590, 705, 1580)
+        if low_cuffs:
+            # The lowest point now measures sleeve length rather than jacket length.
+            end_y = max(body["wristLeft"][1], body["wristRight"][1]) + 8
         if profile == "cropped-outer":
             end_y = min(end_y, 673)
         if profile == "vest":
@@ -133,9 +151,9 @@ def bodice_mesh(alpha, profile, hints=None):
     # independently of whether its inner seam is touching the torso.
     widths = np.array([np.ptp(shape.span(shape.row(f))[:, 0]) for f in np.linspace(.13, .91, 79)])
     drop = int(np.argmax(widths[:-4] - widths[4:]))
-    sleeves = ((widths[drop] - widths[drop + 4]) > .15 * shape.width or
+    sleeves = (low_cuffs or (widths[drop] - widths[drop + 4]) > .15 * shape.width or
                (is_outer and profile != "vest" and ratio < 1.3))
-    cuff = .15 + drop * .01 if widths[drop] - widths[drop + 4] > .15 * shape.width else .94
+    cuff = .15 + drop * .01 if not low_cuffs and widths[drop] - widths[drop + 4] > .15 * shape.width else .94
     if sleeves:
         scale = min(scale, 630 / shape.width)
     else:

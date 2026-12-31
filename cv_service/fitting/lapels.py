@@ -3,13 +3,16 @@ import numpy as np
 from PIL import Image
 
 
-def lapel_interior(image):
+def lapel_interior(image, *, jacket=False):
     alpha = np.asarray(image.getchannel("A"))
     ys, xs = np.nonzero(alpha >= 160)
     if not len(xs):
         return
     width = np.ptp(xs)
-    if width < 140 or np.ptp(ys) < .58*width:
+    # A small, tall jacket may still have two well resolved lapel edges.
+    # Demand stronger contrast at this resolution to avoid cutting a zipper.
+    compact = jacket and 80 <= width < 140 and np.ptp(ys) >= 1.3*width
+    if (width < 140 and not compact) or np.ptp(ys) < .58*width:
         return
     mid = round(float(xs.min()+xs.max())/2)
     top = int(ys.min())
@@ -42,7 +45,7 @@ def lapel_interior(image):
         if scores[choice] > best and strength[choice] >= 5 and (responses[choice] >= 5).mean() >= .62:
             best = scores[choice]
             surface = centre, depths[choice, 0], radii[choice, 0], bends[choice, 0]
-    if surface is None:
+    if surface is None or (compact and best < 18):
         return
     centre, depth, radius, bend = surface
     if depth <= .215:

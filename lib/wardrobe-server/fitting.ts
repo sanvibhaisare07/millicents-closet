@@ -27,7 +27,15 @@ function matchesInput(fit: GarmentFitting | null, identity: Identity) {
 }
 
 function matches(fit: GarmentFitting | null, identity: Identity) {
-  return fit?.algorithmVersion === identity.algorithmVersion && matchesInput(fit, identity);
+  if (!fit || !matchesInput(fit, identity)) return false;
+  if (fit.algorithmVersion === identity.algorithmVersion) return true;
+  // The jacket correction addresses missing sleeve roots. Keep existing
+  // ready v7 jackets that already have the paired shoulder landmarks.
+  const result = fit.result as { targetLandmarks?: { shoulder?: unknown } } | null;
+  const shoulders = result?.targetLandmarks?.shoulder;
+  return identity.profile === "outer" && identity.algorithmVersion === "outer-v8" &&
+    fit.algorithmVersion === "outer-v7" && fit.status === "ready" &&
+    Array.isArray(shoulders) && shoulders.length === 2;
 }
 
 type Pair = [[number, number], [number, number]];

@@ -331,7 +331,7 @@ def _inner_label(cutout, shoulders):
 def front_surface(cutout, family, landmarks):
     if family in {"outer", "coat", "cropped-outer"}:
         from .lapels import lapel_interior
-        lining = lapel_interior(cutout)
+        lining = lapel_interior(cutout, jacket=family == "outer")
         if lining is not None:
             front = cutout.copy()
             front.putalpha(Image.fromarray(np.asarray(cutout.getchannel("A")) - np.asarray(lining)))
