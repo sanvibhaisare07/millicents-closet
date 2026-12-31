@@ -57,6 +57,9 @@ export function interpret(input:unknown,context:Context):Interpretation {
     }
     if(/\b\w+core\b/.test(text)||(/\b(style of|aesthetic|vibe)\b/.test(text)&&!request.aesthetics))
       e.ambiguous.push("Which style from Aesthetic is closest to what you mean?");
+    if(/\b(replace|swap|remove|take off)\b/.test(text)&&!e.replace)
+      e.missing.push("Name the garment on the doll you want to change.");
+    if(/\b(no|avoid|without|except)\s*$/.test(text)) e.missing.push("Which garment should I avoid?");
     result.intent=intent;
     result.unresolved=e.unresolved;
     result.ambiguous=[...issues,...e.ambiguous];

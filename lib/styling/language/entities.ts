@@ -43,7 +43,9 @@ export function entities(text:string,{wardrobe,layers={},chosen}:Inventory) {
       if(/revealing|modest|shoulders/.test(phrase)) append(constraints,"coverage","covered-shoulders");
       if(phrase.includes("length")) append(constraints,"coverage","full-length");
       return "";
-    }).replace(/anything but/g,"except").replace(/\b(?:but|instead|with|then)\b/g,"|$& ")
+    }).replace(/\bmy (family|friends|outfit|look|class|college|presentation|interview|meeting|date)\b/g,"$1")
+    .replace(/\bkeep it\b/g,"").replace(/\b(?:in|for) the (morning|evening|afternoon)\b/g,"").replace(/\bwithout\b/g,"|without")
+    .replace(/anything but/g,"except").replace(/\b(?:but|instead|with|then)\b/g,"|$& ")
     .replace(/([.?!;])/g,"$1|");
   for(const part of clean.split("|")) {
     scope="require";
@@ -68,7 +70,7 @@ export function entities(text:string,{wardrobe,layers={},chosen}:Inventory) {
       const matches=[...clause.matchAll(nounRE)];
       const noun=nouns.get(matches[0]?.[0]??"");
       const role=noun && roles.get(noun);
-      const ref=/\b(my|this|that|the|these|those)\b/.test(clause) || preserve || /\bstyle\b/.test(clause);
+      const ref=/\b(my|this|that|the|these|those)\b/.test(clause.slice(0,matches[0]?.index)) || preserve || /\bstyle\b/.test(clause);
       const worn=/\b(this|these|wearing|on me|on the doll)\b/.test(clause)||preserve;
       if(matches.length>1) {ambiguous.push("Separate garments with “and” so I can identify each one.");continue;}
       if(change&&role&&!ban) {
@@ -80,6 +82,12 @@ export function entities(text:string,{wardrobe,layers={},chosen}:Inventory) {
         if(!colours.length&&!pattern&&!preserve) continue;
       }
       if(preserve) keep=true;
+      if(!noun && /\b(this|these)\b/.test(clause) && /\b(style|wear|keep)\b/.test(clause)) {
+        const selected=chosen?[chosen]:Object.values(layers);
+        if(selected.length===1) append(constraints,ban?"excludedIds":"requiredIds",selected[0]);
+        else ambiguous.push("Which piece do you mean? Choose it in Style around.");
+        continue;
+      }
       if(noun&&role&&ref&&!dislike) {
         const fit=clause.match(/\b(oversized|fitted|loose|baggy)\b/)?.[0];
         const candidates=wardrobe.filter(g=>{
@@ -93,9 +101,10 @@ export function entities(text:string,{wardrobe,layers={},chosen}:Inventory) {
           return (!fit||subtype([item.fit,label,name].join(" "),fit))&&(!pattern||look.pattern===pattern)
             && colours.every(c=>look.palette.some(s=>s.confidence>=.5&&shade(s,c)));
         });
-        const exact=candidates.filter(g=>g.id===chosen);
-        const resolved=exact.length?exact:candidates;
         const description=[...colours,pattern,noun].filter(Boolean).join(" ");
+        const exact=candidates.filter(g=>g.id===chosen);
+        const named=candidates.filter(g=>normal(g.name??"")===description);
+        const resolved=exact.length?exact:named.length?named:candidates;
         if(!resolved.length) unresolved.push(description);
         else if(resolved.length>1) ambiguous.push("Several pieces match “"+description+"”. Pick one in Style around.");
         else if(!change) append(constraints,ban?"excludedIds":"requiredIds",resolved[0].id);

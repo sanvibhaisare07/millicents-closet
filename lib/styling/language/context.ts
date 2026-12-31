@@ -10,7 +10,7 @@ export function browserClock(now=new Date()):LocalClock {
 export function normalize(input:string) {
   return input.normalize("NFKC").toLowerCase().replace(/[’‘]/g,"'").replace(/[-_](?=[a-z])/g," ")
     .replace(/\b(don'?t|do not)\b/g,"do not").replace(/\bi'?d rather\b/g,"rather")
-    .replace(/\b(tmrw?|tomorow|tmrw)\b/g,"tomorrow").replace(/\b(uni|university|coll?ge|colege)\b/g,"college")
+    .replace(/\b(tmrw?|tomorow|tmw)\b/g,"tomorrow").replace(/\b(uni|university|coll?ge|colege)\b/g,"college")
     .replace(/\b(vintge|vintag)\b/g,"vintage").replace(/\bskrits?\b/g,"skirts")
     .replace(/\bdenims\b/g,"jeans").replace(/\btees?\b/g,"t shirt").replace(/\bcomfy\b/g,"comfortable")
     .replace(/\s+/g," ").trim();
@@ -64,12 +64,14 @@ export function parseContext(text:string,clock?:LocalClock) {
   else if(/\b(semi formal|dressy)\b/.test(text)) request.formality="semi-formal";
   else if(/\bformal\b(?! (trousers|shirt))/.test(text)) request.formality="formal";
   const time=text.match(/\b(morning|afternoon|evening|night|tonight)\b/)?.[0];
+  if(new Set([...text.matchAll(/\b(morning|afternoon|evening|night|tonight)\b/g)].map(m=>m[0]==="tonight"?"night":m[0])).size>1)
+    issues.push("Which time of day should I dress for?");
   if(time) request.time=time==="tonight"?"night":time as StylingRequest["time"];
   const dates=new Set([...text.matchAll(/\b(day after tomorrow|tomorrow|today|tonight)\b/g)].map(m=>m[0]==="tonight"?"today":m[0]));
   const day=[...dates][0];
-  const date=day && relativeDate(day==="today"?0:day==="tomorrow"?1:2,clock);
+  const date=dates.size===1 ? relativeDate(day==="today"?0:day==="tomorrow"?1:2,clock):undefined;
   if(dates.size>1) issues.push("Choose one day for this outfit.");
-  if(day&&!date) issues.push("I need a local date and time zone to interpret that day.");
+  if(dates.size===1&&!date) issues.push("I need a local date and time zone to interpret that day.");
   if(/\b(air conditioned|a\/c|ac classroom)\b/.test(text)) request.setting="air-conditioned";
   else if(/\b(outside|outdoors?)\b/.test(text)) request.setting="outdoors";
   else if(/\b(inside|indoors?)\b/.test(text)) request.setting="indoors";
