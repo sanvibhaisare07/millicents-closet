@@ -105,6 +105,13 @@ export function eligibility(look:Look, request:StylingRequest={}, profile?:Style
       if(weak || (!s.sleeveLength && !s.sleeve)) issue("uncertain","noSleeveless","Confirm the sleeves on the "+s.label+".",id);
       else if(s.sleeveLength==="none") issue("violation","noSleeveless","Sleeveless pieces are excluded.",id);
     }
+    if(c.excludedPatterns?.length) {
+      const reliable=item.confirmed?.pattern || (!weak && !colour.missing.includes("low pattern confidence"));
+      if(!reliable || colour.pattern==="unknown" || colour.pattern==="mixed")
+        issue("uncertain","excludedPatterns","Confirm the print on the "+s.label+".",id);
+      else if(c.excludedPatterns.includes(colour.pattern))
+        issue("violation","excludedPatterns","The "+s.label+" has an excluded "+colour.pattern+" print.",id);
+    }
     for(const name of c.excludedColours??[]) {
       const reliable=colour.palette.filter(x=>x.user || (!weak && x.confidence>=.5));
       if(reliable.some(x=>shade(x,name))) issue("violation","excludedColours","The "+s.label+" contains excluded "+name+".",id);
@@ -129,6 +136,8 @@ export function eligibility(look:Look, request:StylingRequest={}, profile?:Style
   }
   for(const name of p.subtypes??[]) if(banned(name)||categoryBanned(name))
     issue("hard-vs-soft","subtypes","The preferred "+name+" conflicts with an exclusion.");
+  for(const name of p.patterns??[]) if(c.excludedPatterns?.includes(normal(name)))
+    issue("hard-vs-soft","patterns","The preferred "+name+" print is excluded.");
   for(const cat of p.categories??[]) if(c.excludedCategories?.includes(cat))
     issue("hard-vs-soft","categories","The preferred "+cat+" category is excluded.");
   for(const name of p.colours??[]) if(c.excludedColours?.some(v=>normal(name)===normal(v)))

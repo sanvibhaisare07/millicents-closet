@@ -58,6 +58,7 @@ function personal(look:Look,p:StylePreferences) {
   property("categories",p.categories,pieces.map(s=>s.category));
   property("disliked categories",p.dislikedCategories,pieces.map(s=>s.category),true);
   property("subtypes",p.subtypes,pieces.map(s=>s.subtype),false,subtype);
+  property("disliked subtypes",p.dislikedSubtypes,pieces.map(s=>s.subtype),true,subtype);
   property("silhouettes",p.silhouettes,pieces.flatMap(s=>[s.fit,s.cut,s.structure,...s.details]));
   property("lengths",p.lengths,pieces.map(s=>s.length));
   property("rises",p.rises,pieces.map(s=>s.rise));

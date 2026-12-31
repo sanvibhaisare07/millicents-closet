@@ -163,6 +163,7 @@ export function prepare(entries:readonly WardrobeEntry[],o:GenerationOptions={})
   const groups:Record<Role,ShapeInput[]>={Tops:[],Bottoms:[],Dresses:[],Outerwear:[]};
   const filter={excludedCategories:c.excludedCategories??[],excludedIds:c.excludedIds??[],
     excludedSubtypes:c.excludedSubtypes??[],excludedColours:c.excludedColours??[],
+    excludedPatterns:c.excludedPatterns??[],
     noCrops:c.noCrops??false,noSleeveless:c.noSleeveless??false,requiredSeasons:c.requiredSeasons??[]};
   const old=current.find(g=>g.category===o.replace);
   for(const item of inventory) {

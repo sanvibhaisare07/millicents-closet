@@ -1,4 +1,5 @@
 import { garmentCategories } from "../studio/outfits.ts";
+import { patternTypes } from "./garment.ts";
 import { aesthetics } from "./proportion.ts";
 import { comfortChoices, coverageTypes, formalities, seasons, type StyleProfile } from "./request.ts";
 
@@ -13,7 +14,7 @@ const bool=(v:unknown)=>typeof v==="boolean";
 type Validators<T> = Record<keyof T,(x:unknown)=>boolean>;
 const preferences:Validators<StyleProfile["preferences"]>={
   aesthetics:choices(aesthetics),colours:strings,dislikedColours:strings,patterns:strings,dislikedPatterns:strings,
-  categories:choices(garmentCategories),dislikedCategories:choices(garmentCategories),subtypes:strings,
+  categories:choices(garmentCategories),dislikedCategories:choices(garmentCategories),subtypes:strings,dislikedSubtypes:strings,
   silhouettes:strings,lengths:strings,rises:strings,sleeves:strings,necklines:strings,
   palette:v=>v==="any" || v==="neutral" || v==="colourful",
   layering:v=>v==="any" || v==="minimal" || v==="additional",formality:choices(formalities),
@@ -23,7 +24,8 @@ const preferences:Validators<StyleProfile["preferences"]>={
 const constraints:Validators<StyleProfile["constraints"]>={
   requiredIds:strings,excludedIds:strings,requiredCategories:choices(garmentCategories),
   excludedCategories:choices(garmentCategories),requiredSubtypes:strings,excludedSubtypes:strings,
-  excludedColours:strings,noSleeveless:bool,noCrops:bool,coverage:choices(coverageTypes),
+  excludedColours:strings,excludedPatterns:choices(patternTypes.filter(p=>p!=="unknown")),
+  noSleeveless:bool,noCrops:bool,coverage:choices(coverageTypes),
   requiredAesthetics:choices(aesthetics),requiredSeasons:choices(seasons.filter(s=>s!=="unknown")),
 };
 

@@ -22,6 +22,7 @@ export interface StylePreferences {
   categories?:readonly GarmentCategory[];
   dislikedCategories?:readonly GarmentCategory[];
   subtypes?:readonly string[];
+  dislikedSubtypes?:readonly string[];
   silhouettes?:readonly string[];
   lengths?:readonly string[];
   rises?:readonly string[];
@@ -41,6 +42,7 @@ export interface Constraints {
   requiredSubtypes?:readonly string[];
   excludedSubtypes?:readonly string[];
   excludedColours?:readonly string[];
+  excludedPatterns?:readonly string[];
   coverage?:readonly Coverage[];
   noSleeveless?:boolean;
   noCrops?:boolean;
