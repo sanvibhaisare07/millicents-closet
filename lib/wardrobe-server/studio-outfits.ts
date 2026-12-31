@@ -4,16 +4,18 @@ import type { FittingStatus } from "../fitting/contract.ts";
 import { WardrobeError, type WardrobeGarment } from "../studio/wardrobe-contract.ts";
 
 export type StudioRequest = Pick<GenerationOptions,
-  "request" | "profile" | "selected" | "replace" | "removeOuterwear" | "skipSignatures">;
+  "count" | "change" | "request" | "profile" | "selected" | "replace" | "removeOuterwear" | "skipSignatures">;
 
 const service = createOutfitService();
 
 export async function studioOutfits(input: unknown, wardrobe: WardrobeGarment[],
   status: (id: string) => Promise<FittingStatus>) {
-  const fields = ["request", "profile", "selected", "replace", "removeOuterwear", "skipSignatures"];
+  const fields = ["count", "change", "request", "profile", "selected", "replace", "removeOuterwear", "skipSignatures"];
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       Object.keys(input).some(key => !fields.includes(key))) throw new WardrobeError("Invalid Studio request.");
   const options = input as StudioRequest;
+  if (options.count !== undefined && (!Number.isInteger(options.count) || options.count < 1 || options.count > 5))
+    throw new WardrobeError("Choose between one and five outfits.");
   const saved = new Map(wardrobe.map(g => [g.id, g]));
   const entries = [];
   // Bound concurrent SQLite reads. Look up existing fits without requesting new work.
@@ -24,7 +26,7 @@ export async function studioOutfits(input: unknown, wardrobe: WardrobeGarment[],
   }
   const mode = options.replace ? "replace" : options.selected ? "complete" :
     options.request?.constraints?.requiredIds?.length ? "style" : "multiple";
-  const result = service.generate(entries, { ...options, mode, count: 5, preview: "require" });
+  const result = service.generate(entries, { ...options, mode, count: options.count ?? 5, preview: "require" });
   const problem = result.conflicts[0];
   if (result.status === "invalid") throw new WardrobeError(problem.message);
 

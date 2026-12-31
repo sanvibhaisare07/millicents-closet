@@ -5,8 +5,8 @@ import { prepareLook, type PreparedFits } from "@/lib/studio/prepare-look";
 import type { WardrobeGarment } from "@/lib/studio/wardrobe-contract";
 import type { StudioLook, StudioRequest, StudioResponse } from "@/lib/wardrobe-server/studio-outfits";
 
-type Session = { looks: StudioLook[]; index: number; request: StudioRequest; revision: string; profile: string };
-type Action = { request: StudioRequest } | { direction: 1 | -1 };
+type Session = { summary?: string; looks: StudioLook[]; index: number; request: StudioRequest; revision: string; profile: string };
+type Action = { summary?: string; request: StudioRequest } | { direction: 1 | -1 };
 
 export default function useStudioGeneration(wardrobe: WardrobeGarment[] | null,
   select: (layers: SelectedGarmentLayers) => void, notice: (message: string) => void) {
@@ -68,7 +68,7 @@ export default function useStudioGeneration(wardrobe: WardrobeGarment[] | null,
       if (active.current !== controller) return;
       // One React commit replaces the entire selection and its matching ready fits.
       setFits(ready.fits);
-      setSession({ looks: ready.looks, index: ready.index, revision, request, profile: fingerprint });
+      setSession({ summary: "direction" in action ? current?.summary : action.summary, looks: ready.looks, index: ready.index, revision, request, profile: fingerprint });
       setSettings(request.request);
       select(ready.selection);
       notice(ready.looks.length < looks.length ? "Skipped an unavailable fitted image." : "");
@@ -87,13 +87,13 @@ export default function useStudioGeneration(wardrobe: WardrobeGarment[] | null,
     if (!current) return;
     const skipSignatures = [...new Set([...(current.request.skipSignatures ?? []),
       ...current.looks.map(l => l.signature)])].slice(-100);
-    void apply({ request: { ...current.request, skipSignatures } });
+    void apply({ summary: current.summary, request: { ...current.request, skipSignatures } });
   };
   const change = (selected: SelectedGarmentLayers, role: GarmentCategory | "remove") => {
     void apply({ request: { request: settings, selected, ...(role === "remove" ?
       { replace: "Outerwear", removeOuterwear: true } : { replace: role }) } });
   };
   return { current, fits, pending, settings, manual, regenerate, change,
-    generate: (request: StudioRequest) => void apply({ request }),
+    generate: (request: StudioRequest, summary?: string) => void apply({ request, summary }),
     browse: (direction: 1 | -1) => void apply({ direction }) };
 }

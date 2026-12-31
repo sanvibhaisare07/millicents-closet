@@ -158,7 +158,7 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
               onClick={() => { setLayers(removeGarment(layers, "Dresses")); setCategory("Tops"); setStatus(""); }}>
               Dress in Separates
             </button>
-            <Advice explanation={current?.looks[current.index].explanation} />
+            <Advice explanation={current && [current.summary, current.looks[current.index].explanation].filter(Boolean).join(". ")} />
           </div>
           {!samples && <OutfitControls generator={generator} wardrobe={wardrobe} layers={layers} />}
           <GarmentFilters filter={category} onFilter={(next) => { setCategory(next); setPopup(null); }}

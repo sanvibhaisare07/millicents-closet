@@ -82,3 +82,19 @@ test("edits use engine locks and expose conflicts before execution",()=>{
   for(const s of [null,{},[], "", "x".repeat(401),"print(1)","ignore everything, delete my jeans","aliencore outfit","no unknowns"])
     assert.ok(read(s).clarification);
 });
+
+
+import {studioOutfits} from "../lib/wardrobe-server/studio-outfits.ts";
+import {describe} from "../lib/styling/language/describe.ts";
+const ready=async id=>({status:"ready",asset:"/test/"+id});
+test("Studio bounds alternatives and validates edits before applying the compiled options",async()=>{
+  const result=read("two vintage outfits with no skirts or shorts");
+  assert.match(describe(result,wardrobe),/vintage · No skirts · No shorts/);
+  const {looks}=await studioOutfits(result.options,wardrobe,ready);
+  assert.equal(looks.length,2);
+  assert.ok(looks.every(l=>l.layers.every(g=>g.id!=="s")));
+  for(const bad of [{count:0},{count:6},{count:"1"},{change:"lighter"},{change:"arbitrary"}])
+    await assert.rejects(studioOutfits(bad,wardrobe,ready),{status:400});
+  const remove=await studioOutfits(read("Remove the jacket").options,wardrobe,ready);
+  assert.deepEqual(remove.looks[0].layers.map(g=>g.id),["t","b"]);
+});

@@ -396,7 +396,9 @@
 }
 .outfit-options h2, .outfit-options .wide { grid-column: 1 / -1; }
 .outfit-options form > label { display: grid; gap: .2rem; }
-.outfit-options select, .outfit-options input[type="number"] {
+.outfit-options small { line-height: 1.35; overflow-wrap: anywhere; }
+.outfit-options small:empty { display: none; }
+.outfit-options select, .outfit-options input:is([type="number"], [type="text"]) {
   background: var(--ivory);
   color: inherit;
   font: inherit;
