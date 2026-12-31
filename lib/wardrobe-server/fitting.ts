@@ -31,7 +31,13 @@ function matches(fit: GarmentFitting | null, identity: Identity) {
   if (fit.algorithmVersion === identity.algorithmVersion) return true;
   // The jacket correction addresses missing sleeve roots. Keep existing
   // ready v7 jackets that already have the paired shoulder landmarks.
-  const result = fit.result as { targetLandmarks?: { shoulder?: unknown } } | null;
+  const result = fit.result as { targetLandmarks?: { shoulder?: unknown; hip?: unknown; cuff?: unknown } } | null;
+  // The upright collar adjustment only affects short coats with low cuffs.
+  if (identity.profile === "coat" && identity.algorithmVersion === "coat-v8" &&
+      fit.algorithmVersion === "outer-v7" && fit.status === "ready") {
+    const marks = result?.targetLandmarks;
+    return Array.isArray(marks?.hip) || Array.isArray(marks?.cuff);
+  }
   const shoulders = result?.targetLandmarks?.shoulder;
   return identity.profile === "outer" && identity.algorithmVersion === "outer-v8" &&
     fit.algorithmVersion === "outer-v7" && fit.status === "ready" &&

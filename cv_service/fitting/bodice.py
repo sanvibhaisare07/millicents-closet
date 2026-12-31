@@ -95,6 +95,21 @@ def paired_low_cuffs(shape):
     return paired.mean() >= .70 and torso.mean() >= .70
 
 
+def stand_collar(shape):
+    """A narrow, upright band of cloth above a much wider shoulder slope."""
+    levels = [.03, .06, .09, .11, .18, .24]
+    try:
+        sections = [shape.span(shape.row(f))[:, 0] for f in levels]
+    except FitError:
+        return False
+    widths = np.array([np.ptp(row) for row in sections]) / shape.width
+    neck = widths[:4]
+    return (.18 < neck.min() and neck.max() < .35 and np.ptp(neck) < .065
+            and widths[4] > neck.max() * 1.55 and widths[5] > .55
+            and all(abs(row.mean()-shape.center) < .045*shape.width for row in sections[:4])
+            and all(shape.solid[shape.row(f), round(shape.center)] for f in levels))
+
+
 def bodice_mesh(alpha, profile, hints=None):
     hints = hints or {}
     shape = Silhouette(alpha)
@@ -181,6 +196,13 @@ def bodice_mesh(alpha, profile, hints=None):
     stations = {"neckline": min(.045, waist_fraction * .115), "bust": waist_fraction * .54, "waist": waist_fraction}
     if sleeves and is_outer:
         stations["shoulder"] = waist_fraction * .226
+    upright = profile == "coat" and .78 <= ratio <= 1.12 and sleeves and stand_collar(shape)
+    if upright and (cuff < .90 or not paired_low_cuffs(shape)):
+        upright = False
+    if upright:
+        # The original shoulder sample can still be on the collar, which
+        # stretches a high zipped neck to almost the entire shoulder span.
+        stations.update(neckline=.105, shoulder=.18)
     if profile != "jumpsuit":
         if end_y > 985:
             stations["hip"] = (818 - y0) / span
@@ -201,9 +223,9 @@ def bodice_mesh(alpha, profile, hints=None):
         if key == "shoulder":
             # The photographed sleeve root sits below the collar. Map it
             # just past the shoulder joint without lowering the neckline.
-            ty = min(ty, body["shoulderLeft"][1] + 9)
+            ty = body["shoulderLeft"][1] + 16 if upright else min(ty, body["shoulderLeft"][1] + 9)
         elif key == "neckline" and is_outer and sleeves:
-            ty = min(ty, body["neckBase"][1] - 9)
+            ty = body["neckBase"][1] if upright else min(ty, body["neckBase"][1] - 9)
         outer = shape.span(y)[:, 0]
         if np.ptp(outer) < .12 * shape.width and key != "neckline":
             raise FitError("The torso or hem is interrupted in the foreground mask.")
@@ -284,7 +306,8 @@ def bodice_mesh(alpha, profile, hints=None):
         grid.append((rail([sx[0] - pad, *sx, sx[-1] + pad], y),
                      rail([tx[0] - pad * scale, *tx, tx[-1] + pad * scale], ty)))
     first, fitted = grid[0]
-    grid.insert(0, (rail(first[:, 0], shape.y0 - 3), rail(fitted[:, 0], y0 - 3 * scale)))
+    top = body["neckLeft"][1] if upright else y0
+    grid.insert(0, (rail(first[:, 0], shape.y0 - 3), rail(fitted[:, 0], top - 3 * scale)))
     if profile != "jumpsuit":
         last, fitted = grid[-1]
         grid.append((rail(last[:, 0], shape.y1 + 3), rail(fitted[:, 0], end_y + 3 * scale)))
