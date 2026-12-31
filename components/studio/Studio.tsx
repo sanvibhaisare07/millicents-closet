@@ -10,6 +10,8 @@ import searchIcon from "@/assets/millicents-closet-assets/icons/reference-crops/
 import avatar from "@/lib/fitting/avatar.json";
 import { underlayerClip } from "@/lib/fitting/contract";
 import { useFitControls } from "./FitControls";
+import OutfitControls from "./OutfitControls";
+import useStudioGeneration from "./useStudioGeneration";
 import Advice from "./Advice";
 import GarmentCard from "./GarmentCard";
 import GarmentFilters, { type GarmentFilter } from "./GarmentFilters";
@@ -62,7 +64,7 @@ function StudioPopup({ id, label, icon, open, setOpen, children }: {
 }
 
 function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers }) {
-  const [selection, setLayers] = useState(initialLayers);
+  const [selection, selectLayers] = useState(initialLayers);
   const [samples, setSamples] = useState(() => Object.values(initialLayers).some((id) => studioGarments.has(id)));
   const [category, setCategory] = useState<GarmentFilter>("All");
   const [query, setQuery] = useState("");
@@ -71,6 +73,9 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
   const [popup, setPopup] = useState<"filter" | "none" | null>(null);
   const [selectedOnly, setSelectedOnly] = useState(false);
   const { garments: wardrobe, error, refresh } = useWardrobe();
+  const generator = useStudioGeneration(wardrobe, selectLayers, setStatus);
+  const setLayers = generator.manual;
+  const current = generator.current;
   const source = samples ? studioFixtures : (wardrobe ?? []).filter((garment) => garment.category !== null);
   const byId = samples ? studioGarments : new Map(source.map((garment) => [garment.id, garment]));
   const layers = availableLayers(selection, byId);
@@ -81,10 +86,10 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
   const missing = (samples || wardrobe) && Object.keys(selection).length !== selected.length;
   const selectedGarment = (id?: string) => !samples && id ? wardrobe?.find(item => item.id === id) : undefined;
   const fittings = [
-    useFitting(selectedGarment(layers.Tops)),
-    useFitting(selectedGarment(layers.Bottoms)),
-    useFitting(selectedGarment(layers.Dresses)),
-    useFitting(selectedGarment(layers.Outerwear)),
+    useFitting(selectedGarment(layers.Tops), generator.fits),
+    useFitting(selectedGarment(layers.Bottoms), generator.fits),
+    useFitting(selectedGarment(layers.Dresses), generator.fits),
+    useFitting(selectedGarment(layers.Outerwear), generator.fits),
   ];
   const fit = useFitControls(fittings, Boolean(layers.Tops && layers.Bottoms), popup === "filter");
   const fitting = fittings.find(item => item.result?.status === "failed") ??
@@ -147,14 +152,15 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
               adjustment: fit.adjustment(id), fitting: layer.result, underlayerClip: underlayerClip(layer.result) } : undefined;
         }} />
       <section className="fashion-dressing" aria-label="Create a look">
-        <div className="studio-workspace">
+        <div className={samples ? "studio-workspace" : "studio-workspace with-generator"}>
           <div className="studio-styling-actions">
             <button type="button" className="fashion-button primary"
               onClick={() => { setLayers(removeGarment(layers, "Dresses")); setCategory("Tops"); setStatus(""); }}>
               Dress in Separates
             </button>
-            <Advice />
+            <Advice explanation={current?.looks[current.index].explanation} />
           </div>
+          {!samples && <OutfitControls generator={generator} wardrobe={wardrobe} layers={layers} />}
           <GarmentFilters filter={category} onFilter={(next) => { setCategory(next); setPopup(null); }}
             query={query} onQuery={setQuery}
             categoryAction={removable.length > 1 ? (
@@ -222,7 +228,7 @@ function DressingRoom({ initialLayers }: { initialLayers: SelectedGarmentLayers 
             Save Outfit <span aria-hidden="true">♡</span>
           </button>
           <div className="studio-notice" role="status">
-            {(fitting && fittingNotice) || status || fittingNotice || (missing ? "Some saved garments are unavailable in their original categories." : "")}
+            {generator.pending || status || fittingNotice || (missing ? "Some saved garments are unavailable in their original categories." : "")}
             {fitting && result?.status === "failed" && !result.needsInputChange && <button type="button" onClick={fitting.retry}>Retry fitting</button>}
           </div>
           <div className="studio-view-controls" role="group" aria-label="Avatar zoom">

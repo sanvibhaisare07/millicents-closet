@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 
-export default function Advice() {
+export default function Advice({ explanation }: { explanation?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   return (
@@ -12,10 +12,7 @@ export default function Advice() {
       </button>
       <dialog ref={dialog} className="fashion-advice" aria-labelledby="advice-title">
         <h2 id="advice-title">Millicent’s Advice</h2>
-        <p>Welcome. What would you like help styling?</p>
-        <label htmlFor="styling-request">Styling request</label>
-        <textarea id="styling-request" rows={3} aria-describedby="advice-status" />
-        <p id="advice-status">AI recommendations are coming in a future update. Requests stay in this window.</p>
+        <p>{explanation || "Generate an outfit to see why the pieces work together. Choose Options to style a particular garment."}</p>
         <form method="dialog"><button className="fashion-button primary">Close</button></form>
       </dialog>
     </>
