@@ -2,9 +2,21 @@
 
 Open [Studio](http://127.0.0.1:3000/studio) with **Your wardrobe** selected. Press **Generate Outfit** to dress the doll. The starting Phase 7.6 commit was `dede34a`, verified on GitHub before integration.
 
+## Follow-up from add5847 | No shorts and jacket shoulders
+
+**Options → No shorts** adds the shorts subtype to the same request exclusions as skirts. The hard gate uses the effective classification and existing confidence checks. Confirmed corrections take precedence over predictions. Matching the word “shorts” covers denim, Bermuda, tailored, cargo, biker and athletic shorts, while cropped trousers and jeans stay eligible. A required pair of shorts produces a conflict. An empty result keeps the displayed outfit unchanged.
+
+The cream blazer’s cuffs extended below the torso hem. Its silhouette stayed wide throughout the lower rows, so the previous sleeve detector missed the shoulder supports. The outer-v8 fitter checks tall jacket masks for two low fabric runs separated below a continuous torso, anchors the shoulders and sets sleeve reach from the calibrated wrists. Small jackets need strong paired edge evidence to remove lining between lapels. Existing ready outer-v7 jackets with shoulder landmarks retain their fits.
+
+Compared all 58 saved cutouts with their individual layers and inspected shoulder coverage on the 46 upper-body, outerwear and one-piece items. No other instance of the same missing jacket shoulder support was identified. Intentional bare shoulders, asymmetric styles and narrow straps were left alone. All seven outerwear items passed an isolated fit check. Six reproduced identical pixels. Only the cream blazer needed a refreshed live fit. Both shoulder samples are now covered and the lapel opening is clear. The 57 other fitted PNGs, 58 garment records, 232 stored image hashes and 234 archived fitted/preview pairs matched the baseline. The historical 78 unresolved records remain separate from this saved wardrobe.
+
+Chrome checked every recommendation in the No shorts batch, regeneration, jeans, trousers, combined exclusions, partial completion, bottom replacement, conflicting required shorts and disabling the option. It verified the displayed fitted PNGs and the blazer on desktop and mobile. The existing Studio browser suite also passed. The local screenshots are in `.millicent-data/phase7-7/` under `layered.png`, `mobile.png`, `no-shorts.png`, `no-shorts-conflict.png` and `no-shorts-replacement.png`. The private comparison is in `.millicent-data/phase7-7-repair/preview.png`.
+
+Regression totals after the follow-up were 103 application tests and 128 Python tests. The earlier results and blazer observation below describe the original release.
+
 ## Controls
 
-- **Options** lets you choose an occasion, aesthetic, temperature in Celsius, or any combination of no skirts, no dresses, no crop tops and no outerwear. These are temporary settings. A blank request works. The option lists come from the existing occasion and aesthetic modules.
+- **Options** lets you choose an occasion, aesthetic, temperature in Celsius, or any combination of no skirts, no shorts, no dresses, no crop tops and no outerwear. These are temporary settings. A blank request works. The option lists come from the existing occasion and aesthetic modules.
 - **Style around** requires a specific saved garment. Worn items are marked. **Keep all pieces on the doll** sends the current selection for completion. An incompatible request preserves the existing look.
 - The arrows browse a ranked batch of up to five. The counter reports the actual batch size. **Regenerate** keeps the request and skips up to 100 recent signatures. The available pool can run out.
 - **Change** replaces one role on a complete look or removes outerwear. The generator reassesses the whole remaining outfit. A required piece cannot be replaced. Manual edits and Reset leave browsing mode. Last successful options remain available for the next generation.

@@ -52,7 +52,7 @@ async function options({occasion="",aesthetic="",required="",checks=[],temperatu
   const dialog=page.locator(".outfit-options");
   for(const [name,value] of Object.entries({occasion,aesthetic,required}))await dialog.locator('[name="'+name+'"]').selectOption(value);
   await dialog.locator("input[name=temperature]").fill(temperature);
-  for(const name of ["noSkirts","noDresses","noCrops","noOuterwear","keep"]){
+  for(const name of ["noSkirts","noShorts","noDresses","noCrops","noOuterwear","keep"]){
     const field=dialog.locator('[name="'+name+'"]');
     if(await field.count())await field.setChecked(checks.includes(name));
   }
@@ -148,7 +148,7 @@ try{
   await page.locator(".studio-grid button").nth(57).waitFor({state:"attached"});
   assert.equal((await saved()).length,1);pass("reload preserves wardrobe and explicitly saved look");
 
-  const outer=garments.find(g=>g.category==="Outerwear");
+  const outer=garments.find(g=>g.intelligence.subtype?.value==="Blazer");
   await options({required:outer.id,occasion:"outing"});await shot("layered");
   await page.setViewportSize({width:390,height:844});
   await shot("mobile");
@@ -177,6 +177,65 @@ try{
   await displayed(expected);
   await page.unroute("**"+broken.asset);
   pass("skip a broken leading image and apply the best available alternative");
+
+  const shorts=garments.filter(g=>/\bshorts\b/i.test(g.intelligence.subtype?.value));
+  const trousers=garments.find(g=>g.intelligence.subtype?.value==="Trousers");
+  assert.ok(shorts.length && trousers);
+  const assertNoShorts=looks=>{
+    assert.ok(looks.length && looks.every(l=>shorts.every(g=>!ids(l).includes(g.id))));
+  };
+  const filtered=await options({checks:["noShorts"]});
+  assertNoShorts(filtered);
+  for(let n=1;n<filtered.length;n++){
+    await button("Next Outfit").click();
+    await displayed(filtered[n]);
+  }
+  await page.getByRole("button",{name:/^Options/}).click();
+  assert.ok(await page.getByLabel("No shorts").isChecked());
+  await shot("no-shorts");
+  await button("Cancel").click();
+  const regenerated=await request(()=>button("Regenerate").click());
+  assertNoShorts(regenerated);
+  pass("no shorts across the complete displayed batch and regeneration");
+
+  const bans=["noSkirts","noShorts","noDresses","noOuterwear"];
+  const assertPants=looks=>{
+    assertNoShorts(looks);
+    for(const l of looks){
+      assert.equal(l.layers.length,2);
+      assert.ok(garments.some(g=>g.id===role(l,"Bottoms") && /jeans|trousers/i.test(g.intelligence.subtype?.value)));
+    }
+  };
+  for(const g of [jeans,trousers]){
+    const list=await options({required:g.id,checks:bans});
+    assertPants(list);
+    assert.ok(list.every(l=>role(l,"Bottoms")===g.id));
+  }
+  const combined=await options({checks:bans});
+  assertPants(combined);
+  const swaps=await change("Bottoms");
+  assertPants(swaps);
+  assert.ok(swaps.every(l=>role(l,"Tops")===role(combined[0],"Tops") &&
+    role(l,"Bottoms")!==role(combined[0],"Bottoms")));
+  await shot("no-shorts-replacement");
+  pass("jeans, trousers, multiple exclusions and replacement retain no shorts");
+
+  await button("Reset outfit").click();
+  const top=role(combined[0],"Tops");
+  await page.locator(".studio-grid button").nth(garments.findIndex(g=>g.id===top)).click();
+  const partial=await options({checks:[...bans,"keep"]});
+  assertPants(partial);
+  assert.ok(partial.every(l=>role(l,"Tops")===top));
+  const preserved=JSON.stringify(await bytes());
+  await page.getByRole("button",{name:/^Options/}).click();
+  await page.locator("select[name=required]").selectOption(shorts[0].id);
+  await page.locator(".outfit-options button[type=submit]").click();
+  await page.getByText(/required .*shorts.*conflicts.*shorts/i).waitFor();
+  assert.ok(JSON.stringify(await bytes())===preserved);
+  await shot("no-shorts-conflict");
+  const allowed=await options({required:shorts[0].id,checks:bans.filter(k=>k!=="noShorts")});
+  assert.ok(allowed.every(l=>role(l,"Bottoms")===shorts[0].id));
+  pass("no shorts completion, required conflict and explicit opt-out");
 
   const profile=JSON.stringify({version:1,preferences:{palette:"neutral"},constraints:{excludedIds:[jeans.id]}});
   await page.evaluate(value=>localStorage.setItem("millicent-style-profile",value),profile);
