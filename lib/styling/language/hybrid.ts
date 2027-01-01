@@ -19,7 +19,7 @@ const moods:[Goal,RegExp][]=[
   ["moodboard",/\bpinterest(?: inspired)?\b/g],
   ["clean",/\bclean girl(?: aesthetic)?\b/g],
   ["heritage",/\bold money(?: inspired)?\b/g],
-  ["scholar",/\bdark academia\b/g],
+  ["scholar",/\bdark (?:academia|scholastic)\b/g],
   ["soft",/\bsoft girl\b/g],
   ["nostalgia",/\bromantic vintage\b/g],
   ["focus",/\bminimalist with (?:a|one) statement piece\b/g],
@@ -33,8 +33,13 @@ function enhance(text:string) {
   let inferredOccasion:string|undefined;
   const mixed=/\b(?:outside|outdoors?)\b/.test(text)&&/\b(?:inside|indoors?)\b/.test(text);
   const families=/\b(?:meeting|seeing|meet) (?:my |his |her |their |the )?(?:partner's |boyfriend's |girlfriend's )?(?:parents|family)\b/g;
-  const cafe=/\bcaf[eé]\b/g;
+  const cafe=/\bcaf[eé](?!\p{L})/gu;
   let phrase=text.replace(families,()=>{inferredOccasion="family";return "family gathering";})
+    .replace(/\bmy (?:mood|vibe|plan|idea|style|taste|aesthetic)\b/g,"")
+    .replace(/\b(?:for )?the (?:first|second|last) time\b/g,"")
+    .replace(/\b(?:make me look|keep (?:the|this) outfit)\b/g,"give me")
+    .replace(/\bif (?:the )?(no [a-z ]+?) is (?:on|enabled)\b/g,", $1")
+    .replace(/\b(?:rich|luxurious) but understated\b/g,"quiet luxury")
     .replace(cafe,()=>{inferredOccasion="coffee";return "coffee";})
     .replace(/\b(?:a )?long journey\b/g,()=>{inferredOccasion="travel";return "long train journey";})
     .replace(/presentation (?:in front of|for) (?:my |the )?class\b/g,"presentation")
@@ -82,6 +87,10 @@ export function advanced(input:unknown,context:Context):Reading {
     if(found.includes("accent"))q.preferences.accent=true;
   }
   if(found.includes("luxury")&&/overdressing/.test(text)&&!q.formality)q.formality="smart casual";
+  if(q.constraints?.excludedSubtypes?.includes("shorts")){
+    const specific=q.constraints.excludedSubtypes.filter(s=>!s.endsWith(" shorts"));
+    q.constraints.excludedSubtypes=specific;
+  }
   if(found.length&&context.manual?.aesthetics?.length)q.aesthetics=context.manual.aesthetics;
   if(r.ambiguous.some(s=>s.includes("occasion"))){
     const options=["shopping","dinner","interview","clubbing","brunch","college"].filter(w=>text.includes(w));
@@ -93,7 +102,9 @@ export function advanced(input:unknown,context:Context):Reading {
     r.clarification="Which restriction should I keep? Please restate the pieces to avoid.";
     r.conflicts.push(r.clarification);
   }
-  r.soft=resolveContext(q,context.profile).preferences;
+  const checked=resolveContext(q,context.profile);
+  r.soft=checked.preferences;
+  r.hard={...checked.constraints,...(r.requiredIds.length?{requiredIds:r.requiredIds}:{})};
   return r;
 }
 
