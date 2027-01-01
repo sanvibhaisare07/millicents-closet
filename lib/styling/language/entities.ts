@@ -37,14 +37,14 @@ export function entities(text:string,{wardrobe,layers={},chosen}:Inventory) {
   const constraints:Constraints={}, preferences:StylePreferences={};
   const ambiguous:string[]=[],unresolved:string[]=[],missing:string[]=[];
   let replace:Role|undefined,keep=false,remove=false,scope:Scope="require";
-  const clean=text.replace(/without (?:looking )?overdressed|not too formal/g,"")
+  const clean=text.replace(/\bdress (?:me|us|myself)\b/g,"").replace(/without (?:looking )?overdressed|not too formal/g,"")
     .replace(/\b(nothing too revealing|modest|cover my shoulders|no midriff|full length only)\b/g,phrase=>{
       if(/revealing|modest|midriff/.test(phrase)) append(constraints,"coverage","no-midriff");
       if(/revealing|modest|shoulders/.test(phrase)) append(constraints,"coverage","covered-shoulders");
       if(phrase.includes("length")) append(constraints,"coverage","full-length");
       return "";
-    }).replace(/\bmy (family|friends|outfit|look|class|college|presentation|interview|meeting|date)\b/g,"$1")
-    .replace(/\bkeep it\b/g,"").replace(/\b(?:in|for) the (morning|evening|afternoon)\b/g,"").replace(/\bwithout\b/g,"|without")
+    }).replace(/\bmy (family|friends|outfit|look|class|college|presentation|internship|interview|meeting|date|holiday|flight|trip|party|concert|lectures?)\b/g,"$1")
+    .replace(/\bkeep it\b/g,"").replace(/\b(?:in|for) the (morning|evening|afternoon)\b/g,"").replace(/\b(not without|without)\b/g,"|$1")
     .replace(/anything but/g,"except").replace(/\b(?:but|instead|with|then)\b/g,"|$& ")
     .replace(/([.?!;])/g,"$1|");
   for(const part of clean.split("|")) {
@@ -54,7 +54,7 @@ export function entities(text:string,{wardrobe,layers={},chosen}:Inventory) {
       if(!clause) continue;
       const change=/\b(replace|swap|change|remove|take off)\b/.test(clause);
       const preserve=/\b(keep|preserve|leave on)\b/.test(clause);
-      if(/\b(do not mind|do not (?:exclude|avoid)|not against|fine with|do not dislike)\b/.test(clause)) scope="neutral";
+      if(/\b(do not mind|do not (?:exclude|avoid)|not against|(?:are|is) (?:okay|fine|ok)|fine with|do not dislike)\b/.test(clause)) scope="neutral";
       else if(/\b(rather not|prefer not|dislike|do not like)\b/.test(clause)) scope="dislike";
       else if(negative.test(clause)) scope="exclude";
       else if(/\b(prefer|love|like)\b/.test(clause)) scope="prefer";

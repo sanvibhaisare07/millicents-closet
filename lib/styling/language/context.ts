@@ -58,7 +58,8 @@ export function parseContext(text:string,clock?:LocalClock) {
   const mood=rest.replace(/\b(casual|tailored) (shorts|trousers)\b|\b(?:smart|business) casual\b/g,"");
   const looks=aesthetics.filter(key=>new RegExp("\\b(?:"+key+"|"+(styles[key]??key)+")\\b").test(mood));
   if(looks.length) request.aesthetics=looks;
-  if(/\b(business casual|smart casual|put together|not too formal|without (?:looking )?overdressed|less formal)\b/.test(text))
+  const tone=text.replace(/\bput together (?=an? |something|some |my |the |this )/g,"");
+  if(/\b(business casual|smart casual|put together|not too formal|without (?:looking )?overdressed|less formal)\b/.test(tone))
     request.formality=text.includes("business casual")?"business casual":"smart casual";
   else if(/\bmore formal\b/.test(text)) request.formality="more formal";
   else if(/\b(semi formal|dressy)\b/.test(text)) request.formality="semi-formal";

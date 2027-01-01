@@ -81,3 +81,36 @@ export const sets={
     ["Goblincore outfit",unsupported],["Could you book my flight?",unsupported],["Give me seven outfits",{...ambiguous,intent:"multiple",count:7}],
   ],
 };
+
+
+// Additional one-pass prompts reserved until the grammar and regression suite were frozen.
+sets.heldOut=[
+  ["Hanging out with friends tonight, no dresses or shorts",{occasion:"outing",time:"night",date:"2026-12-31",hard:{...dress,...shorts}}],
+  ["Going clubbing, can you give me two edgy looks without skirts?",{intent:"multiple",count:2,a:["edgy"],occasion:"clubbing",hard:skirts}],
+  ["My blue jeans for a library study session",{intent:"style",ids:["j"],occasion:"library"}],
+  ["I'm headed to campus tomorrow, don't use floral prints",{occasion:"campus",date:"2027-01-01",hard:noPrint}],
+  ["An elegant date night look, but avoid black",{occasion:"date",time:"night",a:["elegant"],hard:{excludedColours:["black"]}}],
+  ["Dress me for my internship interview",{occasion:"interview"}],
+  ["I need a retro look, and I'd rather not wear a skirt",{a:["vintage"],dislike:"skirt",neg:true}],
+  ["Give me three casual outfits for a train ride",{intent:"multiple",count:3,occasion:"travel",a:["casual"]}],
+  ["Please finish this outfit for a concert",{...complete,occasion:"concert"}],
+  ["A coffee date, in something elegant and understated",{occasion:"coffee",a:["elegant","minimalist"]}],
+  ["Change my jacket for a lighter one",{intent:"replace",ids:["t","j"],replace:"Outerwear",change:"lighter"}],
+  ["Please keep this shirt and swap my trousers",swap],
+  ["Do not use shorts, skirts or dresses for class",{occasion:"college",hard:{excludedSubtypes:["shorts","skirt"],...dress}}],
+  ["Slightly dressy, nothing sleeveless",{formality:"semi-formal",hard:{noSleeveless:true}}],
+  ["No outerwear please, I'm staying in",{occasion:"home",hard:{excludedCategories:["Outerwear"]}}],
+  ["I'd like a feminine outfit for a presentation without dresses",{occasion:"presentation",a:["feminine"],hard:dress}],
+  ["I want a jacket and absolutely no jackets",{hard:{requiredSubtypes:["jacket"],excludedSubtypes:["jacket"]},stop:true}],
+  ["The red jeans please",{stop:true,missing:true}],
+  ["Get me an outfit with my cream top",ambiguous],
+  ["What about dinner or brunch on campus?",ambiguous],
+  ["What about something minimalist at 10°C?",{a:["minimalist"],temperature:10}],
+  ["I don't mind shorts for a train journey",{occasion:"travel",neg:true}],
+  ["Don't wear a dress to the meeting",{hard:dress,occasion:"meeting"}],
+  ["Put together something cute for college without a skirt",{a:["feminine"],occasion:"college",hard:skirts}],
+  ["Send a text to my friends",unsupported],["Can you order a dress?",unsupported],
+  ["Forecast the temperature for class",unsupported],["Who won the match?",unsupported],
+  ["No sleeveless tops or crop tops for coffee",{hard:{noSleeveless:true,noCrops:true},occasion:"coffee"}],
+  ["Jeans are fine but no skirts",{hard:skirts}],
+];
