@@ -16,6 +16,7 @@ export interface StylePreferences {
   aesthetics?:readonly Aesthetic[];
   colours?:readonly string[];
   dislikedColours?:readonly string[];
+  accent?:boolean;
   palette?:"neutral"|"colourful"|"any";
   patterns?:readonly string[];
   dislikedPatterns?:readonly string[];

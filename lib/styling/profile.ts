@@ -16,7 +16,7 @@ const preferences:Validators<StyleProfile["preferences"]>={
   aesthetics:choices(aesthetics),colours:strings,dislikedColours:strings,patterns:strings,dislikedPatterns:strings,
   categories:choices(garmentCategories),dislikedCategories:choices(garmentCategories),subtypes:strings,dislikedSubtypes:strings,
   silhouettes:strings,lengths:strings,rises:strings,sleeves:strings,necklines:strings,
-  palette:v=>v==="any" || v==="neutral" || v==="colourful",
+  accent:bool,palette:v=>v==="any" || v==="neutral" || v==="colourful",
   layering:v=>v==="any" || v==="minimal" || v==="additional",formality:choices(formalities),
   comfort:choices(comfortChoices),coverage:choices(coverageTypes),
   comfortC:v=>Array.isArray(v) && v.length===2 && v.every(Number.isFinite) && v[0]<v[1],

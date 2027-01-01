@@ -43,6 +43,13 @@ function personal(look:Look,p:StylePreferences) {
     record("palette",valid.length?score(15+80*share):null,
       "The "+p.palette+" share averages "+Math.round(100*share)+"% across known garment palettes.");
   }
+  if(p.accent) {
+    const accents=new Set(palette.filter(c=>!c.neutral&&!c.nearNeutral&&c.coverage>=.15).map(c=>c.family));
+    const known=look.every(g=>g.colour.palette.length);
+    const one=accents.size===1&&palette.some(c=>c.neutral||c.nearNeutral);
+    record("accent",known?(one?100:25):null,one?
+      "One colour family stands out against the neutrals.":"The palette is an approximation of a single accent.");
+  }
   function property(field:string,targets:readonly string[]|undefined,observed:(string|null|undefined)[],
                     avoid=false,match=(x:string,y:string)=>normal(x)===normal(y)) {
     if (!targets?.length) return;
