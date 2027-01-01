@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { browserClock } from "@/lib/styling/language/context";
-import { localLanguage } from "@/lib/styling/language/interpret";
-import { describe } from "@/lib/styling/language/describe";
+import { advanced, hybrid, preview } from "@/lib/styling/language/hybrid";
+import { localProvider } from "@/lib/styling/language/provider";
 import { styleProfileStore } from "@/lib/styling/profile";
 import type { StudioRequest } from "@/lib/wardrobe-server/studio-outfits";
 import { occasions } from "@/lib/styling/occasion";
@@ -27,7 +27,7 @@ export default function OutfitControls({ generator, wardrobe, layers }: {
   const constraints = settings?.constraints;
   const names = (wardrobe ?? []).filter(g => g.category);
   const [feedback, setFeedback] = useState("");
-  function read(element: HTMLFormElement): { options?: StudioRequest; message: string } {
+  async function read(element: HTMLFormElement, signal?: AbortSignal): Promise<{ options?: StudioRequest; message: string; review?: boolean }> {
     const form = new FormData(element);
     const temperature = form.get("temperature");
     const occasion = String(form.get("occasion") || "");
@@ -56,27 +56,54 @@ export default function OutfitControls({ generator, wardrobe, layers }: {
     const text = String(form.get("description") ?? "").trim();
     if (!text) return { options: manual, message: "" };
     try {
-      const interpretation = localLanguage.interpret(text, {
+      const context = {
         wardrobe: wardrobe ?? [], layers, manual: manual.request, keepAll: form.has("keep"),
         clock: browserClock(), profile: styleProfileStore().read(),
-      });
+      };
+      const interpretation = signal
+        ? await hybrid(text, context, localProvider, signal)
+        : advanced(text, context);
       if (interpretation.clarification) return { message: interpretation.clarification };
       if (interpretation.intent === "explain") return {
         message: current?.looks[current.index].explanation ?? "Generate an outfit first to see the reasoning behind it."
       };
-      return { options: interpretation.options, message: describe(interpretation, wardrobe ?? []) };
+      return { options: interpretation.options, message: preview(interpretation, wardrobe ?? []),
+        review: interpretation.source === "model" };
     } catch {
       return { message: "Check your style preferences and browser storage." };
     }
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const active = useRef<AbortController | null>(null);
+  const approved = useRef("");
+  const [checking, setChecking] = useState(false);
+  function cancel() {
+    active.current?.abort();
+    active.current = null;
+    approved.current = "";
+    setChecking(false);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const { options, message } = read(event.currentTarget);
+    if (active.current) return;
+    const element = event.currentTarget;
+    const controller = new AbortController();
+    active.current = controller;
+    setChecking(true);
+    const { options, message, review } = await read(element, controller.signal);
+    if (controller.signal.aborted) return;
+    active.current = null;
+    setChecking(false);
+    if (!dialog.current?.open || !element.isConnected) return;
     if (!options) return setFeedback(message);
+    if (review && approved.current !== message) {
+      approved.current = message;
+      return setFeedback(message + ". Does that sound right? Generate again to use this suggestion, or choose an aesthetic.");
+    }
     setFeedback("");
     dialog.current?.close();
-    const input = event.currentTarget.elements.namedItem("description");
+    const input = element.elements.namedItem("description");
     if (input instanceof HTMLInputElement) input.value = "";
     generator.generate(options, message);
   }
@@ -104,8 +131,11 @@ export default function OutfitControls({ generator, wardrobe, layers }: {
       {slots.map(role => <option key={role} value={role} disabled={constraints?.requiredIds?.includes(layers[role]!)}>Change {labels[role]}</option>)}
       {layers.Outerwear && <option value="remove" disabled={constraints?.requiredIds?.includes(layers.Outerwear)}>Remove outerwear</option>}
     </select>}
-    <dialog className="fashion-advice outfit-options" ref={dialog} aria-labelledby="outfit-title">
-      <form onSubmit={submit} onChange={event => setFeedback(read(event.currentTarget).message)}
+    <dialog className="fashion-advice outfit-options" ref={dialog} onClose={cancel} aria-labelledby="outfit-title">
+      <form onSubmit={submit} onChange={event => {
+        cancel();
+        void read(event.currentTarget).then(result => setFeedback(result.message));
+      }}
         key={JSON.stringify([settings, current?.summary])}>
         <h2 id="outfit-title">Outfit options</h2>
         <label className="wide">Styling request
@@ -153,7 +183,7 @@ export default function OutfitControls({ generator, wardrobe, layers }: {
             e.currentTarget.form?.reset();
             dialog.current?.close();
           }}>Cancel</button>
-          <button className="fashion-button primary" type="submit" disabled={disabled}>Generate Outfit</button>
+          <button className="fashion-button primary" type="submit" disabled={disabled || checking}>{checking ? "Checking…" : "Generate Outfit"}</button>
         </div>
       </form>
     </dialog>

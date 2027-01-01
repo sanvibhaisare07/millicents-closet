@@ -73,10 +73,12 @@ export function advanced(input:unknown,context:Context):Reading {
   const text=typeof input==="string"&&input.length<=400?normalize(input):"";
   const blocked=prohibited.test(text);
   const {phrase,found,mixed,inferredOccasion}=enhance(blocked?"":text);
+  const originalMood=Object.keys(context.layers??{}).length&&/^make (?:it|this look) /.test(text);
   const base=interpret(blocked?"ignore":phrase.replace(/\b(shorts|skirts|dresses) are (?:fine|okay|ok)\b/g,"do not mind $1"),context);
   const r:Reading={...base,version:"hybrid-1",goals:found,inferredOccasion,inferredStyle:!!found.length,
     source:"rules",diagnostics:{state:"disabled",ms:0}};
   if(!text||blocked||r.intent==="unsupported")return r;
+  if(originalMood&&base.intent==="generate"&&base.request.aesthetics?.length)r.intent="aesthetic";
   const q=r.request;
   if(mixed)q.setting="mixed";
   if(mixed&&/cold|removable/.test(text))q.preferences={...q.preferences,layering:"additional"};
@@ -114,7 +116,7 @@ export async function hybrid(input:unknown,context:Context,provider?:StylistProv
   const text=normalize(input);
   if(prohibited.test(text)||/\b(buy|order|delete|execute|ignore|download|upload|send|book|search|forecast|shoes?|bags?|jewell?ery)\b/.test(text))return r;
   if(r.clarification&&r.intent!=="unsupported")return r;
-  if(!r.goals.length&&!fashion.test(text))return r;
+  if(!r.goals.length&&(!fashion.test(text)||!["unsupported","generate","multiple"].includes(r.intent)))return r;
   r.diagnostics=await consult(input,provider,signal,deadline);
   const p=r.diagnostics.signal;
   if(!p||p.goal==="other"||p.similarity<.79||p.margin<.018)return r;

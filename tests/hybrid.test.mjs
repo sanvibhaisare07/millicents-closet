@@ -26,10 +26,10 @@ test("deadline works even for a hung provider and cancellation reaches the calle
 
 import {advanced,hybrid,preview} from "../lib/styling/language/hybrid.ts";
 import {garmentIntelligence} from "../lib/studio/garment-intelligence.ts";
-const g=(id,category,subcategory,colour)=>({id,name:subcategory,category,intelligence:garmentIntelligence(id,
+const g=(id,category,subcategory,colour)=>({id,updatedAt:"1",name:subcategory,category,intelligence:garmentIntelligence(id,
   {name:subcategory,category,subcategory,colour},{},{categoryManual:true})});
 const ctx={wardrobe:[g("j","Bottoms","Jeans","Denim Blue"),g("c","Tops","Corset","Black"),
-  g("s","Bottoms","Skirt","Blue"),g("o","Outerwear","Jacket","Blue")],
+  g("u","Tops","Shirt","Red"),g("s","Bottoms","Skirt","Blue"),g("o","Outerwear","Jacket","Blue")],
   clock:{localDate:"2027-01-02",timeZone:"Europe/London"}};
 test("inferred context, scoped negation, layering and accent are distinct from mandates",()=>{
   for(const [text,goal] of [["Off-duty model for college","model"],["Clean girl aesthetic","clean"],
@@ -71,4 +71,17 @@ test("scoped model hints preserve manual selection, explicit dislikes and safe f
     assert.deepEqual(r.options,advanced("Elegant outfit without shorts",ctx).options);
     assert.ok(["timeout","invalid","unavailable"].includes(r.diagnostics.state));
   }
+});
+
+
+import {studioOutfits} from "../lib/wardrobe-server/studio-outfits.ts";
+test("advice compares real layers, retaining a named piece without inventing extras",async()=>{
+  const ready=async id=>({status:"ready",asset:"/fit/"+id});
+  const {looks}=await studioOutfits({request:{constraints:{requiredIds:["j"]}}},ctx.wardrobe,ready);
+  assert.ok(looks.length>1);
+  assert.match(looks[0].explanation,/Jeans/);
+  assert.match(looks[1].explanation,/Jeans/);
+  assert.notEqual(looks[0].explanation,looks[1].explanation);
+  const changed=ctx.wardrobe.find(g=>looks[0].layers.some(l=>l.id===g.id)!==looks[1].layers.some(l=>l.id===g.id));
+  assert.ok(looks[1].explanation.includes(changed.name));
 });

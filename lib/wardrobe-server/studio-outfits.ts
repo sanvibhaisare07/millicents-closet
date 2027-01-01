@@ -1,3 +1,4 @@
+import { advice } from "./advice.ts";
 import { createOutfitService } from "../styling/generation/service.ts";
 import type { GenerationOptions } from "../styling/generation/input.ts";
 import type { FittingStatus } from "../fitting/contract.ts";
@@ -32,15 +33,16 @@ export async function studioOutfits(input: unknown, wardrobe: WardrobeGarment[],
 
   const looks = result.recommendations.map(r => ({
     signature: r.id,
-    explanation: service.explain(r),
+    explanation: advice(r, result.recommendations[0], saved, options) || service.explain(r),
     layers: r.layers.map(({ id, role, asset }) => ({ id, role, asset: asset!, updatedAt: saved.get(id)!.updatedAt })),
   }));
   if (looks.length) return { looks, message: "" };
-  let message = problem?.message || "No complete outfit matches these settings.";
+  let message = problem?.message || "I couldn’t complete this look. Try a different starting piece or review the exclusions.";
   if (!wardrobe.length) message = "Add garments to your wardrobe to generate an outfit.";
+  else if (problem?.kind === "uncertain") message = "I need a confirmed garment detail to check that restriction. Review the piece in Wardrobe.";
   else if (problem?.kind === "structure") message = "Add a dress or both a top and a bottom to complete an outfit.";
   else if (problem?.kind === "preview") message = "No matching outfit has every fitted preview ready. Check fitting in Wardrobe.";
-  else if (problem?.kind === "replacement") message = "No suitable replacement keeps the other pieces in place.";
+  else if (problem?.kind === "replacement") message = "I couldn’t find a replacement that keeps the other pieces. Try changing a different layer.";
   else if (result.diagnostics?.skipped && !result.diagnostics.considered)
     message = "No more outfits match these settings.";
   return { looks, message };
