@@ -144,7 +144,7 @@ try{
   await shot("accent");
   const before=JSON.stringify(await bytes());posted=null;
   const review=await enter("Romance from a bygone era");
-  console.log("Initial reading",review);
+  assert.match(review,/review a suggestion/);
   await go.click();
   await dialog.getByText(/Generate again/).waitFor();
   assert.ok(JSON.stringify(await bytes())===before&&posted===null);

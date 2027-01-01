@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { browserClock } from "@/lib/styling/language/context";
-import { advanced, hybrid, preview } from "@/lib/styling/language/hybrid";
+import { advanced, canSuggest, hybrid, preview } from "@/lib/styling/language/hybrid";
 import { localProvider } from "@/lib/styling/language/provider";
 import { styleProfileStore } from "@/lib/styling/profile";
 import type { StudioRequest } from "@/lib/wardrobe-server/studio-outfits";
@@ -63,6 +63,8 @@ export default function OutfitControls({ generator, wardrobe, layers }: {
       const interpretation = signal
         ? await hybrid(text, context, localProvider, signal)
         : advanced(text, context);
+      if (!signal && interpretation.intent === "unsupported" && canSuggest(text))
+        return { message: "Choose Generate Outfit to check this style. You can review a suggestion before changing the outfit." };
       if (interpretation.clarification) return { message: interpretation.clarification };
       if (interpretation.intent === "explain") return {
         message: current?.looks[current.index].explanation ?? "Generate an outfit first to see the reasoning behind it."

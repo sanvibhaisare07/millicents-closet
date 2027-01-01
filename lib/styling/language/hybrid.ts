@@ -110,6 +110,12 @@ export function advanced(input:unknown,context:Context):Reading {
   return r;
 }
 
+export function canSuggest(input:string) {
+  const text=normalize(input);
+  return fashion.test(text)&&!prohibited.test(text)&&
+    !/\b(buy|order|delete|execute|ignore|download|upload|send|book|search|forecast|shoes?|bags?|jewell?ery)\b/.test(text);
+}
+
 export async function hybrid(input:unknown,context:Context,provider?:StylistProvider,signal?:AbortSignal,deadline?:number) {
   const r=advanced(input,context);
   if(!provider||typeof input!=="string"||!input.trim()||input.length>400)return r;
@@ -143,6 +149,9 @@ export function preview(r:Reading,wardrobe:readonly WardrobeGarment[]) {
   const labels=parts.map(s=>s===r.inferredOccasion?"Possible occasion — "+s:
     r.inferredStyle&&r.request.aesthetics?.some(a=>a===s)?"Suggested "+s:s);
   if(r.request.setting==="mixed"&&r.soft.layering==="additional")labels.push("Removable layer");
-  if(r.soft.accent)labels.push("Neutral base and one accent");
+  if(r.soft.accent){
+    if(labels[0]==="Any eligible outfit")labels.shift();
+    labels.push("Neutral base and one accent");
+  }
   return labels.join(" · ");
 }

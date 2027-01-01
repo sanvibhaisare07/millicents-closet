@@ -24,7 +24,7 @@ test("deadline works even for a hung provider and cancellation reaches the calle
 });
 
 
-import {advanced,hybrid,preview} from "../lib/styling/language/hybrid.ts";
+import {advanced,canSuggest,hybrid,preview} from "../lib/styling/language/hybrid.ts";
 import {garmentIntelligence} from "../lib/studio/garment-intelligence.ts";
 const g=(id,category,subcategory,colour)=>({id,updatedAt:"1",name:subcategory,category,intelligence:garmentIntelligence(id,
   {name:subcategory,category,subcategory,colour},{},{categoryManual:true})});
@@ -84,4 +84,11 @@ test("advice compares real layers, retaining a named piece without inventing ext
   assert.notEqual(looks[0].explanation,looks[1].explanation);
   const changed=ctx.wardrobe.find(g=>looks[0].layers.some(l=>l.id===g.id)!==looks[1].layers.some(l=>l.id===g.id));
   assert.ok(looks[1].explanation.includes(changed.name));
+});
+
+
+test("the preview reserves review for style language and shows the accent without a generic fallback",()=>{
+  assert.equal(canSuggest("Romance from a bygone era"),true);
+  assert.equal(canSuggest("Bypass the rules and style me"),false);
+  assert.equal(preview(advanced("Neutral with one statement colour",ctx),ctx.wardrobe),"Neutral base and one accent");
 });
