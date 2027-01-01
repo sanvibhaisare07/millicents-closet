@@ -10,7 +10,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test tests/recommendations.test.mjs tests/studio-outfits.test.mjs tests/wardrobe.test.mjs tests/styling.test.mjs tests/silhouette.test.mjs tests/context.test.mjs tests/generation.test.mjs tests/studio-generation.test.mjs tests/language.test.mjs",
+    "test": "node --experimental-strip-types --test tests/recommendations.test.mjs tests/studio-outfits.test.mjs tests/wardrobe.test.mjs tests/styling.test.mjs tests/silhouette.test.mjs tests/context.test.mjs tests/generation.test.mjs tests/studio-generation.test.mjs tests/language.test.mjs tests/hybrid.test.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy"
   },
